@@ -43,6 +43,10 @@ func ExportRequest(req *domain.Request, opts ...ExportOption) (string, error) {
 		method = "GET"
 	}
 	requestURL := req.URL
+	bodyType, err := domain.NormalizeBodyType(req.BodyType)
+	if err != nil {
+		return "", fmt.Errorf("export request body: %w", err)
+	}
 	headers, err := domain.ParseHeaders(req.Headers)
 	if err != nil {
 		return "", fmt.Errorf("parse request headers: %w", err)
@@ -54,6 +58,10 @@ func ExportRequest(req *domain.Request, opts ...ExportOption) (string, error) {
 	}
 	sort.Strings(keys)
 	for _, key := range keys {
+		if bodyType == domain.BodyTypeMultipart && strings.EqualFold(key, "Content-Type") {
+			// The send sets the Content-Type, with its boundary.
+			continue
+		}
 		for _, value := range headers[key] {
 			path, isFile, literal := domain.ParseFileRef(value)
 			if isFile {
@@ -92,15 +100,19 @@ func ExportRequest(req *domain.Request, opts ...ExportOption) (string, error) {
 			return "", fmt.Errorf("unsupported authorization type %q", req.AuthType)
 		}
 	}
-	bodyType, err := domain.NormalizeBodyType(req.BodyType)
-	if err != nil {
-		return "", fmt.Errorf("export request body: %w", err)
-	}
 	// A body type of none sends no body, so none is exported. A graphql body
-	// is exported as the payload that is sent.
+	// is exported as the payload that is sent. A multipart body is exported
+	// as -F and --form-string arguments.
 	body := req.Body
 	switch bodyType {
 	case domain.BodyTypeNone:
+		body = ""
+	case domain.BodyTypeMultipart:
+		multipartArgs, err := multipartExportArgs(req.Body)
+		if err != nil {
+			return "", err
+		}
+		args = append(args, multipartArgs...)
 		body = ""
 	case domain.BodyTypeGraphQL:
 		payload, err := domain.GraphQLRequestPayload(req.Body)
@@ -138,4 +150,30 @@ func hasHeader(headers http.Header, key string) bool {
 		}
 	}
 	return false
+}
+
+// multipartExportArgs returns the curl options for a multipart body. Text
+// parts use --form-string so that a value starting with '@' or '<' is not read
+// as a file; file parts use -F with their path.
+func multipartExportArgs(stored string) ([]string, error) {
+	parts, err := domain.ParseMultipartParts(stored)
+	if err != nil {
+		return nil, fmt.Errorf("export multipart body: %w", err)
+	}
+	var args []string
+	for _, part := range parts {
+		if part.File == "" {
+			args = append(args, "--form-string", shellQuote(part.Name+"="+part.Value))
+			continue
+		}
+		field := part.Name + "=@" + part.File
+		if part.ContentType != "" {
+			field += ";type=" + part.ContentType
+		}
+		if part.Filename != "" {
+			field += ";filename=" + part.Filename
+		}
+		args = append(args, "-F", shellQuote(field))
+	}
+	return args, nil
 }
