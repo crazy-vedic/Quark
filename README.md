@@ -188,6 +188,7 @@ blank lines and key order are kept.
 - **Timing breakdown** — The response status line shows DNS, connect, TLS, TTFB and download times when the pane is wide enough
 - **Themes** — Terminal-aware dark and light palettes, local custom themes, live preview and reload
 - **Fuzzy search** — `/` to search across everything
+- **Jump mode** — `g` labels the panes, URL, body, response tabs and sidebar rows; type a label to focus it, `esc` cancels. The key is `jump_mode` in `[keybindings]`
 - **Auto-backup** — Last 10 backups in `~/.quark/backup/`
 - **Execution history** — Last 50 runs per request kept; tune with `[history] keep_last` in `config.toml` (`0` keeps all)
 - **Signal-aware** — SIGINT cancels in-flight, restores terminal
