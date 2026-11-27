@@ -23,6 +23,8 @@ type Request struct {
 	Extractions  string // JSON array of Extraction; "" or "[]" means none
 	Params       string // JSON RequestParams: editor state the URL cannot hold
 	Assertions   string // JSON array of Assertion; "" or "[]" means none
+	PreScript    string // JavaScript run before the request is sent; "" means none
+	PostScript   string // JavaScript run after the response; "" means none
 	SortOrder    int
 	// Disabled marks a request the user switched off. It stays in its
 	// collection, but `quark run`, scheduled runs and the TUI refuse to send

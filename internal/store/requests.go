@@ -109,8 +109,8 @@ func (s *Store) SaveRequest(ctx context.Context, req *domain.Request) error {
 	}
 	_, err := s.db.ExecContext(
 		ctx,
-		`INSERT INTO requests (id, collection_id, name, method, url, headers, auth_type, auth_config, body, params, sort_order, enabled, extractions, assertions)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO requests (id, collection_id, name, method, url, headers, auth_type, auth_config, body, params, sort_order, enabled, extractions, assertions, pre_script, post_script)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET
 		   collection_id=excluded.collection_id,
 		   name=excluded.name,
@@ -125,6 +125,8 @@ func (s *Store) SaveRequest(ctx context.Context, req *domain.Request) error {
 		   enabled=excluded.enabled,
 		   extractions=excluded.extractions,
 		   assertions=excluded.assertions,
+		   pre_script=excluded.pre_script,
+		   post_script=excluded.post_script,
 		   updated_at=CURRENT_TIMESTAMP`,
 		req.ID,
 		req.CollectionID,
@@ -140,6 +142,8 @@ func (s *Store) SaveRequest(ctx context.Context, req *domain.Request) error {
 		!req.Disabled,
 		storedExtractions(req.Extractions),
 		storedAssertions(req.Assertions),
+		req.PreScript,
+		req.PostScript,
 	)
 	if err != nil {
 		if isSQLiteUnique(err) {
@@ -177,7 +181,8 @@ func (s *Store) DeleteRequest(ctx context.Context, id string) error {
 
 // requestColumns lists the request columns in the order scanRequest reads them.
 const requestColumns = `id, collection_id, name, method, url, headers, auth_type, auth_config, body, params,
-		        sort_order, COALESCE(enabled, 1) = 0, created_at, updated_at, extractions, assertions`
+		        sort_order, COALESCE(enabled, 1) = 0, created_at, updated_at, extractions, assertions,
+		        pre_script, post_script`
 
 // scanRequest reads one row selected with requestColumns.
 func scanRequest(row rowScanner) (*domain.Request, error) {
@@ -185,7 +190,8 @@ func scanRequest(row rowScanner) (*domain.Request, error) {
 	var body sql.NullString
 	if err := row.Scan(&r.ID, &r.CollectionID, &r.Name, &r.Method, &r.URL,
 		&r.Headers, &r.AuthType, &r.AuthConfig, &body, &r.Params, &r.SortOrder, &r.Disabled,
-		&r.CreatedAt, &r.UpdatedAt, &r.Extractions, &r.Assertions); err != nil {
+		&r.CreatedAt, &r.UpdatedAt, &r.Extractions, &r.Assertions,
+		&r.PreScript, &r.PostScript); err != nil {
 		return nil, err
 	}
 	r.Body = body.String

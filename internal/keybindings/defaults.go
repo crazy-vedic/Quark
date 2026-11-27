@@ -47,6 +47,7 @@ func DefaultKeybindings() Keybindings {
 		EditAuth:         "a",
 		EditExtract:      "V",
 		EditAssert:       "A",
+		EditScripts:      "J",
 		EditCookies:      "K",
 		ClearCookies:     "X",
 		ScheduleRun:      "S",
@@ -124,6 +125,11 @@ func DefaultKeybindings() Keybindings {
 		AssertEdit:   "e",
 		AssertSave:   KeyEnter,
 		AssertCancel: "esc",
+
+		// Script editor
+		ScriptSave:   "ctrl+s",
+		ScriptCancel: "esc",
+		ScriptSwitch: "tab",
 
 		// Response pane
 		ResponseDown:  "j",

@@ -44,6 +44,7 @@ type Keybindings struct {
 	EditAuth         string `toml:"edit_auth"`
 	EditExtract      string `toml:"edit_extract"`
 	EditAssert       string `toml:"edit_assert"`
+	EditScripts      string `toml:"edit_scripts"`
 	EditCookies      string `toml:"edit_cookies"`
 	ClearCookies     string `toml:"clear_cookies"`
 	ScheduleRun      string `toml:"schedule_run"`
@@ -121,6 +122,11 @@ type Keybindings struct {
 	AssertEdit   string `toml:"assert_edit"`
 	AssertSave   string `toml:"assert_save"`
 	AssertCancel string `toml:"assert_cancel"`
+
+	// Script editor
+	ScriptSave   string `toml:"script_save"`
+	ScriptCancel string `toml:"script_cancel"`
+	ScriptSwitch string `toml:"script_switch"`
 
 	// Response pane
 	ResponseDown  string `toml:"response_down"`
@@ -213,6 +219,7 @@ type Resolver struct {
 	auth        map[string]string
 	extract     map[string]string
 	assert      map[string]string
+	script      map[string]string
 	certificate map[string]string
 
 	// binds is the configuration the maps were built from. Hints read it through
@@ -287,6 +294,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.EditAuth:         ActionEditAuth,
 		binds.EditExtract:      ActionEditExtract,
 		binds.EditAssert:       ActionEditAssert,
+		binds.EditScripts:      ActionEditScripts,
 		binds.EditCookies:      ActionEditCookies,
 		binds.ClearCookies:     ActionClearCookies,
 		binds.ScheduleRun:      ActionScheduleRun,
@@ -440,6 +448,13 @@ func NewResolver(binds Keybindings) *Resolver {
 	addAlias(assert, "enter", "save")
 	addAlias(assert, "ctrl+s", "save")
 
+	// Script editor: only save, cancel and phase switch; other keys edit text.
+	script := map[string]string{
+		binds.ScriptSave:   "save",
+		binds.ScriptCancel: ActionCancel,
+		binds.ScriptSwitch: "switch_phase",
+	}
+
 	certificate := map[string]string{
 		binds.CertDown: "navigate_down", binds.CertUp: "navigate_up",
 		binds.CertAdd: "add", binds.CertEdit: "edit", binds.CertDelete: "delete",
@@ -466,6 +481,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		auth:        auth,
 		extract:     extract,
 		assert:      assert,
+		script:      script,
 		certificate: certificate,
 	}
 }
@@ -486,7 +502,7 @@ func (r *Resolver) Resolve(mode Mode, pane Pane, msg tea.KeyMsg) (string, bool) 
 	key := msg.String()
 
 	// Validate mode.
-	if mode < ModeNormal || mode > ModeAssert {
+	if mode < ModeNormal || mode > ModeScript {
 		return "", false
 	}
 
@@ -573,6 +589,10 @@ func (r *Resolver) lookupOverlay(mode Mode, key string) (string, bool) {
 		if action, ok := r.assert[key]; ok {
 			return action, true
 		}
+	case ModeScript:
+		if action, ok := r.script[key]; ok {
+			return action, true
+		}
 	}
 	return "", false
 }
@@ -621,7 +641,7 @@ func Validate(binds Keybindings) map[string][]string {
 			{binds.EditParams, ActionEditParams}, {binds.EditPath, ActionEditPath},
 			{binds.RequestDelete, ActionDeleteRequest},
 			{binds.EditAuth, ActionEditAuth}, {binds.ScheduleRun, ActionScheduleRun},
-			{binds.EditExtract, ActionEditExtract}, {binds.EditAssert, ActionEditAssert},
+			{binds.EditExtract, ActionEditExtract}, {binds.EditAssert, ActionEditAssert}, {binds.EditScripts, ActionEditScripts},
 			{binds.EditCookies, ActionEditCookies}, {binds.ClearCookies, ActionClearCookies},
 			{binds.ExportCurl, ActionExportCurl},
 			{binds.DuplicateRequest, ActionDuplicateRequest},
@@ -662,6 +682,8 @@ func Validate(binds Keybindings) map[string][]string {
 			{binds.AuthEdit, "auth_edit"}, {binds.AuthSave, "auth_save"},
 			{binds.AuthCancel, "auth_cancel"}, {binds.AuthOptionNext, "auth_option_next"},
 			{binds.AuthOptionPrev, "auth_option_prev"}},
+		{{binds.ScriptSave, "script_save"}, {binds.ScriptCancel, "script_cancel"},
+			{binds.ScriptSwitch, "script_switch"}},
 		{{binds.AssertDown, "assert_down"}, {binds.AssertUp, "assert_up"},
 			{binds.AssertAdd, "assert_add"}, {binds.AssertDelete, "assert_delete"},
 			{binds.AssertEdit, "assert_edit"}, {binds.AssertSave, "assert_save"},

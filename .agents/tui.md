@@ -82,6 +82,7 @@ ConfigDir       string
 | Extraction editor | `V` (request pane) | Esc | Edit extraction rules |
 | Extraction editor | `X` (request pane) | Esc | Edit extraction rules |
 | Assertion editor | `A` (request pane) | Esc | Edit response assertions |
+| Script editor | `J` (request pane) | Esc | Edit pre-request and post-response scripts (Tab switches, Ctrl+S saves) |
 
 Exact keys are configurable — see keybindings section.
 

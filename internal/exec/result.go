@@ -41,6 +41,9 @@ type ExecuteResult struct {
 	// Assertions holds one result per assertion, filled by AssertionHook.
 	// Empty when the request has no assertions.
 	Assertions []AssertionResult
+	// ScriptChecks holds the results of post-response script assertions and
+	// script errors, filled by ScriptHook. Empty when there is no such script.
+	ScriptChecks []ScriptCheck
 }
 
 // IsStreamed reports whether the response body was written to a temp file.

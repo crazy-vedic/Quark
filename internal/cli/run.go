@@ -246,18 +246,20 @@ func executeRun(
 	verbose, fail bool,
 	runOut runOutput,
 ) error {
+	logs := exec.NewScriptLog()
+	ctx := exec.WithScriptLog(cmd.Context(), logs)
 	if runOut.file != "" || runOut.include {
 		// -o and -i shape the response as a whole, so they wait for it.
-		result, err := e.Execute(cmd.Context(), req)
+		result, err := e.Execute(ctx, req)
 		if err != nil {
 			return fmt.Errorf("run: execute: %w", err)
 		}
-		return finishRun(cmd, req, result, verbose, fail, runOut)
+		return finishRun(cmd, req, result, logs.Lines(), verbose, fail, runOut)
 	}
 	out, errOut := cmd.OutOrStdout(), cmd.ErrOrStderr()
 	streamed := false
 	var writeErr error
-	result, err := e.ExecuteStream(cmd.Context(), req, exec.StreamHandler{
+	result, err := e.ExecuteStream(ctx, req, exec.StreamHandler{
 		OnOpen: func(opened *exec.ExecuteResult) {
 			streamed = true
 			if verbose {
@@ -281,7 +283,7 @@ func executeRun(
 		return fmt.Errorf("run: execute: %w", err)
 	}
 	if !streamed {
-		return finishRun(cmd, req, result, verbose, fail, runOut)
+		return finishRun(cmd, req, result, logs.Lines(), verbose, fail, runOut)
 	}
 	defer func() { _ = result.Cleanup() }()
 	if writeErr != nil {
@@ -301,13 +303,18 @@ func finishRun(
 	cmd *cobra.Command,
 	req *domain.Request,
 	result *exec.ExecuteResult,
+	logs []string,
 	verbose, fail bool,
 	out runOutput,
 ) error {
+	printScriptLogs(cmd.ErrOrStderr(), logs)
 	if err := printRunOutput(cmd, req, result, verbose, out); err != nil {
 		return err
 	}
 	if err := assertionsError(result.Assertions); err != nil {
+		return err
+	}
+	if err := scriptChecksError(result.ScriptChecks); err != nil {
 		return err
 	}
 	if fail && result.StatusCode >= 400 {
