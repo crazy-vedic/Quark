@@ -99,6 +99,7 @@ const (
 	methodField
 	extractField
 	pathField // URL path placeholder values; shares the header pair editor state
+	assertField
 )
 
 // responseTabID identifies which tab is active in the response pane.
@@ -399,6 +400,7 @@ type Model struct {
 	headerValueInput textinput.Model
 	authEditor       authEditor
 	extract          extractEditor
+	assert           assertEditor
 
 	// --- Text selection state (keyboard and mouse) ---
 	urlSelection          textedit.Selection // selection in URL input
@@ -659,6 +661,7 @@ func New(deps Deps) Model {
 			varInput: extractVarInput,
 			srcInput: extractSrcInput,
 		},
+		assert:                  assertEditor{input: newAssertInput()},
 		requestText:             scrollableText{cache: &scrollableTextCache{}},
 		responseText:            scrollableText{cache: &scrollableTextCache{}},
 		viewerText:              scrollableText{cache: &scrollableTextCache{}},

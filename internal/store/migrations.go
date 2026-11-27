@@ -237,6 +237,13 @@ ALTER TABLE requests ADD COLUMN params TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE requests ADD COLUMN extractions TEXT NOT NULL DEFAULT '[]';
 `,
 	},
+	{
+		version: 15,
+		name:    "add_request_assertions",
+		upSQL: `
+ALTER TABLE requests ADD COLUMN assertions TEXT NOT NULL DEFAULT '[]';
+`,
+	},
 }
 
 // migrate runs all pending migrations in order.

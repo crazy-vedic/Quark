@@ -46,6 +46,7 @@ func DefaultKeybindings() Keybindings {
 		ExportCurl:       "x",
 		EditAuth:         "a",
 		EditExtract:      "V",
+		EditAssert:       "A",
 		EditCookies:      "K",
 		ClearCookies:     "X",
 		ScheduleRun:      "S",
@@ -114,6 +115,15 @@ func DefaultKeybindings() Keybindings {
 		ExtractSave:        KeyEnter,
 		ExtractCancel:      "esc",
 		ExtractSwitchField: "ctrl+e",
+
+		// Assertion editor
+		AssertDown:   "j",
+		AssertUp:     "k",
+		AssertAdd:    "a",
+		AssertDelete: "d",
+		AssertEdit:   "e",
+		AssertSave:   KeyEnter,
+		AssertCancel: "esc",
 
 		// Response pane
 		ResponseDown:  "j",

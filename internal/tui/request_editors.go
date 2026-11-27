@@ -136,6 +136,9 @@ func (m Model) cancelActiveFieldEdit() Model {
 	case extractField:
 		m.activeField = noneField
 		m.extract = extractEditor{}
+	case assertField:
+		m.activeField = noneField
+		m.assert = assertEditor{}
 	case headersField, paramsField, pathField:
 		if m.activeField == paramsField {
 			m.urlInput.SetValue(m.preEditURL)
