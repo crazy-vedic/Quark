@@ -204,7 +204,12 @@ func interpolateFields(req *domain.Request, resolve placeholderResolver) (*domai
 			return domain.EncodeFormValue(value), ok
 		}
 	}
-	out.Body, err = expandTemplate(out.Body, bodyResolve)
+	switch out.BodyType {
+	case domain.BodyTypeGraphQL:
+		out.Body, err = substituteGraphQLBody(out.Body, resolve)
+	default:
+		out.Body, err = expandTemplate(out.Body, bodyResolve)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("interpolate body: %w", err)
 	}
@@ -294,6 +299,23 @@ func expandTemplate(s string, resolve placeholderResolver) (string, error) {
 }
 
 // substituteHeaders parses the JSON header map, substitutes values, and re-serializes.
+// substituteGraphQLBody substitutes {{variables}} in the query and in the
+// variables text. Both are text, so values are not escaped; a value placed in
+// the variables must keep them valid JSON.
+func substituteGraphQLBody(stored string, resolve placeholderResolver) (string, error) {
+	body, err := domain.ParseGraphQLBody(stored)
+	if err != nil {
+		return "", err
+	}
+	if body.Query, err = expandTemplate(body.Query, resolve); err != nil {
+		return "", err
+	}
+	if body.Variables, err = expandTemplate(body.Variables, resolve); err != nil {
+		return "", err
+	}
+	return domain.MarshalGraphQLBody(body)
+}
+
 func substituteHeaders(headersJSON string, resolve placeholderResolver) (string, error) {
 	if headersJSON == "" || headersJSON == "{}" || !strings.Contains(headersJSON, "{{") {
 		return headersJSON, nil
