@@ -447,7 +447,10 @@ type Deps struct {
 	Importer        CurlImporter    // accepts *curl.Importer or any fake
 	PostmanImporter PostmanImporter
 	Config          config.Config
-	Resolver        *keybindings.Resolver
+	// ConfigWarnings are shown once in the status bar at startup, for
+	// config.toml keys Quark does not recognise.
+	ConfigWarnings []string
+	Resolver       *keybindings.Resolver
 	// GOOS is the platform whose key labels, default bindings and example
 	// paths the TUI shows (a runtime.GOOS value). Empty means the host
 	// platform. Tests set it to exercise other platforms.
@@ -636,6 +639,9 @@ func New(deps Deps) Model {
 	if err != nil {
 		selected, _ = theme.Resolve(deps.ConfigDir, "auto", m.terminalDark)
 		m.statusErr = err.Error()
+	}
+	if len(deps.ConfigWarnings) > 0 && m.statusErr == "" {
+		m = m.status("warn", strings.Join(deps.ConfigWarnings, "; "))
 	}
 	return m.useTheme(selected)
 }
