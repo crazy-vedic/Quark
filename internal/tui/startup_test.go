@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -67,9 +66,10 @@ func TestStartupRestoresLastRequest(t *testing.T) {
 		URL:          "https://last.example",
 	}
 	reader := startupRequestReader{requests: map[string][]*domain.Request{second.ID: {last}}}
-	cfg := config.Default(t.TempDir())
+	dir := t.TempDir()
+	cfg := config.Default(dir)
 	cfg.UI.LastRequestID = last.ID
-	m := New(Deps{Reader: reader, Config: cfg, ConfigDir: filepath.Dir(cfg.Logging.File)})
+	m := New(Deps{Reader: reader, Config: cfg, ConfigDir: dir})
 
 	updated, cmd := m.Update(collectionsLoadedMsg{collections: []*domain.Collection{first, second}})
 	m = requireModel(t, updated)
@@ -152,5 +152,17 @@ func TestRequestPaneShowsGettingStartedMessageWithoutRequests(t *testing.T) {
 	m.width, m.height = 100, 30
 	if got := m.viewRequestPane(100, 30); !strings.Contains(got, "Get started") {
 		t.Fatalf("request pane = %q, want getting-started guidance", got)
+	}
+}
+
+func TestStartupShowsConfigWarningInStatusBar(t *testing.T) {
+	cfg := config.Default(t.TempDir())
+	m := New(Deps{
+		Config:         cfg,
+		ConfigDir:      t.TempDir(),
+		ConfigWarnings: []string{`/x/config.toml: unknown setting "ui.themee" is ignored`},
+	})
+	if !strings.Contains(m.statusErr, `unknown setting "ui.themee"`) {
+		t.Fatalf("status = %q, want the config warning", m.statusErr)
 	}
 }
