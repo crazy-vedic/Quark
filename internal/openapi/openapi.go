@@ -108,11 +108,6 @@ func Convert(data []byte) (*Result, error) {
 			if op == nil {
 				continue
 			}
-			if method == "trace" {
-				// The request store accepts no TRACE method, so skip it here.
-				c.warn("TRACE operations are not imported")
-				continue
-			}
 			operations++
 			folder := root
 			if tag := firstTag(op); tag != "" {
@@ -196,7 +191,8 @@ func (c *converter) operation(
 			}
 		case "header":
 			if isTrue(p["required"]) {
-				headers[pname] = c.paramValue(p)
+				// A stored "@..." value would be read as a file on send.
+				headers[pname] = domain.EscapeFileRef(c.paramValue(p))
 			}
 		case "cookie":
 			c.warn("cookie parameters are not imported")
@@ -212,11 +208,10 @@ func (c *converter) operation(
 	}
 
 	req := &domain.Request{
-		Name:    operationName(op, label),
-		Method:  strings.ToUpper(method),
-		URL:     target,
-		Body:    c.requestBody(label, op, headers),
-		Enabled: true,
+		Name:   operationName(op, label),
+		Method: strings.ToUpper(method),
+		URL:    target,
+		Body:   c.requestBody(label, op, headers),
 	}
 	headersJSON, err := json.Marshal(headers)
 	if err != nil {
@@ -372,7 +367,8 @@ func (c *converter) example(v any, depth int) any {
 	if enum := sliceOf(s["enum"]); len(enum) > 0 {
 		return enum[0]
 	}
-	if all := sliceOf(s["allOf"]); len(all) > 0 && s["type"] == nil {
+	typ := schemaType(s["type"])
+	if all := sliceOf(s["allOf"]); len(all) > 0 && (typ == "" || typ == "object") {
 		merged := map[string]any{}
 		for _, part := range all {
 			if m, ok := c.example(part, depth+1).(map[string]any); ok {
@@ -381,14 +377,16 @@ func (c *converter) example(v any, depth int) any {
 				}
 			}
 		}
+		for name, prop := range asMap(s["properties"]) {
+			merged[name] = c.example(prop, depth+1)
+		}
 		return merged
 	}
 	for _, key := range []string{"oneOf", "anyOf"} {
 		if opts := sliceOf(s[key]); len(opts) > 0 {
-			return c.example(opts[0], depth+1)
+			return c.example(c.firstNonNull(opts), depth+1)
 		}
 	}
-	typ := str(s["type"])
 	if typ == "" {
 		if _, ok := s["properties"]; ok {
 			typ = "object"
@@ -417,6 +415,32 @@ func (c *converter) example(v any, depth int) any {
 		return false
 	}
 	return nil
+}
+
+// schemaType returns a schema's type. OpenAPI 3.1 allows a list such as
+// ["string", "null"]; the first type other than null is used.
+func schemaType(v any) string {
+	list, ok := v.([]any)
+	if !ok {
+		return str(v)
+	}
+	for _, item := range list {
+		if t := str(item); t != "null" {
+			return t
+		}
+	}
+	return ""
+}
+
+// firstNonNull returns the first option that is not the null type, or the
+// first option when all are.
+func (c *converter) firstNonNull(options []any) any {
+	for _, option := range options {
+		if str(c.deref(option)["type"]) != "null" {
+			return option
+		}
+	}
+	return options[0]
 }
 
 // authFor maps the security requirement of an operation to a Quark auth

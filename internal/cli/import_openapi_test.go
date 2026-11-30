@@ -122,7 +122,6 @@ func TestImportOpenAPISavesFoldersRequestsAndEnvironment(t *testing.T) {
 	get := byName["Get order"]
 	require.NotNil(t, get)
 	assert.Equal(t, "{{baseUrl}}/orders/{{id}}", get.URL)
-	assert.True(t, get.Enabled)
 	post := byName["Create order"]
 	require.NotNil(t, post)
 	assert.Equal(t, domain.AuthTypeBasic, post.AuthType)

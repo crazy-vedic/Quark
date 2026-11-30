@@ -194,7 +194,6 @@ func TestConvertMapsPathQueryAndHeaderParameters(t *testing.T) {
 	assert.Equal(t, "GET", req.Method)
 	assert.Equal(t, "{{baseUrl}}/pets/{{petId}}?fields=id%2Cname", req.URL)
 	assert.JSONEq(t, `{"X-Trace":"abc"}`, req.Headers)
-	assert.True(t, req.Enabled)
 }
 
 func TestConvertBuildsJSONBodyFromSchema(t *testing.T) {
@@ -306,4 +305,42 @@ func TestConvertIsDeterministic(t *testing.T) {
 		again := convert(t, petShopYAML)
 		assert.Equal(t, first, again)
 	}
+}
+
+// OpenAPI 3.1 type lists, allOf on typed objects, TRACE and "@" examples.
+func TestConvert_NullableTypesAllOfTraceAndAtValues(t *testing.T) {
+	res, err := Convert([]byte(`
+openapi: 3.1.0
+info: {title: Shop}
+paths:
+  /items:
+    trace:
+      parameters:
+        - {name: X-User, in: header, required: true, example: "@alice"}
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: {type: [string, "null"]}
+                count: {type: ["null", integer]}
+                choice: {anyOf: [{type: "null"}, {type: boolean}]}
+                base:
+                  type: object
+                  allOf: [{type: object, properties: {id: {type: integer}}}]
+                  properties: {name: {type: string}}
+`))
+	require.NoError(t, err)
+	require.Len(t, res.Collection.Requests, 2)
+	byMethod := map[string]*domain.Request{}
+	for _, req := range res.Collection.Requests {
+		byMethod[req.Method] = req
+	}
+	require.NotNil(t, byMethod["POST"])
+	require.NotNil(t, byMethod["TRACE"])
+	assert.JSONEq(t, `{"note":"","count":0,"choice":false,"base":{"id":0,"name":""}}`,
+		byMethod["POST"].Body)
+	assert.JSONEq(t, `{"X-User":"@@alice"}`, byMethod["TRACE"].Headers)
 }

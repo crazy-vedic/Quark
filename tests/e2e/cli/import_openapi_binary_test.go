@@ -438,7 +438,6 @@ func TestCLI_ImportOpenAPIMapsParametersSecurityAndWarnings(t *testing.T) {
 		"Warning: webhooks are not imported",
 		"Warning: per-operation servers are ignored",
 		"Warning: only the first server",
-		"Warning: TRACE operations are not imported",
 		"Warning: security requirements that combine several schemes are not supported",
 		`Warning: security scheme "oauth" (oauth2) is not supported`,
 		`Warning: external $ref "https://other.example.com/schema.yaml" is not followed`,
@@ -491,7 +490,9 @@ func TestCLI_ImportOpenAPIMapsParametersSecurityAndWarnings(t *testing.T) {
 	require.NotNil(t, loop)
 	assert.Contains(t, loop.Body, `"self"`, "recursive schemas stop at the depth limit")
 
-	assert.NotContains(t, reqs, "TRACE /charges/{chargeId}", "TRACE is not imported")
+	traced := reqs["TRACE -charges-{chargeId}"]
+	require.NotNil(t, traced, "imported requests: %v", keysOf(reqs))
+	assert.Equal(t, "TRACE", traced.Method)
 }
 
 func TestCLI_ImportOpenAPIUsesDocumentDefaultsWhenServersMissing(t *testing.T) {
@@ -568,10 +569,6 @@ func TestCLI_ImportOpenAPIRejectsUnsupportedDocuments(t *testing.T) {
 		},
 		"no operations": {
 			content: "openapi: 3.0.0\ninfo: {title: Empty}\npaths: {}\n",
-			want:    "no operations found in paths",
-		},
-		"only trace": {
-			content: "openapi: 3.0.0\npaths:\n  /x:\n    trace:\n      responses:\n        '200': {description: ok}\n",
 			want:    "no operations found in paths",
 		},
 	}
