@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/crazy-vedic/quark/internal/config"
 	"github.com/crazy-vedic/quark/internal/domain"
 	"github.com/crazy-vedic/quark/internal/exec"
 	"github.com/crazy-vedic/quark/internal/store"
@@ -43,7 +44,7 @@ func TestExecuteDueScheduledRuns_RefusesDisabledRequest(t *testing.T) {
 		}, nil
 	})
 	msg := executeDueScheduledRunsCmd(
-		ctx, st, st, st, exec.New(transport), st, st, nil, func() time.Time { return now },
+		ctx, st, st, st, exec.New(transport), st, st, nil, func() time.Time { return now }, nil,
 	)()
 
 	result, ok := msg.(scheduledRunBackgroundResultMsg)
@@ -60,3 +61,19 @@ func TestExecuteDueScheduledRuns_RefusesDisabledRequest(t *testing.T) {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// No TUI path sends a disabled request: neither send nor a history replay.
+func TestStartRequest_RefusesDisabled(t *testing.T) {
+	m := New(Deps{Config: config.Default(t.TempDir())})
+	disabled := &domain.Request{ID: "r", Name: "off", Method: "GET", Disabled: true}
+	m.activeRequest = disabled
+
+	sent, cmd := m.startRequest(disabled)
+	assert.Nil(t, cmd)
+	assert.False(t, sent.loading)
+	assert.Contains(t, sent.statusErr, "disabled")
+
+	sent, cmd = m.startRawRequest(&domain.Request{ID: "r", Method: "GET"})
+	assert.Nil(t, cmd)
+	assert.Contains(t, sent.statusErr, "disabled")
+}

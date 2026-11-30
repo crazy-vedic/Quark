@@ -164,7 +164,7 @@ func TestRequestEditors_ToggleRequestPersistsAndMarksDisabled(t *testing.T) {
 	m = callUpdate(t, m, tui.RequestsLoadedMsg(col.ID, []*domain.Request{req}))
 	m = m.WithActiveRequest(req).WithFocus(tui.RequestPane)
 
-	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("t")})
+	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("T")})
 	require.NotNil(t, cmd, "toggling saves the request")
 	assert.Equal(t, `Request "Create" disabled`, m.StatusSuccess())
 	assert.True(t, m.ActiveRequest().Disabled)
@@ -175,7 +175,7 @@ func TestRequestEditors_ToggleRequestPersistsAndMarksDisabled(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, got.Disabled, "the disabled state is stored")
 
-	m, cmd = callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("t")})
+	m, cmd = callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("T")})
 	require.NotNil(t, cmd)
 	assert.Equal(t, `Request "Create" enabled`, m.StatusSuccess())
 	assert.NotContains(t, m.View(), "(disabled)")
@@ -204,7 +204,7 @@ func TestRequestEditors_ToggleFromSidebarMarksListedRequest(t *testing.T) {
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("j")})
 	require.Equal(t, 0, m.ReqCursor(), "the first request is selected in the sidebar")
 
-	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("t")})
+	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("T")})
 	require.NotNil(t, cmd)
 	m = callUpdate(t, m, cmd())
 
@@ -216,13 +216,13 @@ func TestRequestEditors_ToggleFromSidebarMarksListedRequest(t *testing.T) {
 
 func TestRequestEditors_ToggleRequestNeedsSelectionAndStore(t *testing.T) {
 	m := newModel(defaultConfig()).WithFocus(tui.RequestPane)
-	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("t")})
+	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("T")})
 	assert.Nil(t, cmd)
 	assert.Equal(t, "Select a saved request first", m.StatusErr())
 
 	req := &domain.Request{ID: "r1", Name: "keep", Method: "GET", URL: "https://example.com"}
 	m = newModel(defaultConfig()).WithFocus(tui.RequestPane).WithActiveRequest(req)
-	m, cmd = callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("t")})
+	m, cmd = callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("T")})
 	assert.Nil(t, cmd)
 	assert.Equal(t, "Cannot save: no store is open", m.StatusErr())
 	assert.False(t, req.Disabled, "nothing changes when the request cannot be saved")

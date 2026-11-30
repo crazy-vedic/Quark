@@ -14,8 +14,8 @@ func TestResolver_Default_Global(t *testing.T) {
 
 	tests := []struct {
 		key    string
-		mode   int
-		pane   int
+		mode   Mode
+		pane   Pane
 		want   string
 		wantOk bool
 	}{
@@ -610,8 +610,30 @@ func TestRecordBinding_TextSelectionConflictRejected(t *testing.T) {
 	assert.Contains(t, err.Error(), "conflict")
 }
 
+func TestResolver_BodyExternalEditor(t *testing.T) {
+	r := NewResolver(DefaultKeybindings())
+	got, ok := r.Resolve(4, 0, tea.KeyMsg{Type: tea.KeyCtrlO})
+	assert.True(t, ok)
+	assert.Equal(t, ActionBodyExternalEditor, got)
+
+	binds := DefaultKeybindings()
+	binds.BodyExternalEditor = "ctrl+g"
+	r = NewResolver(binds)
+	got, ok = r.Resolve(4, 0, tea.KeyMsg{Type: tea.KeyCtrlG})
+	assert.True(t, ok)
+	assert.Equal(t, ActionBodyExternalEditor, got)
+	_, ok = r.Resolve(4, 0, tea.KeyMsg{Type: tea.KeyCtrlO})
+	assert.False(t, ok)
+
+	// An unset binding disables the action instead of mapping "" to it.
+	binds.BodyExternalEditor = ""
+	r = NewResolver(binds)
+	_, ok = r.Resolve(4, 0, tea.KeyMsg{Type: tea.KeyCtrlO})
+	assert.False(t, ok)
+}
+
 func TestResolver_ToggleRequestBinding(t *testing.T) {
-	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("t")}
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("T")}
 
 	r := NewResolver(DefaultKeybindings())
 	got, ok := r.Resolve(0, 1, msg)
@@ -624,11 +646,11 @@ func TestResolver_ToggleRequestBinding(t *testing.T) {
 	assert.False(t, ok, "response pane does not toggle requests")
 
 	binds := DefaultKeybindings()
-	binds.ToggleRequest = "T"
+	binds.ToggleRequest = "Z"
 	r = NewResolver(binds)
 	_, ok = r.Resolve(0, 1, msg)
 	assert.False(t, ok, "the old key is released after rebinding")
-	got, ok = r.Resolve(0, 1, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("T")})
+	got, ok = r.Resolve(0, 1, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("Z")})
 	assert.True(t, ok)
 	assert.Equal(t, ActionToggleRequest, got)
 

@@ -36,7 +36,7 @@ func TestE2E_RequestEnableToggleFromSidebarPersistsAndBlocksSchedule(t *testing.
 	m = callUpdate(t, m, tui.RequestsLoadedMsg(col.ID, []*domain.Request{req}))
 	m = m.WithFocus(tui.SidebarPane)
 
-	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
+	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'T'}})
 	m = executeCmdUpdate(t, m, cmd)
 	assert.Equal(t, `Request "Ping" disabled`, m.StatusSuccess())
 	assertViewContains(t, m, "Ping (off)")
@@ -50,7 +50,7 @@ func TestE2E_RequestEnableToggleFromSidebarPersistsAndBlocksSchedule(t *testing.
 	assert.Equal(t, tui.NormalMode, m.Mode(), "scheduling a disabled request must not open the prompt")
 	assert.Contains(t, m.StatusErr(), "request is disabled")
 
-	m, cmd = callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
+	m, cmd = callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'T'}})
 	m = executeCmdUpdate(t, m, cmd)
 	assert.Equal(t, `Request "Ping" enabled`, m.StatusSuccess())
 	assertViewNotContains(t, m, "(off)")
