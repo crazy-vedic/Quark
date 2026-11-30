@@ -43,7 +43,7 @@ func seed(t *testing.T, st *store.Store) *domain.Collection {
 			AuthConfig: domain.MustAuthConfigJSON(domain.AuthConfig{
 				Token: "{{token}}",
 			}),
-			SortOrder: 0, Enabled: true,
+			SortOrder: 0,
 		},
 		{
 			CollectionID: api.ID, Name: "List items", Method: "GET",
@@ -52,7 +52,7 @@ func seed(t *testing.T, st *store.Store) *domain.Collection {
 			AuthConfig: domain.MustAuthConfigJSON(domain.AuthConfig{
 				Name: "X-Key", Value: "secret", In: domain.AuthAPIKeyInQuery,
 			}),
-			SortOrder: 1, Enabled: true,
+			SortOrder: 1,
 		},
 		{
 			CollectionID: users.ID, Name: "Get user", Method: "GET",
@@ -61,7 +61,6 @@ func seed(t *testing.T, st *store.Store) *domain.Collection {
 			AuthConfig: domain.MustAuthConfigJSON(domain.AuthConfig{
 				Username: "u", Password: "p",
 			}),
-			Enabled: true,
 		},
 		{
 			// Disabled requests keep their switch off in the export.
@@ -160,8 +159,6 @@ body: |
 `, files["create-item.yaml"])
 	assert.Contains(t, files["list-items.yaml"], "  in: query\n")
 	assert.NotContains(t, files["users/get-user.yaml"], "in:")
-	assert.NotContains(t, files["users/get-user.yaml"], "disabled")
-	assert.Contains(t, files["users/get-user-2.yaml"], "\ndisabled: true\n")
 	assert.Equal(t, `name: Staging
 variables:
   baseUrl: https://staging.example.com

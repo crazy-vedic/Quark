@@ -1,12 +1,16 @@
 package fileformat
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/crazy-vedic/quark/internal/domain"
 )
 
 func writeFiles(t *testing.T, dir string, files map[string]string) {
@@ -105,4 +109,63 @@ func TestFindCollections(t *testing.T) {
 	require.ErrorContains(t, err, "no collection.yaml")
 	_, err = FindCollections(filepath.Join(root, "missing"))
 	require.Error(t, err)
+}
+
+// Every string must read back exactly, including multi-line ones that start
+// with white space.
+func TestWriteRead_RoundTripsAwkwardStrings(t *testing.T) {
+	for _, value := range []string{
+		"\ttab\nx", "\n\ttab", " lead\nx", "\nlead", "a\r\nb\r\n", "trail  \nx", "x\n\n\n", "a\n",
+	} {
+		collection := &Collection{
+			Name: "C", Description: value,
+			Requests: []*domain.Request{{
+				Name: "r", Method: "POST", URL: "u", Body: value,
+				Headers: `{"X":` + strconv.Quote(value) + `}`,
+			}},
+			Environments: []Environment{{Name: "default", Vars: map[string]string{"k": value}}},
+		}
+		path, err := Write(t.TempDir(), collection)
+		require.NoError(t, err, "%q", value)
+
+		got, err := Read(path)
+		require.NoError(t, err, "%q", value)
+		assert.Equal(t, value, got.Description)
+		assert.Equal(t, value, got.Requests[0].Body)
+		assert.Equal(t, value, got.Environments[0].Vars["k"])
+		var headers map[string]string
+		require.NoError(t, json.Unmarshal([]byte(got.Requests[0].Headers), &headers))
+		assert.Equal(t, value, headers["X"])
+	}
+}
+
+func TestWrite_KeepsAFileItDidNotWrite(t *testing.T) {
+	dir := t.TempDir()
+	collection := &Collection{Name: "C"}
+	path, err := Write(dir, collection)
+	require.NoError(t, err)
+	mine := filepath.Join(path, "a.yaml")
+	require.NoError(t, os.WriteFile(mine, []byte("mine\n"), 0o600))
+
+	collection.Requests = []*domain.Request{{Name: "a", Method: "GET", URL: "u"}}
+	_, err = Write(dir, collection)
+
+	require.ErrorContains(t, err, "was not written by a previous export")
+	kept, err := os.ReadFile(mine)
+	require.NoError(t, err)
+	assert.Equal(t, "mine\n", string(kept))
+}
+
+func TestRead_IgnoresUnrelatedYAML(t *testing.T) {
+	path, err := Write(t.TempDir(), &Collection{Name: "C"})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(
+		filepath.Join(path, "docker-compose.yaml"), []byte("version: \"3\"\n"), 0o600))
+
+	got, err := Read(path)
+
+	require.NoError(t, err)
+	assert.Empty(t, got.Requests)
+	require.Len(t, got.Ignored, 1)
+	assert.Contains(t, got.Ignored[0], "docker-compose.yaml")
 }

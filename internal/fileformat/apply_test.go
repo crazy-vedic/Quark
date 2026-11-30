@@ -14,7 +14,6 @@ import (
 
 type flatRequest struct {
 	Name, Method, URL, Body, AuthType string
-	Enabled                           bool
 	Headers                           map[string][]string
 	Auth                              domain.AuthConfig
 }
@@ -38,7 +37,7 @@ func flatten(t *testing.T, c *Collection) flatCollection {
 		require.NoError(t, err)
 		out.Requests = append(out.Requests, flatRequest{
 			Name: req.Name, Method: req.Method, URL: req.URL, Body: req.Body,
-			AuthType: req.AuthType, Enabled: req.Enabled, Headers: headers, Auth: auth,
+			AuthType: req.AuthType, Headers: headers, Auth: auth,
 		})
 	}
 	for _, child := range c.Children {

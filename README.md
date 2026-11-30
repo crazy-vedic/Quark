@@ -461,6 +461,8 @@ exporting unchanged data again produces identical files. Exporting again removes
 only the files the previous export wrote that the collection no longer has, such
 as renamed or deleted requests; files you add to the directory, such as a
 `README.md`, notes or `.git`, are kept.
+An export stops rather than overwrite a file it did not write, and import
+ignores `.yaml` files that are not requests or environments.
 
 ```bash
 quark export "API" ./collections           # writes ./collections/api/

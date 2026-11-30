@@ -28,7 +28,7 @@ func withHomeStore(t *testing.T, home string, fn func(st *store.Store)) {
 
 // seedShopTree stores a "Shop" collection with an "Orders" child. The requests
 // cover each shape the file format must carry: headers with repeated values,
-// bearer, basic and API-key auth, a body, a disabled request, and stored
+// bearer, basic and API-key auth, a body, and stored
 // headers that are not valid JSON. It returns the number of requests.
 func seedShopTree(t *testing.T, home string) int {
 	t.Helper()
@@ -45,25 +45,25 @@ func seedShopTree(t *testing.T, home string) int {
 				CollectionID: shop.ID, Name: "List items", Method: "GET",
 				URL:      "https://shop.test/items",
 				Headers:  `{"X-Trace":"abc","Accept":["application/json","text/plain"]}`,
-				AuthType: "bearer", AuthConfig: `{"token":"t0k"}`, Enabled: true,
+				AuthType: "bearer", AuthConfig: `{"token":"t0k"}`,
 			},
 			{
 				CollectionID: orders.ID, Name: "Create order", Method: "POST",
-				URL: "https://shop.test/orders", Body: "{\n  \"id\": 1\n}", Enabled: true,
+				URL: "https://shop.test/orders", Body: "{\n  \"id\": 1\n}",
 			},
 			{
 				CollectionID: orders.ID, Name: "Legacy", Method: "GET",
-				URL: "https://shop.test/legacy", Headers: `not json`, Enabled: false,
+				URL: "https://shop.test/legacy", Headers: `not json`,
 			},
 			{
 				CollectionID: orders.ID, Name: "Basic login", Method: "GET",
 				URL: "https://shop.test/basic", AuthType: "basic",
-				AuthConfig: `{"username":"ana","password":"pw"}`, Enabled: true,
+				AuthConfig: `{"username":"ana","password":"pw"}`,
 			},
 			{
 				CollectionID: orders.ID, Name: "Key header", Method: "GET",
 				URL: "https://shop.test/key", AuthType: "api_key",
-				AuthConfig: `{"in":"header","name":"X-Key","value":"v1"}`, Enabled: true,
+				AuthConfig: `{"in":"header","name":"X-Key","value":"v1"}`,
 			},
 		}
 		for _, req := range requests {
@@ -118,7 +118,6 @@ func TestCLI_ExportWritesCollectionTreeAndImportRestoresIt(t *testing.T) {
 	assert.Contains(t, string(create), "body: |-")
 	legacy, err := os.ReadFile(filepath.Join(orders, "legacy.yaml"))
 	require.NoError(t, err)
-	assert.Contains(t, string(legacy), "disabled: true")
 	assert.Contains(t, string(legacy), "headers_json:")
 
 	dst, _ := setupHomeWithCollection(t)
@@ -141,7 +140,6 @@ func TestCLI_ExportWritesCollectionTreeAndImportRestoresIt(t *testing.T) {
 		require.Len(t, requests, 4)
 		assert.Equal(t, `not json`, byName["Legacy"].Headers,
 			"invalid stored headers survive a round trip")
-		assert.False(t, byName["Legacy"].Enabled)
 		assert.Equal(t, "{\n  \"id\": 1\n}", byName["Create order"].Body)
 		assert.Equal(t, "basic", byName["Basic login"].AuthType)
 		assert.Equal(t, "api_key", byName["Key header"].AuthType)

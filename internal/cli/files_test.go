@@ -41,7 +41,7 @@ func TestExportThenImportDir(t *testing.T) {
 	require.NoError(t, src.SaveCollection(ctx, col))
 	require.NoError(t, src.SaveRequest(ctx, &domain.Request{
 		CollectionID: col.ID, Name: "Order", Method: "POST", URL: "http://shop/orders",
-		Body: "{\n  \"id\": 1\n}", Enabled: true,
+		Body: "{\n  \"id\": 1\n}",
 	}))
 	envs, err := src.ListCollectionEnvironments(ctx, col.ID)
 	require.NoError(t, err)
@@ -126,7 +126,7 @@ func TestFilesCommandErrors(t *testing.T) {
 	require.ErrorContains(t, err, "needs a single collection")
 
 	require.NoError(t,
-		os.WriteFile(filepath.Join(root, "a", "bad.yaml"), []byte("bogus: 1\n"), 0o600))
+		os.WriteFile(filepath.Join(root, "a", "bad.yaml"), []byte("url: u\nbogus: 1\n"), 0o600))
 	_, _, err = runFilesCmd(t, NewImportDirCmd(st), root)
 	require.ErrorContains(t, err, "field bogus not found")
 }

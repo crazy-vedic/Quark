@@ -1,6 +1,7 @@
 package fileformat
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -134,6 +135,9 @@ func Write(dir string, c *Collection) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if err := checkOverwrites(target, files, previous); err != nil {
+		return "", err
+	}
 	for _, f := range files {
 		full := filepath.Join(target, filepath.FromSlash(f.rel))
 		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
@@ -147,6 +151,31 @@ func Write(dir string, c *Collection) (string, error) {
 		return "", fmt.Errorf("remove files of a previous export: %w", err)
 	}
 	return target, nil
+}
+
+// checkOverwrites refuses, before anything is written, to replace a file that
+// the previous export did not write. An identical file is accepted, so an
+// interrupted export can be run again.
+func checkOverwrites(target string, files []exportFile, previous exportManifest) error {
+	for _, f := range files {
+		if previous.files[f.rel] {
+			continue
+		}
+		full := filepath.Join(target, filepath.FromSlash(f.rel))
+		current, err := os.ReadFile(full) //nolint:gosec // Inside the directory the user chose.
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("read %s: %w", full, err)
+		}
+		if !bytes.Equal(current, f.data) {
+			return fmt.Errorf(
+				"%s was not written by a previous export; move it before exporting again", full,
+			)
+		}
+	}
+	return nil
 }
 
 // exportManifest is what the collection.yaml files of an export list as
@@ -242,8 +271,8 @@ func appendCollection(out *[]exportFile, prefix string, c *Collection) error {
 	meta := collectionFile{
 		Format:      FormatVersion,
 		Name:        c.Name,
-		Description: c.Description,
-		Meta:        c.Meta,
+		Description: text(c.Description),
+		Meta:        text(c.Meta),
 	}
 	for _, req := range c.Requests {
 		file := names.next(slug(req.Name), yamlExt)
@@ -267,7 +296,7 @@ func appendCollection(out *[]exportFile, prefix string, c *Collection) error {
 		if vars == nil {
 			vars = map[string]string{}
 		}
-		data, err := encodeYAML(environmentFile{Name: env.Name, Variables: vars})
+		data, err := encodeYAML(environmentFile{Name: env.Name, Variables: toText(vars)})
 		if err != nil {
 			return fmt.Errorf("encode environment %q: %w", env.Name, err)
 		}
@@ -369,11 +398,10 @@ func removeEmptyDir(dir string) error {
 
 func requestToFile(req *domain.Request) requestFile {
 	out := requestFile{
-		Name: req.Name, Method: req.Method, URL: req.URL, Body: req.Body,
-		Disabled: !req.Enabled,
+		Name: req.Name, Method: req.Method, URL: req.URL, Body: text(req.Body),
 	}
 	if headers, err := domain.ParseHeaders(req.Headers); err != nil {
-		out.HeadersJSON = req.Headers
+		out.HeadersJSON = text(req.Headers)
 	} else if len(headers) > 0 {
 		out.Headers = make(map[string]yaml.Node, len(headers))
 		for key, values := range headers {
@@ -387,13 +415,13 @@ func requestToFile(req *domain.Request) requestFile {
 	auth := &authFile{Type: authType}
 	cfg, err := domain.ParseAuthConfig(req.AuthConfig)
 	if err != nil {
-		auth.ConfigJSON = req.AuthConfig
+		auth.ConfigJSON = text(req.AuthConfig)
 	} else {
-		auth.Token = cfg.Token
+		auth.Token = text(cfg.Token)
 		auth.Username = cfg.Username
-		auth.Password = cfg.Password
+		auth.Password = text(cfg.Password)
 		auth.Name = cfg.Name
-		auth.Value = cfg.Value
+		auth.Value = text(cfg.Value)
 		if authType == domain.AuthTypeAPIKey {
 			auth.In = cfg.In
 		}
@@ -402,13 +430,21 @@ func requestToFile(req *domain.Request) requestFile {
 	return out
 }
 
+func toText(vars map[string]string) map[string]text {
+	out := make(map[string]text, len(vars))
+	for key, value := range vars {
+		out[key] = text(value)
+	}
+	return out
+}
+
 func headerNode(values []string) yaml.Node {
 	if len(values) == 1 {
-		return yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: values[0]}
+		return *stringNode(values[0])
 	}
 	seq := yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 	for _, v := range values {
-		seq.Content = append(seq.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v})
+		seq.Content = append(seq.Content, stringNode(v))
 	}
 	return seq
 }

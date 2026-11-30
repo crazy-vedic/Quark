@@ -46,6 +46,9 @@ type Collection struct {
 	Requests     []*domain.Request // in display order
 	Environments []Environment     // sorted by name
 	Children     []*Collection     // sorted by name
+	// Ignored describes .yaml files found by Read that are not part of the
+	// export, such as unrelated files added to the directory.
+	Ignored []string
 }
 
 // Environment is a named set of variables owned by a collection.
@@ -66,8 +69,8 @@ func (c *Collection) CountRequests() int {
 type collectionFile struct {
 	Format      int      `yaml:"format"`
 	Name        string   `yaml:"name"`
-	Description string   `yaml:"description,omitempty"`
-	Meta        string   `yaml:"meta,omitempty"`
+	Description text     `yaml:"description,omitempty"`
+	Meta        text     `yaml:"meta,omitempty"`
 	Requests    []string `yaml:"requests,omitempty"`
 	Collections []string `yaml:"collections,omitempty"`
 	// Environments lists the file names in environments/. An export removes
@@ -84,29 +87,26 @@ type requestFile struct {
 	Headers map[string]yaml.Node `yaml:"headers,omitempty"`
 	// HeadersJSON holds stored headers that are not valid header JSON, so an
 	// export never loses them.
-	HeadersJSON string    `yaml:"headers_json,omitempty"`
+	HeadersJSON text      `yaml:"headers_json,omitempty"`
 	Auth        *authFile `yaml:"auth,omitempty"`
-	Body        string    `yaml:"body,omitempty"`
-	// Disabled is written only for requests that are switched off, so
-	// enabled requests (the default) stay out of the files.
-	Disabled bool `yaml:"disabled,omitempty"`
+	Body        text      `yaml:"body,omitempty"`
 }
 
 type authFile struct {
 	Type     string `yaml:"type"`
-	Token    string `yaml:"token,omitempty"`
+	Token    text   `yaml:"token,omitempty"`
 	Username string `yaml:"username,omitempty"`
-	Password string `yaml:"password,omitempty"`
+	Password text   `yaml:"password,omitempty"`
 	In       string `yaml:"in,omitempty"`
 	Name     string `yaml:"name,omitempty"`
-	Value    string `yaml:"value,omitempty"`
+	Value    text   `yaml:"value,omitempty"`
 	// ConfigJSON holds a stored auth config that is not valid JSON.
-	ConfigJSON string `yaml:"config_json,omitempty"`
+	ConfigJSON text `yaml:"config_json,omitempty"`
 }
 
 type environmentFile struct {
-	Name      string            `yaml:"name"`
-	Variables map[string]string `yaml:"variables"`
+	Name      string          `yaml:"name"`
+	Variables map[string]text `yaml:"variables"`
 }
 
 // slug turns a name into a lower-case file name stem made of letters,
@@ -181,10 +181,37 @@ func encodeYAML(v any) ([]byte, error) {
 }
 
 func useLiteralBlocks(node *yaml.Node) {
-	if node.Kind == yaml.ScalarNode && node.Tag == "!!str" && strings.Contains(node.Value, "\n") {
-		node.Style = yaml.LiteralStyle
+	if node.Kind == yaml.ScalarNode && node.Tag == "!!str" {
+		node.Style = stringStyle(node.Value, node.Style)
 	}
 	for _, child := range node.Content {
 		useLiteralBlocks(child)
 	}
 }
+
+// stringStyle picks how a string is written: multi-line strings as literal
+// blocks, except those starting with white space, which the YAML library
+// cannot read back from a block and so are quoted.
+func stringStyle(value string, current yaml.Style) yaml.Style {
+	if !strings.Contains(value, "\n") {
+		return current
+	}
+	first := strings.TrimLeft(value, "\r\n")
+	if strings.HasPrefix(first, " ") || strings.HasPrefix(first, "\t") {
+		return yaml.DoubleQuotedStyle
+	}
+	return yaml.LiteralStyle
+}
+
+// stringNode returns the YAML node for a string value.
+func stringNode(value string) *yaml.Node {
+	return &yaml.Node{
+		Kind: yaml.ScalarNode, Tag: "!!str", Value: value, Style: stringStyle(value, 0),
+	}
+}
+
+// text is a free-form string that may span lines.
+type text string
+
+// MarshalYAML implements yaml.Marshaler, choosing a style that reads back.
+func (t text) MarshalYAML() (any, error) { return stringNode(string(t)), nil }

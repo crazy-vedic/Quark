@@ -69,7 +69,9 @@ func Read(dir string) (*Collection, error) {
 	if name == "" {
 		name = filepath.Base(dir)
 	}
-	out := &Collection{Name: name, Description: meta.Description, Meta: meta.Meta}
+	out := &Collection{
+		Name: name, Description: string(meta.Description), Meta: string(meta.Meta),
+	}
 
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -99,7 +101,13 @@ func Read(dir string) (*Collection, error) {
 		if err := checkEntryName(dir, file); err != nil {
 			return nil, err
 		}
-		req, err := readRequest(filepath.Join(dir, file))
+		path := filepath.Join(dir, file)
+		// A file collection.yaml does not list may be unrelated to Quark.
+		if !listedFiles[file] && !isRequestFile(path) {
+			out.Ignored = append(out.Ignored, "ignored "+path+": not a request file")
+			continue
+		}
+		req, err := readRequest(path)
 		if err != nil {
 			return nil, err
 		}
@@ -115,12 +123,35 @@ func Read(dir string) (*Collection, error) {
 		}
 		out.Children = append(out.Children, child)
 	}
-	envs, err := readEnvironments(filepath.Join(dir, environmentsDir))
+	envs, ignored, err := readEnvironments(
+		filepath.Join(dir, environmentsDir), setOf(meta.Environments),
+	)
+	out.Ignored = append(out.Ignored, ignored...)
 	if err != nil {
 		return nil, err
 	}
 	out.Environments = envs
 	return out, nil
+}
+
+// isRequestFile reports whether path looks like a request: a YAML mapping with
+// at least one key that only requests have. Such a file is read, and its
+// mistakes are reported.
+func isRequestFile(path string) bool {
+	data, err := os.ReadFile(path) //nolint:gosec // The user chose the directory to import.
+	if err != nil {
+		return false
+	}
+	var keys map[string]any
+	if yaml.Unmarshal(data, &keys) != nil {
+		return false
+	}
+	for _, key := range []string{"url", "method", "headers", "headers_json"} {
+		if _, ok := keys[key]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func checkEntryName(dir, name string) error {
@@ -165,11 +196,10 @@ func readRequest(path string) (*domain.Request, error) {
 		method = "GET"
 	}
 	req := &domain.Request{
-		Name:    name,
-		Method:  method,
-		URL:     file.URL,
-		Body:    file.Body,
-		Enabled: !file.Disabled,
+		Name:   name,
+		Method: method,
+		URL:    file.URL,
+		Body:   string(file.Body),
 	}
 	headers, err := headersJSON(file)
 	if err != nil {
@@ -179,15 +209,15 @@ func readRequest(path string) (*domain.Request, error) {
 	if file.Auth != nil {
 		req.AuthType = domain.NormalizeAuthType(file.Auth.Type)
 		if file.Auth.ConfigJSON != "" {
-			req.AuthConfig = file.Auth.ConfigJSON
+			req.AuthConfig = string(file.Auth.ConfigJSON)
 		} else {
 			req.AuthConfig = domain.MustAuthConfigJSON(domain.AuthConfig{
-				Token:    file.Auth.Token,
+				Token:    string(file.Auth.Token),
 				Username: file.Auth.Username,
-				Password: file.Auth.Password,
+				Password: string(file.Auth.Password),
 				In:       file.Auth.In,
 				Name:     file.Auth.Name,
-				Value:    file.Auth.Value,
+				Value:    string(file.Auth.Value),
 			})
 		}
 	}
@@ -199,7 +229,7 @@ func headersJSON(file requestFile) (string, error) {
 		if len(file.Headers) > 0 {
 			return "", fmt.Errorf("use either headers or headers_json, not both")
 		}
-		return file.HeadersJSON, nil
+		return string(file.HeadersJSON), nil
 	}
 	if len(file.Headers) == 0 {
 		return "{}", nil
@@ -229,15 +259,18 @@ func headersJSON(file requestFile) (string, error) {
 	return string(data), nil
 }
 
-func readEnvironments(dir string) ([]Environment, error) {
+// readEnvironments reads the environment files in dir. A file that is not
+// listed and does not read as an environment is returned as ignored.
+func readEnvironments(dir string, listed map[string]bool) ([]Environment, []string, error) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var out []Environment
+	var ignored []string
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), yamlExt) {
 			continue
@@ -245,18 +278,22 @@ func readEnvironments(dir string) ([]Environment, error) {
 		path := filepath.Join(dir, entry.Name())
 		var file environmentFile
 		if err := decodeFile(path, &file); err != nil {
-			return nil, err
+			if listed[entry.Name()] {
+				return nil, nil, err
+			}
+			ignored = append(ignored, "ignored "+path+": not an environment file")
+			continue
 		}
 		name := strings.TrimSpace(file.Name)
 		if name == "" {
 			name = strings.TrimSuffix(entry.Name(), yamlExt)
 		}
-		vars := file.Variables
-		if vars == nil {
-			vars = map[string]string{}
+		vars := make(map[string]string, len(file.Variables))
+		for key, value := range file.Variables {
+			vars[key] = string(value)
 		}
 		out = append(out, Environment{Name: name, Vars: vars})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out, nil
+	return out, ignored, nil
 }

@@ -205,6 +205,7 @@ func (a *applier) apply(
 		}
 	}
 	state := a.state(col.ID)
+	res.Warnings = append(res.Warnings, c.Ignored...)
 
 	order := state.count
 	for _, src := range c.Requests {
