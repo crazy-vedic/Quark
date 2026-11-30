@@ -11,12 +11,14 @@ quark                          # Default: launch TUI
 quark tui                      # Launch TUI explicitly
 quark collection list
 quark collection create <name>
+quark collection move <collection> <new-parent|/>
 quark request list [--collection <id>]
 quark request export-curl <Collection/Request>
 quark run <Collection/Request>
 quark search <query>
 quark schedule add <Collection/Request> --at <time>
 quark schedule list
+quark schedule cancel <run-id>
 quark schedule run-due
 quark import curl <curl-command> [--collection <id>] [--name <name>]
 quark import-postman <file|dir> [--collection-name <name>] [--on-duplicate <action>] [--include-disabled]
@@ -105,6 +107,8 @@ Fuzzy search across all collections. Uses `internal/search.Searcher`.
 
 - `quark schedule run-due` is invoked (e.g. via cron), or
 - The TUI's in-app timer fires
+
+`quark schedule cancel <run-id>` marks a pending run `cancelled` so it never fires. It accepts the full ID or the 8+ character prefix that `schedule list` prints. Only pending runs can be cancelled.
 
 ## import
 
@@ -205,6 +209,16 @@ theme file or the current selection. For the TUI, theme precedence is
 Generates Warp terminal shell completion plugin JSON. No store access.
 
 ## Shell Completion
+
+**Source:** `internal/cli/completion_cmd.go`, `internal/cli/completion_install.go`
+
+`quark completion setup [--shell X]` (or `completion <shell> --setup`) writes the
+script and appends a block between `# >>> quark completion >>>` markers to the
+rc/profile file (fish needs no rc block). The zsh block only prepends the
+completion dir to `fpath` and, when `compdef` already exists, autoloads and
+registers `_quark`; it never runs `compinit`. zsh setup deletes only this host's
+dump (`.zcompdump`, `.zcompdump.zwc`, `.zcompdump-<short-host>-*`).
+`quark completion uninstall [shell]` removes the marked block and the script.
 
 Several commands register `ValidArgsFunction` for cobra completion:
 
