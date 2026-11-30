@@ -173,7 +173,7 @@ blank lines and key order are kept.
 ## Features
 
 - **Local SQLite** — `~/.quark/quark.db`, WAL mode, no network
-- **Collections & requests** — Organise, sort, enable/disable
+- **Collections & requests** — Organise and sort; press `T` on a request to enable or disable it. A disabled request stays in its collection, shows dimmed as `(off)` in the sidebar, and is refused by `quark run` and scheduled runs
 - **Import** — cURL and Postman Collection v2.1 from the CLI or TUI
 - **Response preview** — Syntax-highlighted JSON, streaming for large bodies; press `|` in the response viewer to filter a JSON body with a jq expression (e.g. `.items[].id`) and see the result as you type
 - **Timing breakdown** — The response status line shows DNS, connect, TLS, TTFB and download times when the pane is wide enough
@@ -207,6 +207,9 @@ are imported as numbered copies. The same import is available with
 Use `quark collection rename <collection> <new-name>`, `quark collection move
 <collection> <new-parent|/>` and `quark collection delete <collection>` to manage
 collections from scripts.
+`quark request create|show|rename|delete <Collection/Request>` manage saved
+requests the same way; `create` takes `--method` and `--url`, and `delete` needs
+`--yes`.
 `quark cert list`, `quark cert set <host> --file <path>`, and
 `quark cert delete <host>` manage host-scoped TLS client certificates. For
 PKCS#12 files, prefer `--password-env` to keep passwords out of shell history.
@@ -216,7 +219,8 @@ summary. Valid JSON is pretty-printed and syntax-highlighted in a terminal.
 Add `--verbose` to print request details and response headers to stderr; this
 can include credentials from the saved request. Verbose output also prints a
 `Phases:` line with the time spent in DNS lookup, TCP connect, TLS handshake,
-time to first byte, and download.
+time to first byte, and download. `quark run` and `quark schedule add` refuse a
+disabled request (enable it in the TUI first).
 
 ### Edit a body in your own editor
 
@@ -449,6 +453,31 @@ applied to their corresponding HTTP request fields. JSON content types
 (`application/json` and `*+json`) are validated and formatted when saved or
 sent. Other types, including form, text, multipart, and `Content-Encoding`,
 remain byte-preserving declarations.
+
+---
+
+## Export and Import Collection Files
+
+`quark export <collection> <dir>` writes a collection as YAML files that can be
+reviewed and versioned in git: one file per request, a `collection.yaml` per
+collection, and one file per environment. The output is deterministic, so
+exporting unchanged data again produces identical files. Exporting again removes
+only the files the previous export wrote that the collection no longer has, such
+as renamed or deleted requests; files you add to the directory, such as a
+`README.md`, notes or `.git`, are kept.
+An export stops rather than overwrite a file it did not write, and import
+ignores `.yaml` files that are not requests or environments.
+
+```bash
+quark export "API" ./collections           # writes ./collections/api/
+quark import dir ./collections/api         # import one exported collection
+quark import dir ./collections             # import every export in the directory
+quark import dir ./collections --on-duplicate merge
+```
+
+`--on-duplicate` works as for `import-postman`: `replace`, `duplicate` (the
+default), `merge` or `skip`. Auth secrets are written as plain text, so review
+the exported directory before you commit it.
 
 ---
 
