@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -53,6 +54,7 @@ const (
 	scheduleMode
 	clientCertMode
 	postmanImportMode
+	overdueRunsMode
 )
 
 // promptType identifies which collection prompt is active.
@@ -90,6 +92,7 @@ const (
 	bodyField
 	headersField
 	authField
+	methodField
 )
 
 // responseTabID identifies which tab is active in the response pane.
@@ -222,6 +225,7 @@ type Model struct {
 	activeEnvStore  store.ActiveEnvironmentStore
 	scheduler       store.ScheduledRunStore
 	cfg             config.Config
+	goos            string                             // platform for key labels and example paths: a runtime.GOOS value
 	lastMouseAt     time.Time                          // last mouse event; stray mouse-report pieces shortly after it are dropped
 	pasteTicket     uint64                             // last Ctrl+V request issued; 0 means none, and results with ticket 0 are ignored
 	pasteApplied    uint64                             // last ticket whose result was applied; results apply in ticket order
@@ -266,9 +270,12 @@ type Model struct {
 	activeRequest *domain.Request // currently selected request (template)
 	urlInput      textinput.Model
 	method        string
-	activeField   requestField // which inline field is active in the request pane
-	preEditURL    string       // URL value saved when editing starts; restored on Esc
-	preEditBody   string       // Body value saved when editing starts; restored on Esc
+	methodInput   textinput.Model // typed method, shown in the badge slot while methodField is active
+	preEditMethod string          // method saved when editing starts; restored on Esc
+	activeField   requestField    // which inline field is active in the request pane
+	preEditURL    string          // URL value saved when editing starts; restored on Esc
+	preEditBody   string          // Body value saved when editing starts; restored on Esc
+	execProcess   execProcessFunc // nil = tea.ExecProcess; tests run the editor synchronously
 
 	// --- Response state ---
 	response            *exec.ExecuteResult
@@ -331,6 +338,13 @@ type Model struct {
 	scheduleInput    textinput.Model
 	scheduleTimerSeq int
 
+	// --- Overdue scheduled runs prompt (shown once at startup) ---
+	overdueRuns   []overdueRun
+	overdueCursor int
+	// deferredRuns holds IDs of overdue runs the user chose to decide on
+	// later. They stay pending in the store but never fire this session.
+	deferredRuns map[string]bool
+
 	// --- Client certificate modal ---
 	clientCerts        []config.ClientCertificate
 	clientCertCursor   int
@@ -356,6 +370,7 @@ type Model struct {
 
 	// --- Text selection state (keyboard and mouse) ---
 	urlSelection         textedit.Selection // selection in URL input
+	methodSelection      textedit.Selection // selection in the method input
 	bodySelection        textedit.Selection // selection in body textarea
 	bodyView             *bodyViewCache     // last rendered body view; shared by Model copies
 	headerKeySelection   textedit.Selection // selection in header key input
@@ -441,7 +456,14 @@ type Deps struct {
 	Importer        CurlImporter    // accepts *curl.Importer or any fake
 	PostmanImporter PostmanImporter
 	Config          config.Config
-	Resolver        *keybindings.Resolver
+	// ConfigWarnings are shown once in the status bar at startup, for
+	// config.toml keys Quark does not recognise.
+	ConfigWarnings []string
+	Resolver       *keybindings.Resolver
+	// GOOS is the platform whose key labels, default bindings and example
+	// paths the TUI shows (a runtime.GOOS value). Empty means the host
+	// platform. Tests set it to exercise other platforms.
+	GOOS string
 	// Ctx is the root context for all background operations. If nil,
 	// context.Background() is used. Pass main.go's signal-aware context
 	// so TUI goroutines are cancelled when the process receives SIGINT/SIGTERM.
@@ -468,9 +490,20 @@ type Deps struct {
 
 // New constructs the root TUI model and detects multiplexer conflicts.
 func New(deps Deps) Model {
+	goos := deps.GOOS
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	certFileHint, certKeyHint, certCAHint := clientCertPlaceholders(goos)
+
 	urlInput := textinput.New()
 	urlInput.Placeholder = "https://..."
 	urlInput.CharLimit = 2048
+
+	methodInput := textinput.New()
+	methodInput.Placeholder = "METHOD"
+	methodInput.Prompt = ""
+	methodInput.CharLimit = 32
 
 	searchInput := textinput.New()
 	searchInput.Placeholder = searchPlaceholder
@@ -503,16 +536,16 @@ func New(deps Deps) Model {
 	clientCertHost.Placeholder = "api.example.com"
 	clientCertHost.CharLimit = 253
 	clientCertFile := textinput.New()
-	clientCertFile.Placeholder = "C:\\path\\client.p12 or client.pem"
+	clientCertFile.Placeholder = certFileHint
 	clientCertFile.CharLimit = 2048
 	clientCertType := textinput.New()
 	clientCertType.Placeholder = "P12 or PEM"
 	clientCertType.CharLimit = 8
 	clientCertKeyFile := textinput.New()
-	clientCertKeyFile.Placeholder = "C:\\path\\client-key.pem (PEM)"
+	clientCertKeyFile.Placeholder = certKeyHint
 	clientCertKeyFile.CharLimit = 2048
 	clientCertCAFile := textinput.New()
-	clientCertCAFile.Placeholder = "C:\\path\\ca.pem (optional)"
+	clientCertCAFile.Placeholder = certCAHint
 	clientCertCAFile.CharLimit = 2048
 	clientCertPassword := textinput.New()
 	clientCertPassword.EchoMode = textinput.EchoPassword
@@ -550,9 +583,11 @@ func New(deps Deps) Model {
 		importer:                deps.Importer,
 		postmanImporter:         deps.PostmanImporter,
 		cfg:                     deps.Config,
+		goos:                    goos,
 		ctx:                     rootCtx,
 		method:                  deps.Config.UI.DefaultMethod,
 		urlInput:                urlInput,
+		methodInput:             methodInput,
 		searchInput:             searchInput,
 		viewerFind:              viewerFind,
 		importName:              importName,
@@ -614,6 +649,9 @@ func New(deps Deps) Model {
 		selected, _ = theme.Resolve(deps.ConfigDir, "auto", m.terminalDark)
 		m.statusErr = err.Error()
 	}
+	if len(deps.ConfigWarnings) > 0 && m.statusErr == "" {
+		m = m.status("warn", strings.Join(deps.ConfigWarnings, "; "))
+	}
 	return m.useTheme(selected)
 }
 
@@ -646,9 +684,10 @@ func (m Model) Init() tea.Cmd {
 		cmds = append(cmds, loadCollectionsCmd(m.ctx, m.lister))
 	}
 	if m.scheduler != nil {
-		cmds = append(cmds, scheduleNextWakeCmd(
+		cmds = append(cmds, startupScheduleCmd(
 			m.ctx,
 			m.scheduler,
+			m.lister,
 			m.reader,
 			m.now,
 			m.scheduleTimerSeq,
@@ -1001,12 +1040,14 @@ func scheduleNextWakeCmd(
 	reader store.RequestReader,
 	now func() time.Time,
 	seq int,
+	skip map[string]bool,
 ) tea.Cmd {
+	skip = cloneRunIDSet(skip)
 	return func() tea.Msg {
 		if scheduler == nil {
 			return nil
 		}
-		run, err := scheduler.NextPendingScheduledRun(ctx)
+		run, err := nextWakeRun(ctx, scheduler, skip)
 		if err != nil {
 			return errLoadMsg{err: fmt.Errorf("schedule next wake: %w", err)}
 		}
@@ -1078,16 +1119,21 @@ func executeDueScheduledRunsCmd(
 	activeEnvStore store.ActiveEnvironmentStore,
 	activeEnv map[string]string,
 	now func() time.Time,
+	skip map[string]bool,
 ) tea.Cmd {
-	activeEnvSnapshot := cloneActiveEnv(activeEnv)
+	runner := scheduledRunner{
+		scheduler:      scheduler,
+		lister:         lister,
+		reader:         reader,
+		executor:       executor,
+		envReader:      envReader,
+		activeEnvStore: activeEnvStore,
+		activeEnv:      cloneActiveEnv(activeEnv),
+	}
+	skip = cloneRunIDSet(skip)
 	return func() tea.Msg {
-		if scheduler == nil || reader == nil || executor == nil {
-			return scheduledRunBackgroundResultMsg{
-				failed: []scheduledRunFailure{{
-					name: "scheduled request",
-					err:  fmt.Errorf("scheduler unavailable"),
-				}},
-			}
+		if !runner.ready() {
+			return runner.unavailable()
 		}
 		runs, err := scheduler.ListDueScheduledRuns(ctx, now())
 		if err != nil {
@@ -1095,61 +1141,113 @@ func executeDueScheduledRunsCmd(
 				failed: []scheduledRunFailure{{name: "scheduled request", err: err}},
 			}
 		}
-		result := scheduledRunBackgroundResultMsg{}
+		due := runs[:0]
 		for _, run := range runs {
-			name := scheduledRunName(ctx, reader, run)
-			req, err := reader.GetRequest(ctx, run.RequestID)
-			if err != nil {
-				if saveErr := markScheduledRunFailed(ctx, scheduler, run, err); saveErr != nil {
-					err = errors.Join(err, saveErr)
-				}
-				result.failed = append(result.failed, scheduledRunFailure{name: name, err: err})
-				continue
+			if !skip[run.ID] {
+				due = append(due, run)
 			}
-			claimed, err := scheduler.ClaimScheduledRun(ctx, run.ID)
-			if err != nil {
-				result.failed = append(result.failed, scheduledRunFailure{name: name, err: err})
-				continue
-			}
-			if !claimed {
-				// Another quark process (for example cron run-due) took it.
-				continue
-			}
-			run.Status = domain.ScheduledRunRunning
-			run.LastError = ""
-			execReq, err := interpolateScheduledRequest(
-				ctx,
-				envReader,
-				activeEnvStore,
-				activeEnvSnapshot,
-				req,
-			)
-			var execResult *exec.ExecuteResult
-			if err == nil {
-				execResult, err = executor.Execute(ctx, execReq)
-			}
-			if err != nil {
-				if saveErr := markScheduledRunFailed(ctx, scheduler, run, err); saveErr != nil {
-					err = errors.Join(err, saveErr)
-				}
-				result.failed = append(result.failed, scheduledRunFailure{name: name, err: err})
-				continue
-			}
-			run.Status = domain.ScheduledRunCompleted
-			run.LastError = ""
-			if err := scheduler.SaveScheduledRun(ctx, run); err != nil {
-				result.failed = append(result.failed, scheduledRunFailure{name: name, err: err})
-				continue
-			}
-			result.sent = append(result.sent, scheduledRunSuccess{
-				requestID: req.ID,
-				label:     scheduledRunSuccessLabel(ctx, lister, req),
-				name:      name,
-				result:    execResult,
-			})
 		}
-		return result
+		return runner.execute(ctx, due)
 	}
+}
+
+// scheduledRunner sends scheduled runs. It holds immutable values only so
+// a tea.Cmd can capture it safely.
+type scheduledRunner struct {
+	scheduler      store.ScheduledRunStore
+	lister         store.CollectionLister
+	reader         store.RequestReader
+	executor       RequestExecutor
+	envReader      EnvironmentHierarchyReader
+	activeEnvStore store.ActiveEnvironmentStore
+	activeEnv      map[string]string
+}
+
+func (m Model) scheduledRunner() scheduledRunner {
+	return scheduledRunner{
+		scheduler:      m.scheduler,
+		lister:         m.lister,
+		reader:         m.reader,
+		executor:       m.executor,
+		envReader:      m.envReader,
+		activeEnvStore: m.activeEnvStore,
+		activeEnv:      cloneActiveEnv(m.activeEnv),
+	}
+}
+
+func (r scheduledRunner) ready() bool {
+	return r.scheduler != nil && r.reader != nil && r.executor != nil
+}
+
+func (r scheduledRunner) unavailable() scheduledRunBackgroundResultMsg {
+	return scheduledRunBackgroundResultMsg{
+		failed: []scheduledRunFailure{{
+			name: "scheduled request",
+			err:  fmt.Errorf("scheduler unavailable"),
+		}},
+	}
+}
+
+// execute claims and sends each run. A run another process already claimed
+// is skipped silently.
+func (r scheduledRunner) execute(
+	ctx context.Context,
+	runs []*domain.ScheduledRun,
+) scheduledRunBackgroundResultMsg {
+	result := scheduledRunBackgroundResultMsg{}
+	for _, run := range runs {
+		name := scheduledRunName(ctx, r.reader, run)
+		req, err := r.reader.GetRequest(ctx, run.RequestID)
+		if err != nil {
+			if saveErr := markScheduledRunFailed(ctx, r.scheduler, run, err); saveErr != nil {
+				err = errors.Join(err, saveErr)
+			}
+			result.failed = append(result.failed, scheduledRunFailure{name: name, err: err})
+			continue
+		}
+		claimed, err := r.scheduler.ClaimScheduledRun(ctx, run.ID)
+		if err != nil {
+			result.failed = append(result.failed, scheduledRunFailure{name: name, err: err})
+			continue
+		}
+		if !claimed {
+			// Another quark process (for example cron run-due) took it.
+			continue
+		}
+		run.Status = domain.ScheduledRunRunning
+		run.LastError = ""
+		execReq, err := interpolateScheduledRequest(
+			ctx,
+			r.envReader,
+			r.activeEnvStore,
+			r.activeEnv,
+			req,
+		)
+		var execResult *exec.ExecuteResult
+		if err == nil {
+			execResult, err = r.executor.Execute(ctx, execReq)
+		}
+		if err != nil {
+			if saveErr := markScheduledRunFailed(ctx, r.scheduler, run, err); saveErr != nil {
+				err = errors.Join(err, saveErr)
+			}
+			result.failed = append(result.failed, scheduledRunFailure{name: name, err: err})
+			continue
+		}
+		run.Status = domain.ScheduledRunCompleted
+		run.LastError = ""
+		if err := r.scheduler.SaveScheduledRun(ctx, run); err != nil {
+			result.failed = append(result.failed, scheduledRunFailure{name: name, err: err})
+			continue
+		}
+		result.sent = append(result.sent, scheduledRunSuccess{
+			requestID: req.ID,
+			label:     scheduledRunSuccessLabel(ctx, r.lister, req),
+			name:      name,
+			result:    execResult,
+		})
+	}
+	return result
 }
 
 func interpolateScheduledRequest(
@@ -1201,6 +1299,7 @@ func (m Model) armScheduleTimer() (Model, tea.Cmd) {
 		m.reader,
 		m.now,
 		m.scheduleTimerSeq,
+		m.deferredRuns,
 	)
 }
 
