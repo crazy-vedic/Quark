@@ -40,6 +40,7 @@ type Keybindings struct {
 	ExportCurl       string `toml:"export_curl"`
 	EditAuth         string `toml:"edit_auth"`
 	ScheduleRun      string `toml:"schedule_run"`
+	ToggleRequest    string `toml:"toggle_request"`
 	EnvOpen          string `toml:"env_open"`
 	ClientCerts      string `toml:"client_certificates"`
 	CertDown         string `toml:"cert_down"`
@@ -224,6 +225,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.SidebarImportPostman: ActionImportPostman,
 		binds.RequestDelete:        ActionDeleteRequest,
 		binds.DuplicateRequest:     ActionDuplicateRequest,
+		binds.ToggleRequest:        ActionToggleRequest,
 	}
 	// Arrow-key aliases mirror the hardcoded fallbacks in handleSidebarKey.
 	addAlias(sidebar, "down", "cursor_down")
@@ -246,6 +248,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.EditAuth:         ActionEditAuth,
 		binds.ScheduleRun:      ActionScheduleRun,
 		binds.DuplicateRequest: ActionDuplicateRequest,
+		binds.ToggleRequest:    ActionToggleRequest,
 	}
 	addAlias(request, "alt+enter", ActionSendRequest)
 
@@ -509,6 +512,7 @@ func Validate(binds Keybindings) map[string][]string {
 			{binds.SidebarAddRequest, "sidebar_add_request"},
 			{binds.SidebarImportPostman, ActionImportPostman},
 			{binds.DuplicateRequest, ActionDuplicateRequest},
+			{binds.ToggleRequest, ActionToggleRequest},
 		},
 		{{binds.EditURL, ActionEditURL}, {binds.MethodNext, ActionMethodNext},
 			{binds.MethodPrev, ActionMethodPrev}, {binds.EditMethod, ActionEditMethod},
@@ -516,7 +520,9 @@ func Validate(binds Keybindings) map[string][]string {
 			{binds.EditBody, ActionEditBody}, {binds.EditHeaders, ActionEditHeaders},
 			{binds.RequestDelete, ActionDeleteRequest},
 			{binds.EditAuth, ActionEditAuth}, {binds.ScheduleRun, ActionScheduleRun},
-			{binds.ExportCurl, ActionExportCurl}, {binds.DuplicateRequest, ActionDuplicateRequest}},
+			{binds.ExportCurl, ActionExportCurl},
+			{binds.DuplicateRequest, ActionDuplicateRequest},
+			{binds.ToggleRequest, ActionToggleRequest}},
 		{{binds.ResponseDown, "response_down"}, {binds.ResponseUp, "response_up"},
 			{binds.ResponseRetry, "response_retry"},
 			{binds.TabBody, "tab_body"}, {binds.TabHeaders, "tab_headers"},

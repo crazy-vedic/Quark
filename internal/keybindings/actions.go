@@ -18,6 +18,7 @@ const (
 	ActionDeleteRequest      = "delete_request"
 	ActionDuplicateRequest   = "duplicate_request"
 	ActionScheduleRun        = "schedule_run"
+	ActionToggleRequest      = "toggle_request"
 	ActionEnvOpen            = "env_open"
 	ActionEnvNext            = "env_next"
 	ActionEnvPrev            = "env_prev"
