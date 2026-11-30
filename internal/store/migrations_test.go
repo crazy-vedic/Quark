@@ -123,7 +123,8 @@ INSERT INTO scheduled_runs (id, request_id, run_at) VALUES ('run-1', 'req-1', '2
 	assert.Equal(t, `{"A":"b"}`, got.Headers)
 	assert.Equal(t, "payload", got.Body)
 	assert.Equal(t, 3, got.SortOrder)
-	assert.False(t, got.Enabled)
+	// v11 re-enables every request: nothing set the flag before it.
+	assert.False(t, got.Disabled)
 	assert.Equal(t, "bearer", got.AuthType)
 	assert.Equal(t, `{"token":"t"}`, got.AuthConfig)
 
