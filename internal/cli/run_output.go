@@ -62,10 +62,14 @@ func printRunOutput(
 	// The status block goes to stderr so stdout carries only the response.
 	fmt.Fprintf(cmd.ErrOrStderr(), "Status: %s\nSize:   %d bytes\nTime:   %v\n",
 		result.Status, result.Size, result.Duration.Round(time.Millisecond))
+	if verbose && !result.Timing.IsZero() {
+		fmt.Fprintf(cmd.ErrOrStderr(), "Phases: %s\n", result.Timing.Compact())
+	}
 	if opts.include {
 		printResponseHeaderLines(cmd.OutOrStdout(), result)
 	}
-	if opts.file != "" {
+	// As in curl, "-o -" means stdout.
+	if opts.file != "" && opts.file != "-" {
 		return writeRunBodyFile(opts.file, result)
 	}
 	if result.Size == 0 {
@@ -141,10 +145,12 @@ func printResponseHeaderLines(w io.Writer, result *exec.ExecuteResult) {
 	fmt.Fprintln(w)
 }
 
-// writeRunBodyFile saves the response body exactly as received, for -o. The
-// file is replaced atomically, like every other file Quark writes.
+// writeRunBodyFile saves the response body exactly as received, for -o. A
+// regular file is replaced atomically, like every other file Quark writes. A
+// device or pipe such as /dev/null is written to in place: it cannot be
+// replaced.
 func writeRunBodyFile(path string, result *exec.ExecuteResult) error {
-	err := atomicfile.Write(path, 0o644, func(w io.Writer) error {
+	body := func(w io.Writer) error {
 		if result.TempPath == "" {
 			_, err := w.Write(result.Body)
 			return err
@@ -156,11 +162,27 @@ func writeRunBodyFile(path string, result *exec.ExecuteResult) error {
 		defer src.Close()
 		_, err = io.Copy(w, src)
 		return err
-	})
+	}
+	var err error
+	if info, statErr := os.Stat(path); statErr == nil && !info.Mode().IsRegular() {
+		err = writeInPlace(path, body)
+	} else {
+		err = atomicfile.Write(path, 0o644, body)
+	}
 	if err != nil {
 		return fmt.Errorf("write output file: %w", err)
 	}
 	return nil
+}
+
+// writeInPlace writes to an existing device or pipe.
+func writeInPlace(path string, body func(io.Writer) error) (err error) {
+	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	return body(f)
 }
 
 func printRequestDetails(w io.Writer, req *domain.Request) {
