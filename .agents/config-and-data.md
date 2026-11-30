@@ -15,7 +15,6 @@ Created with mode `0700` (owner-only) because it holds credentials.
 ├── config.toml       # Optional user configuration
 ├── themes/           # Optional custom theme TOML files
 ├── quark.db          # SQLite database (WAL mode)
-├── quark.log         # Application log (default path)
 └── backup/           # Auto-backup copies of quark.db
     └── quark.db.YYYY-MM-DD-NNN
 ```
@@ -46,14 +45,6 @@ Loaded with merge semantics: only explicitly-set TOML fields override defaults (
 | `follow_redirects` | `true` | Follow HTTP redirects |
 | `max_redirects` | `10` | Max redirect hops |
 
-#### `[logging]`
-
-| Field | Default | Description |
-|---|---|---|
-| `level` | `info` | `debug`, `info`, `warn`, `error` |
-| `file` | `<config-dir>/quark.log` | Log file path |
-| `max_size` | `10MB` | Log rotation size |
-
 #### `[backup]`
 
 | Field | Default | Description |
@@ -61,9 +52,17 @@ Loaded with merge semantics: only explicitly-set TOML fields override defaults (
 | `auto_backup` | `true` | Backup DB before writes |
 | `keep_last` | `10` | Retained backup count |
 
+#### `[history]`
+
+| Field | Default | Description |
+|---|---|---|
+| `keep_last` | `50` | Executions kept per request. Older runs of the same request are deleted after each run. `0` keeps every run |
+
 #### `[keybindings]`
 
 User keybinding overrides. Managed via `quark keybindings set/reset`. Saved by `config.SaveKeybindings` which preserves other config sections.
+
+All savers (`SaveTheme`, `SaveKeybindings`, `SaveClientCertificates`, `SaveLastRequestID`) go through `updateConfig`, which edits the file text line by line (`tomledit.go`) so comments, blank lines and key order survive. The edited text is decoded and compared with the expected document; if it differs (an unusual layout such as a table built from dotted keys), the whole document is re-encoded instead. Writes are atomic and `0600` via `atomicfile.Write`.
 
 ### Config API
 
@@ -134,9 +133,9 @@ Only `http://` and `https://` URLs are allowed for execution. Prevents SSRF-styl
 | Event | Effect |
 |---|---|
 | First run | Creates config dir, DB, migrations, global + default envs |
-| Request run | Optional backup, execution history recorded |
+| Request run | Optional backup, execution history recorded, runs beyond `[history] keep_last` pruned |
 | Request delete | Execution history retained (no FK) |
 | Collection delete | Cascades to requests, environments, scheduled runs |
-| Config change | Keybindings saved atomically; other sections preserved |
+| Config change | Only changed keys rewritten, atomically; comments and other sections preserved |
 
 See also: [entrypoints.md](entrypoints.md), [domain-and-store.md](domain-and-store.md), [caveats.md](caveats.md).
