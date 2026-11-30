@@ -512,6 +512,7 @@ func (m Model) viewRequestPane(w, h int) string {
 		titleLabel = "Request " + truncate(m.activeRequest.Name, max(12, w/2))
 	}
 	titleLine := m.styles.titleStyle.Render(titleLabel)
+	past, showingPast := m.pastRunRequest()
 	rightChrome := m.renderRequestTitleRightChrome()
 	padding := w - 2 - lipgloss.Width(titleLine) - lipgloss.Width(rightChrome)
 	if padding < 0 {
@@ -520,7 +521,11 @@ func (m Model) viewRequestPane(w, h int) string {
 	top = append(top, titleLine+strings.Repeat(" ", padding)+rightChrome)
 
 	// Method badge + URL on one line — truncate URL to available width.
-	badge := m.renderMethodBadge(m.method)
+	method := m.method
+	if showingPast {
+		method = past.Method
+	}
+	badge := m.renderMethodBadge(method)
 	if m.activeField == methodField {
 		badge = m.renderMethodInput()
 	}
@@ -542,6 +547,9 @@ func (m Model) viewRequestPane(w, h int) string {
 		}
 	} else {
 		urlVal := m.urlInput.Value()
+		if showingPast {
+			urlVal = past.URL
+		}
 		if urlVal == "" {
 			urlDisplay = m.styles.mutedStyle.Render(
 				"press " + m.renderHintKeys(
@@ -561,7 +569,7 @@ func (m Model) viewRequestPane(w, h int) string {
 	if m.activeRequest != nil {
 		authLabel := m.styles.mutedStyle.Render("  Auth: ")
 		authSummary := truncate(
-			newAuthEditor(m.activeRequest).summary(),
+			newAuthEditor(m.shownRequest()).summary(),
 			max(1, w-2-lipgloss.Width("  Auth: ")),
 		)
 		top = append(
@@ -575,6 +583,12 @@ func (m Model) viewRequestPane(w, h int) string {
 				top = append(top, warning)
 			}
 		}
+	}
+
+	if showingPast {
+		top = append(top, m.styles.warnStyle.Render(
+			"  "+truncate(m.pastRunLabel(), max(1, w-4)),
+		))
 	}
 
 	top = append(top, "")
@@ -732,6 +746,9 @@ func (m Model) requestBodyPreviewContent(parent ...*timing.Span) string {
 	}()
 	if m.activeRequest == nil {
 		return ""
+	}
+	if past, ok := m.pastRunRequest(); ok {
+		return fullRequestPreview(past)
 	}
 	if m.activeRequest.Body != "" {
 		lines := strings.Split(m.activeRequest.Body, "\n")
@@ -961,7 +978,11 @@ func (m Model) requestBodyPreviewSourceKey() string {
 	// The active request is edited in place, so identity alone is not enough to
 	// invalidate the formatted preview cache. Keep the key bounded while making
 	// body/header edits visible on the next render.
-	source := m.activeRequest.Body + "\x00" + m.activeRequest.Headers
+	shown := m.shownRequest()
+	source := shown.Body + "\x00" + shown.Headers
+	if _, ok := m.pastRunRequest(); ok {
+		source += "\x00past:" + m.selectedExecution().ID
+	}
 	digest := sha256.Sum256([]byte(source))
 	return fmt.Sprintf("request:%p:%s:%x", m.activeRequest, m.activeRequest.ID, digest[:8])
 }

@@ -877,6 +877,11 @@ func (m Model) handleSidebarAction(action string) (tea.Model, tea.Cmd) {
 
 // handleRequestAction is the action-based version of handleRequestKey.
 func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
+	// Every request action except a history replay uses the saved request,
+	// so show that again first.
+	if action != "retry_request" {
+		m = m.leavePastRun()
+	}
 	switch action {
 	case keybindings.ActionDeleteRequest:
 		var req *domain.Request
@@ -995,26 +1000,14 @@ type executionRequestSnapshot struct {
 
 func (m Model) retryableRawRequest() (*domain.Request, error) {
 	if ex := m.selectedExecution(); ex != nil {
-		var snapshot executionRequestSnapshot
-		if err := json.Unmarshal([]byte(ex.RequestSnapshot), &snapshot); err != nil {
+		req, err := snapshotRequest(ex)
+		if err != nil {
 			return nil, fmt.Errorf("retry unavailable: invalid execution snapshot")
 		}
 
-		req := &domain.Request{
-			ID:         ex.RequestID,
-			Method:     snapshot.Method,
-			URL:        snapshot.URL,
-			Headers:    snapshot.Headers,
-			AuthType:   snapshot.AuthType,
-			AuthConfig: snapshot.AuthConfig,
-			Body:       snapshot.Body,
-		}
 		if m.activeRequest != nil {
 			req.CollectionID = m.activeRequest.CollectionID
 			req.Name = m.activeRequest.Name
-		}
-		if req.Method == "" {
-			req.Method = "GET"
 		}
 		return req, nil
 	}
