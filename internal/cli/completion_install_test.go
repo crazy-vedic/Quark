@@ -143,3 +143,21 @@ func mustReadFile(t *testing.T, path string) []byte {
 	require.NoError(t, err)
 	return data
 }
+
+// A start marker without its end marker must not cost the user the rest of the
+// file, whether setup rewrites the block or uninstall removes it.
+func TestUnterminatedCompletionBlockLeavesFileAlone(t *testing.T) {
+	original := "export A=1\n" + completionMarkerStart + "\nfpath=(x $fpath)\nexport KEEP=1\n"
+	path := filepath.Join(t.TempDir(), ".zshrc")
+	require.NoError(t, os.WriteFile(path, []byte(original), 0o600))
+
+	_, err := removeMarkedBlock(path)
+	require.ErrorContains(t, err, "without")
+	block := completionMarkerStart + "\nnew\n" + completionMarkerEnd
+	_, err = appendOrUpdateBlock(path, completionMarkerStart, block)
+	require.ErrorContains(t, err, "without")
+
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, original, string(raw))
+}

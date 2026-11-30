@@ -371,6 +371,15 @@ func uninstallShellCompletion(root *cobra.Command, shell string, status io.Write
 	return nil
 }
 
+// errUnterminatedBlock reports a completion block with no end marker. Editing
+// it would discard every line after the start marker, so the file is left alone.
+func errUnterminatedBlock(targetFile string) error {
+	return fmt.Errorf(
+		"%s has %q without %q; fix or remove the block by hand",
+		targetFile, completionMarkerStart, completionMarkerEnd,
+	)
+}
+
 // removeMarkedBlock deletes the lines from completionMarkerStart through
 // completionMarkerEnd in targetFile. It returns false when the file or the
 // block does not exist.
@@ -399,6 +408,9 @@ func removeMarkedBlock(targetFile string) (bool, error) {
 		default:
 			out = append(out, line)
 		}
+	}
+	if inBlock {
+		return false, errUnterminatedBlock(targetFile)
 	}
 	updated := strings.Join(out, "\n")
 	mode := rcFileMode(targetFile)
@@ -458,6 +470,9 @@ func appendOrUpdateBlock(targetFile, marker, block string) (bool, error) {
 			continue
 		}
 		out = append(out, line)
+	}
+	if inBlock {
+		return false, errUnterminatedBlock(targetFile)
 	}
 	updated := strings.Join(out, "\n")
 	if !strings.HasSuffix(updated, "\n") {
