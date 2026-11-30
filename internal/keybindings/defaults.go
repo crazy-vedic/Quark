@@ -42,6 +42,7 @@ func DefaultKeybindings() Keybindings {
 		ExportCurl:    "x",
 		EditAuth:      "a",
 		ScheduleRun:   "S",
+		ToggleRequest: "T",
 		EnvOpen:       "e",
 		ClientCerts:   "C",
 		CertDown:      "j",
