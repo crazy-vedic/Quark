@@ -423,3 +423,28 @@ func TestUniqueCollectionName_IgnoresNestedFolders(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "API", got)
 }
+
+func TestImport_KeepsNonStandardMethods(t *testing.T) {
+	ctx := context.Background()
+	st := newTestStore(t)
+	file := filepath.Join(t.TempDir(), "methods.postman_collection.json")
+	require.NoError(t, os.WriteFile(file, []byte(`{
+		"info": {"name": "Methods", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+		"item": [
+			{"name": "Trace", "request": {"method": "TRACE", "url": {"raw": "https://example.com"}}},
+			{"name": "Find", "request": {"method": "propfind", "url": {"raw": "https://example.com"}}}
+		]
+	}`), 0o600))
+
+	result, err := New(st, nil).Import(ctx, file, Options{})
+	require.NoError(t, err)
+	require.Len(t, result.Collections, 1)
+
+	requests, err := st.ListRequests(ctx, result.Collections[0].ID)
+	require.NoError(t, err)
+	methods := map[string]string{}
+	for _, r := range requests {
+		methods[r.Name] = r.Method
+	}
+	assert.Equal(t, map[string]string{"Trace": "TRACE", "Find": "PROPFIND"}, methods)
+}
