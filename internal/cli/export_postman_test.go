@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/crazy-vedic/quark/internal/domain"
+	"github.com/crazy-vedic/quark/internal/har"
 	"github.com/crazy-vedic/quark/internal/postman"
 	"github.com/crazy-vedic/quark/internal/store"
 )
@@ -128,4 +129,44 @@ func runExportCmd(t *testing.T, cmd *cobra.Command, args ...string) []byte {
 	cmd.SetContext(context.Background())
 	require.NoError(t, cmd.Execute())
 	return out.Bytes()
+}
+
+// Exports carry the text Quark sends, so a Postman round trip does not add an
+// "@" each time, and @file references are called out.
+func TestExports_FileRefsAndEscapes(t *testing.T) {
+	escaped := &domain.Request{
+		Name: "Literal", Method: "POST", URL: "https://example.test",
+		Headers: `{"X-User":"@@alice"}`, Body: "@@channel hi",
+	}
+	file := &domain.Request{
+		Name: "FromFile", Method: "POST", URL: "https://example.test", Body: "@payload.json",
+	}
+	root := &postman.ExportFolder{Name: "C", Requests: []*domain.Request{escaped, file}}
+
+	data, err := postman.ExportCollection("C", "", root, nil)
+	require.NoError(t, err)
+	result, err := postman.NewImporter().Parse(bytes.NewReader(data))
+	require.NoError(t, err)
+	require.Len(t, result.Requests, 2)
+	assert.Equal(t, "@@channel hi", result.Requests[0].Body)
+	assert.Contains(t, result.Requests[0].Headers, `"@@alice"`)
+
+	var warnings bytes.Buffer
+	warnFileRefs(&warnings, root)
+	assert.Contains(t, warnings.String(), `"FromFile"`)
+	assert.NotContains(t, warnings.String(), `"Literal"`)
+
+	log, err := har.FromExecutions([]*domain.Execution{
+		{ID: "1", RequestSnapshot: `{"method":"POST","url":"https://example.test",` +
+			`"headers":"{\"X-User\":\"@@alice\"}","body":"@@channel hi"}`},
+		{ID: "2", RequestSnapshot: `{"method":"POST","url":"https://example.test",` +
+			`"headers":"{}","body":"@payload.json"}`},
+	}, "test")
+	require.NoError(t, err)
+	require.Len(t, log.Entries, 2)
+	assert.Equal(t, "@channel hi", log.Entries[0].Request.PostData.Text)
+	assert.Equal(t, "@alice", log.Entries[0].Request.Headers[0].Value)
+	assert.Empty(t, log.Entries[0].Comment)
+	assert.Equal(t, "@payload.json", log.Entries[1].Request.PostData.Text)
+	assert.Contains(t, log.Entries[1].Comment, "file contents are not recorded")
 }

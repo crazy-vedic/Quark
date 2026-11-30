@@ -15,6 +15,9 @@ import (
 	"github.com/crazy-vedic/quark/internal/domain"
 )
 
+// fileRefComment marks an entry whose request was partly read from a file.
+const fileRefComment = "@file references are shown as saved; file contents are not recorded"
+
 // Version is the HAR format version written to every log.
 const Version = "1.2"
 
@@ -153,6 +156,27 @@ func entryOf(ex *domain.Execution) (Entry, error) {
 	if err != nil {
 		return Entry{}, fmt.Errorf("response headers: %w", err)
 	}
+	// Show what was sent: "@@x" goes on the wire as "@x". The contents of an
+	// @file reference are not recorded, so the reference is kept and noted.
+	fileRef := false
+	sentValue := func(stored string) string {
+		_, isFile, literal := domain.ParseFileRef(stored)
+		if isFile {
+			fileRef = true
+			return stored
+		}
+		return literal
+	}
+	for _, values := range reqHeaders {
+		for i := range values {
+			values[i] = sentValue(values[i])
+		}
+	}
+	snap.Body = sentValue(snap.Body)
+	comment := ex.Error
+	if fileRef {
+		comment = strings.TrimPrefix(comment+"; "+fileRefComment, "; ")
+	}
 	query, err := queryOf(snap.URL)
 	if err != nil {
 		return Entry{}, err
@@ -171,7 +195,7 @@ func entryOf(ex *domain.Execution) (Entry, error) {
 			Wait:    float64(ex.ResponseTimeMs),
 			Receive: 0,
 		},
-		Comment: ex.Error,
+		Comment: comment,
 		Request: Request{
 			Method:      snap.Method,
 			URL:         snap.URL,

@@ -335,7 +335,8 @@ file before sharing it.
 `quark export-har <Collection/Request>` prints the execution history of one
 request as a HAR 1.2 document, which browsers and HTTP tools can open. Each
 entry shows the request as it was sent, including the auth header, and the
-response. Run the request first to have history to export.
+response. The contents of `@file` references are not recorded, so the reference
+itself is shown. Run the request first to have history to export.
 
 ```bash
 quark export-postman "API" > api.postman_collection.json

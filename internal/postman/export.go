@@ -180,11 +180,11 @@ func exportRequestOf(req *domain.Request) (*exportRequest, error) {
 	sort.Strings(names)
 	for _, name := range names {
 		for _, v := range headers[name] {
-			out.Header = append(out.Header, exportHeader{Key: name, Value: v})
+			out.Header = append(out.Header, exportHeader{Key: name, Value: exportValue(v)})
 		}
 	}
 	if req.Body != "" {
-		out.Body = &exportBody{Mode: "raw", Raw: req.Body}
+		out.Body = &exportBody{Mode: "raw", Raw: exportValue(req.Body)}
 		if lang := languageFor(contentType(headers)); lang != "" {
 			out.Body.Options = &exportBodyOptions{Raw: exportRawOptions{Language: lang}}
 		}
@@ -194,6 +194,34 @@ func exportRequestOf(req *domain.Request) (*exportRequest, error) {
 		return nil, fmt.Errorf("request %q: %w", req.Name, err)
 	}
 	return out, nil
+}
+
+// exportValue returns the text Quark sends for a stored body or header value,
+// which is what Postman expects ("@@x" is sent as "@x"). An @file reference has
+// no raw-text equivalent and is written as stored.
+func exportValue(stored string) string {
+	if _, isFile, literal := domain.ParseFileRef(stored); !isFile {
+		return literal
+	}
+	return stored
+}
+
+// HasFileRef reports whether the request body or a header value is read from a
+// file, which an export cannot carry.
+func HasFileRef(req *domain.Request) bool {
+	if _, isFile, _ := domain.ParseFileRef(req.Body); isFile {
+		return true
+	}
+	// Unparsable headers are reported by ExportCollection.
+	headers, _ := domain.ParseHeaders(req.Headers)
+	for _, values := range headers {
+		for _, v := range values {
+			if _, isFile, _ := domain.ParseFileRef(v); isFile {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // exportAuthOf maps a request's auth to the Postman auth block. Quark types

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 
 	"github.com/spf13/cobra"
 
@@ -50,6 +51,7 @@ func NewExportPostmanCmd(st ExportPostmanStore) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("export-postman: %w", err)
 			}
+			warnFileRefs(cmd.ErrOrStderr(), root)
 			if _, err := cmd.OutOrStdout().Write(data); err != nil {
 				return fmt.Errorf("export-postman: write: %w", err)
 			}
@@ -58,6 +60,19 @@ func NewExportPostmanCmd(st ExportPostmanStore) *cobra.Command {
 	}
 	cmd.ValidArgsFunction = CompleteCollectionIDs(st.ListCollections)
 	return cmd
+}
+
+// warnFileRefs names each request whose @file reference is exported as text.
+func warnFileRefs(w io.Writer, folder *postman.ExportFolder) {
+	for _, req := range folder.Requests {
+		if postman.HasFileRef(req) {
+			fmt.Fprintf(w, "warning: request %q reads from a file; "+
+				"the @file reference is exported as text, not the file's contents\n", req.Name)
+		}
+	}
+	for _, child := range folder.Folders {
+		warnFileRefs(w, child)
+	}
 }
 
 // loadExportFolder reads col and its nested collections, in the order the
