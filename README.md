@@ -152,6 +152,10 @@ json_on_save = false               # Disable JSON auto-formatting (default: enab
 
 JSON formatting preserves the existing indent style (2-space, 4-space, tabs) and is applied when you save a request body that parses as valid JSON. Invalid JSON or non-JSON text is left unchanged.
 
+When Quark itself saves `config.toml` (theme, keybindings, client certificates,
+last opened request), it rewrites only the keys it changes; your comments,
+blank lines and key order are kept.
+
 ---
 
 ## Features
@@ -160,11 +164,13 @@ JSON formatting preserves the existing indent style (2-space, 4-space, tabs) and
 - **Collections & requests** — Organise, sort, enable/disable
 - **Import** — cURL and Postman Collection v2.1 from the CLI or TUI
 - **Response preview** — Syntax-highlighted JSON, streaming for large bodies
+- **Timing breakdown** — The response status line shows DNS, connect, TLS, TTFB and download times when the pane is wide enough
 - **Themes** — Terminal-aware dark and light palettes, local custom themes, live preview and reload
 - **Fuzzy search** — `/` to search across everything
 - **Auto-backup** — Last 10 backups in `~/.quark/backup/`
+- **Execution history** — Last 50 runs per request kept; tune with `[history] keep_last` in `config.toml` (`0` keeps all)
 - **Signal-aware** — SIGINT cancels in-flight, restores terminal
-- **Scheduling** — Persist due times with `quark schedule add`; Quark is **not** a background daemon. Runs fire when you invoke `quark schedule run-due` (cron/systemd/CI) or while the TUI is open (in-app timer)
+- **Scheduling** — Persist due times with `quark schedule add` (list with `quark schedule list`, drop a pending run with `quark schedule cancel <run-id>`); Quark is **not** a background daemon. Runs fire when you invoke `quark schedule run-due` (cron/systemd/CI) or while the TUI is open (in-app timer)
 
 ### Import a cURL command in the TUI
 
@@ -186,8 +192,9 @@ or bulk export directory; `i` opens the cURL importer. Existing collection names
 are imported as numbered copies. The same import is available with
 `quark import-postman <file-or-directory>`.
 
-Use `quark collection rename <collection> <new-name>` and
-`quark collection delete <collection>` to manage collections from scripts.
+Use `quark collection rename <collection> <new-name>`, `quark collection move
+<collection> <new-parent|/>` and `quark collection delete <collection>` to manage
+collections from scripts.
 `quark cert list`, `quark cert set <host> --file <path>`, and
 `quark cert delete <host>` manage host-scoped TLS client certificates. For
 PKCS#12 files, prefer `--password-env` to keep passwords out of shell history.
@@ -195,7 +202,9 @@ PKCS#12 files, prefer `--password-env` to keep passwords out of shell history.
 `quark run <Collection/Request>` prints the response body after its status
 summary. Valid JSON is pretty-printed and syntax-highlighted in a terminal.
 Add `--verbose` to print request details and response headers to stderr; this
-can include credentials from the saved request.
+can include credentials from the saved request. Verbose output also prints a
+`Phases:` line with the time spent in DNS lookup, TCP connect, TLS handshake,
+time to first byte, and download.
 
 ### Edit a body in your own editor
 
@@ -266,6 +275,8 @@ select_line_up = "shift+up"
 | `find_next` / `find_prev` | `enter` / `shift+enter` | Next/previous find match |
 | `history_next` / `history_prev` | `shift+pgdown` / `shift+pgup` | Next/previous response history entry |
 | `viewer_find` / `viewer_copy` / `viewer_close` | `f` / `c` / `esc` | Response viewer find, copy, close |
+
+Key labels follow your platform. On macOS, hints show `⌘` and `⌥`, `find_open` also accepts `cmd+f`, and the send hint reads `⌘+Enter`. On Windows and Linux, hints show `Ctrl` and `Alt` only, and no `cmd` binding is active by default; the send alias is `Alt+Enter`.
 
 ---
 
@@ -373,7 +384,7 @@ Supported duplicate actions:
 ### 3. What gets migrated
 
 - Collections and requests
-- HTTP method, URL, headers, and body
+- HTTP method (any valid method, including `TRACE`, `PROPFIND` or custom verbs), URL, headers, and body
 - Common auth styles that can be mapped into Quark requests
 - Environment files found in a bulk export directory. Postman environments are
   preserved by name as selectable environments on each imported root collection;
@@ -406,6 +417,16 @@ In the TUI Body or Headers editor, enter `@path/to/file` as the complete body
 or header value. Quark reads the file when the request is sent, so the saved
 request keeps the reference and picks up later file changes. Files are limited
 to 10 MiB; missing or unreadable files fail before any network request is made.
+
+A relative path is resolved from Quark's config directory (`~/.quark` by
+default, or the directory given with `--config`), not from the directory you
+run Quark in, so the TUI, `quark run` and `quark schedule run-due` read the
+same file. `~/` expands to your home directory. Copy as curl writes the same
+references (`--data-binary @file`, and `$(cat file)` for headers).
+
+To send a value that starts with `@` as literal text, double the first `@`:
+`@@channel deploy done` sends `@channel deploy done`, and `@@alice` sends
+`@alice`.
 
 `Host`, `Content-Length`, `Transfer-Encoding`, and `Connection` headers are
 applied to their corresponding HTTP request fields. JSON content types

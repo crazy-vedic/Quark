@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,8 +25,32 @@ func TestDefault_HasSensibleValues(t *testing.T) {
 	assert.True(t, cfg.HTTP.FollowRedirects)
 	assert.Equal(t, 10, cfg.Backup.KeepLast)
 	assert.True(t, cfg.Backup.AutoBackup)
-	assert.Equal(t, filepath.Join(dir, "quark.log"), cfg.Logging.File)
 	assert.True(t, cfg.Format.JSONOnSave, "json_on_save defaults to true")
+	assert.Equal(t, 50, cfg.History.KeepLast, "history keeps 50 runs per request by default")
+}
+
+func TestLoad_HistoryKeepLast(t *testing.T) {
+	for name, tc := range map[string]struct {
+		content string
+		want    int
+	}{
+		"omitted":   {content: "[ui]\ntheme = \"dark\"\n", want: config.DefaultHistoryKeepLast},
+		"set":       {content: "[history]\nkeep_last = 7\n", want: 7},
+		"keep all":  {content: "[history]\nkeep_last = 0\n", want: 0},
+		"no config": {want: config.DefaultHistoryKeepLast},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if tc.content != "" {
+				require.NoError(t, os.WriteFile(
+					filepath.Join(dir, "config.toml"), []byte(tc.content), 0o600,
+				))
+			}
+			cfg, err := config.Load(dir)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, cfg.History.KeepLast)
+		})
+	}
 }
 
 func TestLoad_MissingFile_ReturnsDefaults(t *testing.T) {
@@ -62,6 +87,35 @@ keep_last = 5
 	assert.Equal(t, "POST", cfg.UI.DefaultMethod)
 	assert.Equal(t, 60*time.Second, cfg.Timeout())
 	assert.Equal(t, 5, cfg.Backup.KeepLast)
+}
+
+// Keys removed from the config schema must not stop an existing config.toml
+// from loading: old [logging] and updates.auto_apply entries are ignored.
+func TestLoad_RemovedKeysStillLoad(t *testing.T) {
+	dir := t.TempDir()
+
+	content := `
+[logging]
+level = "debug"
+file = "/tmp/old.log"
+max_size = "1MB"
+
+[updates]
+check = false
+auto_apply = true
+
+[ui]
+theme = "dark"
+`
+	require.NoError(t, os.WriteFile(
+		filepath.Join(dir, "config.toml"),
+		[]byte(content), 0o600,
+	))
+
+	cfg, err := config.Load(dir)
+	require.NoError(t, err)
+	assert.Equal(t, "dark", cfg.UI.Theme)
+	assert.False(t, cfg.Updates.Check)
 }
 
 func TestLastRequestID_RoundTripsWithoutReplacingConfig(t *testing.T) {
@@ -221,4 +275,130 @@ func TestLoad_ParseErrorNamesTheFile(t *testing.T) {
 	_, err := config.Load(dir)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), path)
+}
+
+// Savers rewrite only the keys they change: the user's comments, blank lines
+// and key order survive.
+func TestSavers_PreserveCommentsAndOrder(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	original := `# My Quark settings
+
+[http]
+# the staging API is slow
+timeout = "60s"
+max_redirects = 3 # keep it short
+
+[ui]
+theme = "dark" # night mode
+editor = "nano"
+`
+	require.NoError(t, os.WriteFile(path, []byte(original), 0o600))
+
+	require.NoError(t, config.SaveTheme(dir, "light"))
+	require.NoError(t, config.SaveLastRequestID(dir, "req-1"))
+	require.NoError(t, config.SaveClientCertificates(dir, []config.ClientCertificate{
+		{Host: "api.example", File: "client.p12", PasswordEnv: "CERT_PASS"},
+	}))
+	binds := keybindings.DefaultKeybindings()
+	binds.Quit = "ctrl+q"
+	require.NoError(t, config.SaveKeybindings(dir, binds))
+
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	got := string(raw)
+	assert.True(t, strings.HasPrefix(got, `# My Quark settings
+
+[http]
+# the staging API is slow
+timeout = "60s"
+max_redirects = 3 # keep it short
+
+[ui]
+theme = "light" # night mode
+editor = "nano"
+last_request_id = "req-1"
+
+[[http.client_certificates]]
+host = "api.example"
+file = "client.p12"
+password_env = "CERT_PASS"
+
+[keybindings]
+`), "unexpected config.toml:\n%s", got)
+	assert.Contains(t, got, `quit = "ctrl+q"`)
+
+	cfg, err := config.Load(dir)
+	require.NoError(t, err)
+	assert.Equal(t, "light", cfg.UI.Theme)
+	assert.Equal(t, 3, cfg.HTTP.MaxRedirects)
+	assert.Equal(t, "ctrl+q", cfg.Keybindings.Quit)
+	require.Len(t, cfg.HTTP.ClientCertificates, 1)
+
+	// Saving again with nothing changed leaves the file byte-for-byte alone.
+	require.NoError(t, config.SaveKeybindings(dir, binds))
+	require.NoError(t, config.SaveTheme(dir, "light"))
+	again, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, got, string(again))
+
+	// Removing the last certificate removes its table and nothing else.
+	require.NoError(t, config.SaveClientCertificates(dir, nil))
+	raw, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "[[http.client_certificates]]")
+	assert.NotContains(t, string(raw), "\n\n\n")
+	assert.Contains(t, string(raw), "max_redirects = 3 # keep it short\n")
+}
+
+// A layout the line editor cannot extend (a table made of dotted keys) still
+// saves correctly, by re-encoding the whole document.
+func TestSaveTheme_DottedKeyTableFallsBackToReencode(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	require.NoError(t, os.WriteFile(path, []byte("ui.editor = \"nano\"\n"), 0o600))
+
+	require.NoError(t, config.SaveTheme(dir, "light"))
+
+	cfg, err := config.Load(dir)
+	require.NoError(t, err)
+	assert.Equal(t, "light", cfg.UI.Theme)
+	assert.Equal(t, "nano", cfg.UI.Editor)
+}
+
+// Removing certificates can leave a parent table with no keys and no header in
+// the file. That is not a difference worth re-encoding the document for.
+func TestSaveClientCertificates_KeepsCommentsWithoutParentHeader(t *testing.T) {
+	const kept = "# my notes\n[ui]\ntheme = \"dark\" # night\n"
+	for name, original := range map[string]string{
+		"last certificate removed": kept +
+			"\n[[http.client_certificates]]\nhost = \"a\"\nfile = \"a.p12\"\n",
+		"no certificates to remove": kept,
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "config.toml")
+			require.NoError(t, os.WriteFile(path, []byte(original), 0o600))
+
+			require.NoError(t, config.SaveClientCertificates(dir, nil))
+
+			raw, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, kept, strings.TrimRight(string(raw), "\n")+"\n")
+		})
+	}
+}
+
+// Deleting a key from a table that does not exist leaves the file alone.
+func TestSaveLastRequestID_ClearWithoutUITableKeepsComments(t *testing.T) {
+	const original = "# my notes\n[http]\ntimeout = \"60s\" # slow\n"
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	require.NoError(t, os.WriteFile(path, []byte(original), 0o600))
+
+	require.NoError(t, config.SaveLastRequestID(dir, ""))
+
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, original, string(raw))
 }
