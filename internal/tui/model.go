@@ -1198,6 +1198,9 @@ func (r scheduledRunner) execute(
 	for _, run := range runs {
 		name := scheduledRunName(ctx, r.reader, run)
 		req, err := r.reader.GetRequest(ctx, run.RequestID)
+		if err == nil {
+			err = req.CheckEnabled()
+		}
 		if err != nil {
 			if saveErr := markScheduledRunFailed(ctx, r.scheduler, run, err); saveErr != nil {
 				err = errors.Join(err, saveErr)
@@ -1305,6 +1308,9 @@ func (m Model) armScheduleTimer() (Model, tea.Cmd) {
 
 // startRequest cancels any in-flight request and dispatches a new one.
 func (m Model) startRequest(req *domain.Request) (Model, tea.Cmd) {
+	if err := req.CheckEnabled(); err != nil {
+		return m.status("error", err.Error()), nil
+	}
 	if m.cancel != nil {
 		m.cancel()
 	}
@@ -1322,6 +1328,11 @@ func (m Model) startRequest(req *domain.Request) (Model, tea.Cmd) {
 // startRawRequest dispatches a request without mutating or interpolating the
 // editable request template shown in the request pane.
 func (m Model) startRawRequest(req *domain.Request) (Model, tea.Cmd) {
+	// A replayed history snapshot has no flag of its own: the saved request
+	// decides whether sending is allowed.
+	if err := m.activeRequest.CheckEnabled(); err != nil {
+		return m.status("error", err.Error()), nil
+	}
 	if m.cancel != nil {
 		m.cancel()
 	}
@@ -1373,6 +1384,7 @@ func (m Model) activePaneRequest() *domain.Request {
 		r.AuthType = base.AuthType
 		r.AuthConfig = base.AuthConfig
 		r.Body = base.Body
+		r.Disabled = base.Disabled
 	}
 	return r
 }
