@@ -13,6 +13,9 @@ import (
 	"github.com/crazy-vedic/quark/internal/tui/textedit"
 )
 
+// bodyEditorMaxLines is the most lines the body textarea can hold.
+const bodyEditorMaxLines = 10000
+
 // externalEditorDoneMsg reports that the external editor process exited.
 type externalEditorDoneMsg struct {
 	requestID string
@@ -28,8 +31,9 @@ type execProcessFunc func(cmd *osexec.Cmd, callback tea.ExecCallback) tea.Cmd
 // splitEditorCommand splits an editor command such as `code --wait` or
 // `"/opt/My Editor/bin/edit" -n` into the program and its arguments. Single
 // and double quotes group words; a backslash escapes the next character
-// outside single quotes.
-func splitEditorCommand(command string) ([]string, error) {
+// outside single quotes, except on Windows (goos), where it separates path
+// elements and is kept.
+func splitEditorCommand(goos, command string) ([]string, error) {
 	var (
 		words   []string
 		current strings.Builder
@@ -42,7 +46,7 @@ func splitEditorCommand(command string) ([]string, error) {
 		case escaped:
 			current.WriteRune(r)
 			escaped = false
-		case r == '\\' && quote != '\'':
+		case r == '\\' && quote != '\'' && goos != "windows":
 			escaped = true
 			inWord = true
 		case quote != 0:
@@ -108,7 +112,13 @@ func (m Model) openBodyInExternalEditor() (Model, tea.Cmd) {
 	if m.activeRequest == nil {
 		return m, nil
 	}
-	args, err := splitEditorCommand(m.cfg.UI.Editor)
+	// The textarea drops lines past its limit, so the editor would be given,
+	// and hand back, a cut-off body.
+	if strings.Count(m.preEditBody, "\n") > strings.Count(m.bodyTextarea.Value(), "\n") &&
+		strings.Count(m.preEditBody, "\n") >= bodyEditorMaxLines {
+		return m.status("error", "External editor: body has too many lines to edit here"), nil
+	}
+	args, err := splitEditorCommand(m.goos, m.cfg.UI.Editor)
 	if err != nil {
 		return m.status("error", "External editor: "+err.Error()), nil
 	}
@@ -143,7 +153,12 @@ func (m Model) openBodyInExternalEditor() (Model, tea.Cmd) {
 // and removes the temp file.
 func (m Model) handleExternalEditorDone(msg externalEditorDoneMsg) Model {
 	data, readErr := os.ReadFile(msg.path)
-	_ = os.Remove(msg.path)
+	keepFile := false
+	defer func() {
+		if !keepFile {
+			_ = os.Remove(msg.path)
+		}
+	}()
 	if msg.err != nil {
 		return m.status("error", "External editor: "+msg.err.Error())
 	}
@@ -154,7 +169,19 @@ func (m Model) handleExternalEditorDone(msg externalEditorDoneMsg) Model {
 		// The user left the body editor (or switched request) meanwhile.
 		return m
 	}
-	m.bodyTextarea.SetValue(string(data))
+	previous := m.bodyTextarea.Value()
+	// The textarea would turn each CRLF into two line breaks.
+	text := strings.ReplaceAll(string(data), "\r\n", "\n")
+	// Many editors end the file with a newline the body did not have.
+	if !strings.HasSuffix(previous, "\n") {
+		text = strings.TrimSuffix(text, "\n")
+	}
+	m.bodyTextarea.SetValue(text)
+	if strings.Count(m.bodyTextarea.Value(), "\n") < strings.Count(text, "\n") {
+		m.bodyTextarea.SetValue(previous)
+		keepFile = true
+		return m.status("error", "External editor: too many lines to load; text kept in "+msg.path)
+	}
 	m.bodySelection.Collapse(0)
 	m.newTextEditor().Sync(&m.bodySelection, textedit.Area(&m.bodyTextarea))
 	return m.status("success", "Body loaded from editor (not saved yet)")
