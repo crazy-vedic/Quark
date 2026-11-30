@@ -158,7 +158,13 @@ retry_after_failure = "1h"         # Retry interval on failure (default 1h)
 
 [format]
 json_on_save = false               # Disable JSON auto-formatting (default: enabled)
+
+[http]
+max_download = "1GB"               # Largest response body to accept (bytes or KB/MB/GB; 0 = no limit)
 ```
+
+A response larger than `max_download` fails the request with an error and
+nothing is kept on disk.
 
 Quark rejects invalid values (for example a negative `http.timeout` or a zero `updates.check_interval`) and exits with an error that names the file. Unknown keys are ignored with a warning.
 
