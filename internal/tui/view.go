@@ -61,6 +61,7 @@ var helpActionLabels = map[string]string{
 	keybindings.ActionEditHeaders:        "edit headers",
 	"edit_auth":                          "edit auth",
 	keybindings.ActionScheduleRun:        "schedule request",
+	keybindings.ActionDuplicateRequest:   "duplicate request",
 	keybindings.ActionToggleRequest:      "enable/disable request",
 	keybindings.ActionExportCurl:         "copy as curl",
 	"response_down":                      "next history item",

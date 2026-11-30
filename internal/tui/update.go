@@ -811,7 +811,9 @@ func (m Model) dispatchNormalAction(action string) (tea.Model, tea.Cmd) {
 // handleSidebarAction is the action-based version of handleSidebarKey.
 func (m Model) handleSidebarAction(action string) (tea.Model, tea.Cmd) {
 	switch action {
-	case keybindings.ActionDeleteRequest, keybindings.ActionToggleRequest:
+	case keybindings.ActionDeleteRequest,
+		keybindings.ActionDuplicateRequest,
+		keybindings.ActionToggleRequest:
 		return m.handleRequestAction(action)
 	case "cursor_down":
 		return m.sidebarDown()
@@ -901,6 +903,12 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 		m, cmd := m.enterCollectionPrompt(promptDeleteTiny, req.ID)
 		m.promptTargetCollectionID = req.CollectionID
 		return m, cmd
+	case keybindings.ActionDuplicateRequest:
+		req := m.selectedStoredRequest()
+		if req == nil || req.ID == "" {
+			return m.status("error", "Select a saved request first"), nil
+		}
+		return m.duplicateRequest(req)
 	case keybindings.ActionToggleRequest:
 		return m.toggleRequestEnabled()
 	case keybindings.ActionEditURL:
@@ -1485,6 +1493,7 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Previous HTTP method", Action: keybindings.ActionMethodPrev},
 	{Title: "Type an HTTP method", Action: keybindings.ActionEditMethod},
 	{Title: "Delete selected request", Action: keybindings.ActionDeleteRequest},
+	{Title: "Duplicate selected request", Action: keybindings.ActionDuplicateRequest},
 	{Title: "Schedule request", Action: keybindings.ActionScheduleRun},
 	{Title: "Enable or disable request", Action: keybindings.ActionToggleRequest},
 	{Title: "Copy request as curl", Action: keybindings.ActionExportCurl},
@@ -1599,7 +1608,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 	case "add", "add_request", actionRename, deleteToken:
 		m.focus = sidebarPane
 		return m.dispatchNormalAction(action)
-	case keybindings.ActionDeleteRequest:
+	case keybindings.ActionDeleteRequest, keybindings.ActionDuplicateRequest:
 		m.focus = requestPane
 		return m.dispatchNormalAction(action)
 	}
