@@ -207,7 +207,15 @@ ON collections(COALESCE(parent_id, ''), name);
 		name:    "drop_request_method_check",
 	},
 	{
+		// Before v11 nothing set Request.Enabled, so every request Quark saved
+		// was stored with enabled = 0 although no user had disabled it. The
+		// flag is now read, so start every existing request as enabled.
 		version: 11,
+		name:    "reenable_requests",
+		upSQL:   `UPDATE requests SET enabled = 1;`,
+	},
+	{
+		version: 12,
 		name:    "execution_body_size",
 		upSQL: `
 ALTER TABLE executions ADD COLUMN response_size INTEGER NOT NULL DEFAULT 0;

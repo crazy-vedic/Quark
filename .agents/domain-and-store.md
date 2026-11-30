@@ -16,7 +16,7 @@ type Request struct {
     AuthConfig               string  // JSON AuthConfig
     Body                     string
     SortOrder                int
-    Enabled                  bool
+    Disabled                 bool   // zero value = enabled; run, schedule and TUI-scheduled runs refuse disabled requests
     CreatedAt, UpdatedAt     time.Time
 }
 ```
@@ -155,7 +155,7 @@ Config directory and backup files use restrictive permissions (`0700` dir, `0600
 | 8 | `nested_collections` | `parent_id` on collections (table rebuild) |
 | 9 | `canonical_global_environment` | single Global environment |
 | 10 | `drop_request_method_check` | rebuilds `requests` without the method `CHECK` |
-| 11 | `execution_body_size` | `response_size`, `response_body_truncated` on executions |
+| 12 | `execution_body_size` | `response_size`, `response_body_truncated` on executions |
 
 Migrations are idempotent and applied in transactions. To add schema changes: append a new `migration{version: N+1, ...}` entry. Table rebuilds (v8, v10) need `PRAGMA foreign_keys = OFF` outside the transaction so dropping the old table does not cascade.
 
