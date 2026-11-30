@@ -54,6 +54,7 @@ var groups = []struct {
 			ActionEditMethod,
 			ActionSendRequest,
 			ActionScheduleRun,
+			ActionDuplicateRequest,
 			ActionToggleRequest,
 			ActionExportCurl,
 			ActionEditBody,

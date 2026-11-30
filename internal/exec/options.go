@@ -9,6 +9,7 @@ type options struct {
 	timeout           time.Duration
 	maxResponseSize   int
 	historyBodyLimit  int
+	maxDownload       int64
 	logger            *slog.Logger
 	preRequestHooks   []PreRequestHook
 	postResponseHooks []PostResponseHook
@@ -23,6 +24,7 @@ func defaultOptions() options {
 	return options{
 		timeout:          30 * time.Second,
 		maxResponseSize:  10 << 20, // 10 MiB
+		maxDownload:      1 << 30,  // 1 GiB
 		historyBodyLimit: DefaultHistoryBodyLimit,
 		logger:           slog.Default(),
 		followRedirects:  true,
@@ -76,6 +78,16 @@ func (o historyBodyLimitOption) apply(opts *options) { opts.historyBodyLimit = i
 // WithHistoryBodyLimit sets how many bytes of each response body are stored in
 // execution history. Zero or less stores whole bodies.
 func WithHistoryBodyLimit(n int) historyBodyLimitOption { return historyBodyLimitOption(n) }
+
+type maxDownloadOption int64
+
+func (o maxDownloadOption) apply(opts *options) { opts.maxDownload = int64(o) }
+
+// WithMaxDownload caps the total response body size in bytes, including
+// bodies streamed to a temp file. A larger response fails with
+// ErrDownloadTooLarge and its partial file is removed. Zero or a negative
+// value means no limit.
+func WithMaxDownload(n int64) maxDownloadOption { return maxDownloadOption(n) }
 
 type loggerOption struct{ l *slog.Logger }
 

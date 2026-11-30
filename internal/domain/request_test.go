@@ -40,3 +40,18 @@ func TestRequest_CheckEnabled(t *testing.T) {
 	assert.True(t, errors.Is(err, domain.ErrRequestDisabled))
 	assert.Contains(t, err.Error(), `"off"`)
 }
+
+func TestCopyName(t *testing.T) {
+	none := func(string) bool { return false }
+	assert.Equal(t, "List copy", domain.CopyName("List", none))
+
+	taken := map[string]bool{"List copy": true}
+	assert.Equal(t, "List copy 2", domain.CopyName("List", func(n string) bool { return taken[n] }))
+
+	taken["List copy 2"] = true
+	assert.Equal(t, "List copy 3", domain.CopyName("List", func(n string) bool { return taken[n] }))
+
+	// A gap is reused: only the names that are taken block a candidate.
+	taken = map[string]bool{"List copy 2": true}
+	assert.Equal(t, "List copy", domain.CopyName("List", func(n string) bool { return taken[n] }))
+}

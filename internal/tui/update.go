@@ -204,9 +204,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case postmanImportResultMsg:
 		m.postmanBusy = false
-		m.postmanOutput = strings.TrimSpace(msg.output)
+		m.postmanOutput = formatPostmanImportResult(msg.result, msg.err)
 		if msg.err != nil {
-			m.postmanOutput = strings.TrimSpace(m.postmanOutput + "\n" + msg.err.Error())
 			return m, nil
 		}
 		if m.lister != nil {
@@ -367,6 +366,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			)
 		}
 		return m, nil
+
+	case viewerFilterResultMsg:
+		return m.applyViewerFilterResult(msg), nil
 
 	case viewerClipboardMsg:
 		if msg.err != nil {
@@ -821,7 +823,9 @@ func (m Model) dispatchNormalAction(action string) (tea.Model, tea.Cmd) {
 // handleSidebarAction is the action-based version of handleSidebarKey.
 func (m Model) handleSidebarAction(action string) (tea.Model, tea.Cmd) {
 	switch action {
-	case keybindings.ActionDeleteRequest, keybindings.ActionToggleRequest:
+	case keybindings.ActionDeleteRequest,
+		keybindings.ActionDuplicateRequest,
+		keybindings.ActionToggleRequest:
 		return m.handleRequestAction(action)
 	case "cursor_down":
 		return m.sidebarDown()
@@ -889,6 +893,11 @@ func (m Model) handleSidebarAction(action string) (tea.Model, tea.Cmd) {
 
 // handleRequestAction is the action-based version of handleRequestKey.
 func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
+	// Every request action except a history replay uses the saved request,
+	// so show that again first.
+	if action != "retry_request" {
+		m = m.leavePastRun()
+	}
 	switch action {
 	case keybindings.ActionDeleteRequest:
 		var req *domain.Request
@@ -906,6 +915,12 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 		m, cmd := m.enterCollectionPrompt(promptDeleteTiny, req.ID)
 		m.promptTargetCollectionID = req.CollectionID
 		return m, cmd
+	case keybindings.ActionDuplicateRequest:
+		req := m.selectedStoredRequest()
+		if req == nil || req.ID == "" {
+			return m.status("error", "Select a saved request first"), nil
+		}
+		return m.duplicateRequest(req)
 	case keybindings.ActionToggleRequest:
 		return m.toggleRequestEnabled()
 	case keybindings.ActionEditURL:
@@ -1012,26 +1027,14 @@ type executionRequestSnapshot struct {
 
 func (m Model) retryableRawRequest() (*domain.Request, error) {
 	if ex := m.selectedExecution(); ex != nil {
-		var snapshot executionRequestSnapshot
-		if err := json.Unmarshal([]byte(ex.RequestSnapshot), &snapshot); err != nil {
+		req, err := snapshotRequest(ex)
+		if err != nil {
 			return nil, fmt.Errorf("retry unavailable: invalid execution snapshot")
 		}
 
-		req := &domain.Request{
-			ID:         ex.RequestID,
-			Method:     snapshot.Method,
-			URL:        snapshot.URL,
-			Headers:    snapshot.Headers,
-			AuthType:   snapshot.AuthType,
-			AuthConfig: snapshot.AuthConfig,
-			Body:       snapshot.Body,
-		}
 		if m.activeRequest != nil {
 			req.CollectionID = m.activeRequest.CollectionID
 			req.Name = m.activeRequest.Name
-		}
-		if req.Method == "" {
-			req.Method = "GET"
 		}
 		return req, nil
 	}
@@ -1504,6 +1507,7 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Previous HTTP method", Action: keybindings.ActionMethodPrev},
 	{Title: "Type an HTTP method", Action: keybindings.ActionEditMethod},
 	{Title: "Delete selected request", Action: keybindings.ActionDeleteRequest},
+	{Title: "Duplicate selected request", Action: keybindings.ActionDuplicateRequest},
 	{Title: "Schedule request", Action: keybindings.ActionScheduleRun},
 	{Title: "Enable or disable request", Action: keybindings.ActionToggleRequest},
 	{Title: "Copy request as curl", Action: keybindings.ActionExportCurl},
@@ -1618,7 +1622,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 	case "add", "add_request", actionRename, deleteToken:
 		m.focus = sidebarPane
 		return m.dispatchNormalAction(action)
-	case keybindings.ActionDeleteRequest:
+	case keybindings.ActionDeleteRequest, keybindings.ActionDuplicateRequest:
 		m.focus = requestPane
 		return m.dispatchNormalAction(action)
 	}
