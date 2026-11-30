@@ -221,6 +221,16 @@ func lazyImportCmd(rt func() (*runtime, error)) *cobra.Command {
 	})
 }
 
+func lazyExportPostmanCmd(rt func() (*runtime, error)) *cobra.Command {
+	return lazyCommand(rt, func(r *runtime) *cobra.Command { return cli.NewExportPostmanCmd(r.st) })
+}
+
+func lazyExportHARCmd(rt func() (*runtime, error)) *cobra.Command {
+	return lazyCommand(rt, func(r *runtime) *cobra.Command {
+		return cli.NewExportHARCmd(r.st, Version)
+	})
+}
+
 func lazyExportCmd(rt func() (*runtime, error)) *cobra.Command {
 	return lazyCommand(rt, func(r *runtime) *cobra.Command { return cli.NewExportCmd(r.st) })
 }

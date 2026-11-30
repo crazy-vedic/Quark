@@ -28,6 +28,8 @@ quark import curl <curl-command> [--collection <id>] [--name <name>]
 quark import-postman <file|dir> [--collection-name <name>] [--on-duplicate <action>] [--include-disabled]
 quark import dir <dir> [--collection-name <name>] [--on-duplicate <action>]
 quark export <collection> <dir>
+quark export-postman <collection>
+quark export-har <Collection/Request>
 quark env list [<collection-id>]
 quark env create <collection-id> <name>
 quark env set <collection-id> <env-name> <key> <value>
@@ -184,6 +186,26 @@ quark export <collection> <dir>
 ```
 
 Writes a collection, its nested collections and its environments under `<dir>/<collection-slug>/`: one YAML file per request, a `collection.yaml` per collection and one file per environment in `environments/`. Output is deterministic (no IDs or timestamps), so re-exporting unchanged data produces identical files. Re-exporting updates the previous export of that collection: files are replaced, and only the files that the previous export listed in its `collection.yaml` files (requests, sub-collections and environments) are removed when the collection no longer has them. Directories are removed only once empty. Anything else in the directory, such as `README.md`, notes or `.git`, is left alone. A directory that is not a Quark export is never overwritten. Auth secrets are written as plain text, so review the directory before committing it.
+
+## export-postman
+
+**Source:** `internal/cli/export_postman.go`, format in `internal/postman/export.go`
+
+```
+quark export-postman <collection>
+```
+
+Prints a collection, its folders and its requests as a Postman Collection v2.1 JSON document on stdout. The default environment's variables become collection variables. Bearer, basic and API key auth become Postman auth blocks. Folders without requests are omitted. Output is deterministic. Auth types other than none, bearer, basic and api_key are an error. Secrets are written as plain text.
+
+## export-har
+
+**Source:** `internal/cli/export_har.go`, format in `internal/har/har.go`
+
+```
+quark export-har <Collection/Request>
+```
+
+Prints the execution history of one saved request as a HAR 1.2 document on stdout, oldest entry first. Each entry shows the request as sent (including the auth header or API key query parameter) and the response. Failed sends carry the error in the entry `comment`. With no history, the document has no entries and a note is printed to stderr.
 
 ## env
 
