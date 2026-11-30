@@ -163,6 +163,7 @@ blank lines and key order are kept.
 - **Local SQLite** — `~/.quark/quark.db`, WAL mode, no network
 - **Collections & requests** — Organise, sort, enable/disable
 - **Import** — cURL and Postman Collection v2.1 from the CLI or TUI
+- **WebSocket** — `ws://` and `wss://` requests open a session in the TUI: message log, send a text message, close. Headers and client certificates apply to the handshake
 - **Response preview** — Syntax-highlighted JSON, streaming for large bodies
 - **Timing breakdown** — The response status line shows DNS, connect, TLS, TTFB and download times when the pane is wide enough
 - **Themes** — Terminal-aware dark and light palettes, local custom themes, live preview and reload
