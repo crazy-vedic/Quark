@@ -114,10 +114,14 @@ func TestE2E_OverdueRuns_RunAllSendsEachOverdueRun(t *testing.T) {
 	m := openOverdueModal(t, st, exec.New(transport, exec.WithExecutionWriter(st)))
 
 	assertViewContains(t, m, "2 overdue scheduled runs became due while Quark was closed")
-	assertViewContains(t, m, "> Run all now")
+	assertViewContains(t, m, "> Decide later: keep them pending, do not run this session")
 	assertViewContains(t, m, "Skip: cancel these runs")
-	assertViewContains(t, m, "Decide later: keep them pending, do not run this session")
+	assertViewContains(t, m, "Run all now")
 	assertViewContains(t, m, "Billing / Invoices")
+
+	m = pressKey(t, m, tea.KeyMsg{Type: tea.KeyUp})
+	m = pressKey(t, m, tea.KeyMsg{Type: tea.KeyUp})
+	assertViewContains(t, m, "> Run all now")
 
 	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 	require.NotNil(t, cmd)
@@ -152,8 +156,8 @@ func TestE2E_OverdueRuns_SkipCancelsWithoutSending(t *testing.T) {
 	t.Cleanup(transport.CloseIdleConnections)
 	m := openOverdueModal(t, st, exec.New(transport, exec.WithExecutionWriter(st)))
 
-	// Down moves to "Skip", up returns to "Run all now", down again selects "Skip".
-	m = pressKey(t, m, tea.KeyMsg{Type: tea.KeyDown})
+	// Up moves to "Skip", up again to "Run all now", down returns to "Skip".
+	m = pressKey(t, m, tea.KeyMsg{Type: tea.KeyUp})
 	assertViewContains(t, m, "> Skip: cancel these runs")
 	m = pressKey(t, m, tea.KeyMsg{Type: tea.KeyUp})
 	m = pressKey(t, m, tea.KeyMsg{Type: tea.KeyDown})
@@ -186,7 +190,7 @@ func TestE2E_OverdueRuns_SkipKeepsRunsClaimedElsewhere(t *testing.T) {
 		Status: domain.ScheduledRunCompleted,
 	}))
 
-	m = pressKey(t, m, tea.KeyMsg{Type: tea.KeyDown})
+	m = pressKey(t, m, tea.KeyMsg{Type: tea.KeyUp})
 	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 	require.NotNil(t, cmd)
 	m = callUpdate(t, m, runCmd(t, cmd))
@@ -260,6 +264,8 @@ func TestE2E_OverdueRuns_RunAllWithoutExecutorReportsUnavailable(t *testing.T) {
 	seedOverdueRun(t, st, "run-noexec", req.ID, overdueClock.Add(-time.Hour))
 
 	m := openOverdueModal(t, st, nil)
+	m = pressKey(t, m, tea.KeyMsg{Type: tea.KeyUp})
+	m = pressKey(t, m, tea.KeyMsg{Type: tea.KeyUp})
 	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 	require.NotNil(t, cmd)
 	m = callUpdate(t, m, runCmd(t, cmd))

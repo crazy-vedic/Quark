@@ -165,7 +165,9 @@ func (m Model) openOverdueRuns(runs []overdueRun) Model {
 		return m
 	}
 	m.overdueRuns = runs
-	m.overdueCursor = overdueChoiceRunAll
+	// Preselect the choice that sends nothing, so a stray Enter at startup
+	// cannot fire the runs.
+	m.overdueCursor = overdueChoiceLater
 	m.mode = overdueRunsMode
 	return m
 }
@@ -187,11 +189,17 @@ func (m Model) overdueScheduledRuns() []*domain.ScheduledRun {
 }
 
 func (m Model) handleOverdueRunsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	action, ok := m.resolver.Resolve(1, 0, msg)
+	if msg.Type == tea.KeyCtrlC {
+		return m, tea.Quit
+	}
+	action, ok := m.resolver.Resolve(keybindings.ModeSearch, keybindings.PaneSidebar, msg)
 	if !ok {
 		return m, nil
 	}
 	switch action {
+	case "quit":
+		// The runs stay pending and are offered again on the next start.
+		return m, tea.Quit
 	case keybindings.ActionNavigateDown:
 		if m.overdueCursor < overdueChoiceCount-1 {
 			m.overdueCursor++

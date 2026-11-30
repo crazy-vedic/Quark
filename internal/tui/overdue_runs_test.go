@@ -102,6 +102,34 @@ func TestOverdueRuns_StartupAsksInsteadOfRunning(t *testing.T) {
 	tuitest.AssertViewContains(t, m, "Decide later")
 }
 
+// chooseRunAll moves the cursor from the preselected "Decide later" to
+// "Run all now".
+func chooseRunAll(t *testing.T, m tui.Model) tui.Model {
+	t.Helper()
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyUp})
+	return callUpdate(t, m, tea.KeyMsg{Type: tea.KeyUp})
+}
+
+// Quitting from the prompt sends nothing and leaves the runs pending.
+func TestOverdueRuns_QuitKeysQuit(t *testing.T) {
+	for name, key := range map[string]tea.KeyMsg{
+		"q":      tuitest.KeyRunes('q'),
+		"ctrl+c": {Type: tea.KeyCtrlC},
+	} {
+		t.Run(name, func(t *testing.T) {
+			scheduler := overdueScheduler(overdueRun("run-1", overdueNow.Add(-time.Hour)))
+			executor := &recordingExecutor{}
+			m := startOverdueModel(t, scheduler, executor)
+
+			_, cmd := tuitest.UpdateWithCmd(t, m, key)
+			require.NotNil(t, cmd)
+			assert.IsType(t, tea.QuitMsg{}, cmd())
+			assert.Zero(t, executor.calls)
+			assert.Equal(t, domain.ScheduledRunPending, runStatus(t, scheduler, "run-1"))
+		})
+	}
+}
+
 func TestOverdueRuns_RunAllSendsOverdueRuns(t *testing.T) {
 	scheduler := overdueScheduler(
 		overdueRun("run-1", overdueNow.Add(-time.Hour)),
@@ -110,6 +138,7 @@ func TestOverdueRuns_RunAllSendsOverdueRuns(t *testing.T) {
 	executor := &recordingExecutor{}
 	m := startOverdueModel(t, scheduler, executor)
 
+	m = chooseRunAll(t, m)
 	m, cmd := tuitest.UpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 	assert.Equal(t, tui.NormalMode, m.Mode())
 	require.NotNil(t, cmd)
@@ -126,7 +155,7 @@ func TestOverdueRuns_SkipCancelsRuns(t *testing.T) {
 	executor := &recordingExecutor{}
 	m := startOverdueModel(t, scheduler, executor)
 
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyDown})
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyUp})
 	m, cmd := tuitest.UpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 	require.NotNil(t, cmd)
 	m = callUpdate(t, m, cmd())
@@ -142,7 +171,7 @@ func TestOverdueRuns_SkipReportsSaveError(t *testing.T) {
 	m := startOverdueModel(t, scheduler, &recordingExecutor{})
 	scheduler.saveErrByID = map[string]error{"run-1": assert.AnError}
 
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyDown})
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyUp})
 	m, cmd := tuitest.UpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 	require.NotNil(t, cmd)
 	m = callUpdate(t, m, cmd())
