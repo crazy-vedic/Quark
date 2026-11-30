@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/crazy-vedic/quark/internal/atomicfile"
 	"github.com/crazy-vedic/quark/internal/domain"
 	"github.com/crazy-vedic/quark/internal/exec"
 	"github.com/crazy-vedic/quark/internal/highlight"
@@ -23,11 +24,30 @@ import (
 const maxPrettyJSONBytes = 1 << 20
 const maxTerminalBodyBytes = 16 << 20
 
+// runOutput selects where the response goes for quark run.
+type runOutput struct {
+	file    string // -o: write the body to this file instead of stdout
+	include bool   // -i: print the status line and headers on stdout first
+}
+
 func printRunResult(
 	cmd *cobra.Command,
 	req *domain.Request,
 	result *exec.ExecuteResult,
 	verbose bool,
+) error {
+	return printRunOutput(cmd, req, result, verbose, runOutput{})
+}
+
+// printRunOutput writes the run's diagnostics and response. The status block
+// and --verbose details always go to stderr; stdout carries the headers (with
+// -i) and the body, unless the body goes to the -o file.
+func printRunOutput(
+	cmd *cobra.Command,
+	req *domain.Request,
+	result *exec.ExecuteResult,
+	verbose bool,
+	opts runOutput,
 ) (runErr error) {
 	defer func() {
 		if cleanupErr := result.Cleanup(); cleanupErr != nil {
@@ -39,11 +59,18 @@ func printRunResult(
 		printRequestDetails(cmd.ErrOrStderr(), req)
 		printResponseDetails(cmd.ErrOrStderr(), result)
 	}
-	// The status block goes to stderr so stdout carries only the response body.
+	// The status block goes to stderr so stdout carries only the response.
 	fmt.Fprintf(cmd.ErrOrStderr(), "Status: %s\nSize:   %d bytes\nTime:   %v\n",
 		result.Status, result.Size, result.Duration.Round(time.Millisecond))
 	if verbose && !result.Timing.IsZero() {
 		fmt.Fprintf(cmd.ErrOrStderr(), "Phases: %s\n", result.Timing.Compact())
+	}
+	if opts.include {
+		printResponseHeaderLines(cmd.OutOrStdout(), result)
+	}
+	// As in curl, "-o -" means stdout.
+	if opts.file != "" && opts.file != "-" {
+		return writeRunBodyFile(opts.file, result)
 	}
 	if result.Size == 0 {
 		return nil
@@ -99,6 +126,63 @@ func printRunResult(
 		return err
 	}
 	return writeResponseBody(out, result.Body, contentType, terminal)
+}
+
+// printResponseHeaderLines writes the status and headers for -i, followed by a
+// blank line, in the usual HTTP-dump layout.
+func printResponseHeaderLines(w io.Writer, result *exec.ExecuteResult) {
+	fmt.Fprintln(w, safeText(w, result.Status))
+	keys := make([]string, 0, len(result.Headers))
+	for key := range result.Headers {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		for _, value := range result.Headers[key] {
+			fmt.Fprintf(w, "%s: %s\n", safeText(w, key), safeText(w, value))
+		}
+	}
+	fmt.Fprintln(w)
+}
+
+// writeRunBodyFile saves the response body exactly as received, for -o. A
+// regular file is replaced atomically, like every other file Quark writes. A
+// device or pipe such as /dev/null is written to in place: it cannot be
+// replaced.
+func writeRunBodyFile(path string, result *exec.ExecuteResult) error {
+	body := func(w io.Writer) error {
+		if result.TempPath == "" {
+			_, err := w.Write(result.Body)
+			return err
+		}
+		src, err := os.Open(result.TempPath)
+		if err != nil {
+			return fmt.Errorf("read response body: %w", err)
+		}
+		defer src.Close()
+		_, err = io.Copy(w, src)
+		return err
+	}
+	var err error
+	if info, statErr := os.Stat(path); statErr == nil && !info.Mode().IsRegular() {
+		err = writeInPlace(path, body)
+	} else {
+		err = atomicfile.Write(path, 0o644, body)
+	}
+	if err != nil {
+		return fmt.Errorf("write output file: %w", err)
+	}
+	return nil
+}
+
+// writeInPlace writes to an existing device or pipe.
+func writeInPlace(path string, body func(io.Writer) error) (err error) {
+	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	return body(f)
 }
 
 func printRequestDetails(w io.Writer, req *domain.Request) {

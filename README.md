@@ -246,6 +246,17 @@ external editor. Quark uses `ui.editor` from `config.toml`, falling back to
 loaded back into the body editor; press `Enter` to save it or `Esc` to discard
 it. Rebind the key with `body_external_editor` under `[keybindings]`.
 
+Output and variable flags for `quark run`:
+
+- `-o, --output <file>` writes the body to a file exactly as received; stdout stays empty
+- `-i, --include` prints the status line and response headers on stdout before the body
+- `--env <name>` uses the environment with that name for this run only, in each collection
+  of the hierarchy that has one; the stored active environment is not changed
+- `-v, --var key=value` overrides one variable for this run
+
+The status summary always goes to stderr, so `quark run ... > out.json` captures
+only the body.
+
 ### Text Selection & Editing
 
 Edit URLs, request headers, bodies, and auth fields with familiar keyboard shortcuts:
