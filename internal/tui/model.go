@@ -21,6 +21,7 @@ import (
 	"github.com/crazy-vedic/quark/internal/domain"
 	"github.com/crazy-vedic/quark/internal/exec"
 	"github.com/crazy-vedic/quark/internal/keybindings"
+	"github.com/crazy-vedic/quark/internal/postmanimport"
 	"github.com/crazy-vedic/quark/internal/search"
 	"github.com/crazy-vedic/quark/internal/store"
 	"github.com/crazy-vedic/quark/internal/theme"
@@ -145,7 +146,7 @@ type viewerClipboardMsg struct{ err error }
 type curlExportClipboardMsg struct{ err error }
 
 type postmanImportResultMsg struct {
-	output string
+	result postmanimport.Result
 	err    error
 }
 
@@ -288,6 +289,7 @@ type Model struct {
 	viewerFindOpen      bool
 	viewerLastMatch     int
 	viewerMatches       []int
+	viewerFilter        viewerFilterState
 	lastTextClick       time.Time
 	lastTextClickX      int
 	lastTextClickY      int
@@ -369,15 +371,16 @@ type Model struct {
 	authEditor       authEditor
 
 	// --- Text selection state (keyboard and mouse) ---
-	urlSelection         textedit.Selection // selection in URL input
-	methodSelection      textedit.Selection // selection in the method input
-	bodySelection        textedit.Selection // selection in body textarea
-	bodyView             *bodyViewCache     // last rendered body view; shared by Model copies
-	headerKeySelection   textedit.Selection // selection in header key input
-	headerValueSelection textedit.Selection // selection in header value input
-	searchSelection      textedit.Selection // selection in search input
-	viewerFindSelection  textedit.Selection // selection in viewer find input
-	importInputSelection textedit.Selection // selection in import textarea
+	urlSelection          textedit.Selection // selection in URL input
+	methodSelection       textedit.Selection // selection in the method input
+	bodySelection         textedit.Selection // selection in body textarea
+	bodyView              *bodyViewCache     // last rendered body view; shared by Model copies
+	headerKeySelection    textedit.Selection // selection in header key input
+	headerValueSelection  textedit.Selection // selection in header value input
+	searchSelection       textedit.Selection // selection in search input
+	viewerFindSelection   textedit.Selection // selection in viewer find input
+	viewerFilterSelection textedit.Selection // selection in viewer filter input
+	importInputSelection  textedit.Selection // selection in import textarea
 
 	// --- Misc ---
 	tmuxDetected    bool
@@ -513,6 +516,10 @@ func New(deps Deps) Model {
 	viewerFind.Placeholder = "find in text..."
 	viewerFind.CharLimit = 256
 
+	viewerFilterInput := textinput.New()
+	viewerFilterInput.Placeholder = "jq expression, e.g. .items[].id"
+	viewerFilterInput.CharLimit = 1024
+
 	importName := textinput.New()
 	importName.Placeholder = "request name"
 	importName.CharLimit = 128
@@ -590,6 +597,7 @@ func New(deps Deps) Model {
 		methodInput:             methodInput,
 		searchInput:             searchInput,
 		viewerFind:              viewerFind,
+		viewerFilter:            viewerFilterState{input: viewerFilterInput},
 		importName:              importName,
 		postmanPath:             postmanPath,
 		importInput:             importTA,

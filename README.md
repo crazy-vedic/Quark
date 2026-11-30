@@ -158,7 +158,13 @@ retry_after_failure = "1h"         # Retry interval on failure (default 1h)
 
 [format]
 json_on_save = false               # Disable JSON auto-formatting (default: enabled)
+
+[http]
+max_download = "1GB"               # Largest response body to accept (bytes or KB/MB/GB; 0 = no limit)
 ```
+
+A response larger than `max_download` fails the request with an error and
+nothing is kept on disk.
 
 Quark rejects invalid values (for example a negative `http.timeout` or a zero `updates.check_interval`) and exits with an error that names the file. Unknown keys are ignored with a warning.
 
@@ -173,9 +179,9 @@ blank lines and key order are kept.
 ## Features
 
 - **Local SQLite** — `~/.quark/quark.db`, WAL mode, no network
-- **Collections & requests** — Organise and sort; press `T` on a request to enable or disable it. A disabled request stays in its collection, shows dimmed as `(off)` in the sidebar, and is refused by `quark run` and scheduled runs
+- **Collections & requests** — Organise and sort; press `T` on a request to enable or disable it. A disabled request stays in its collection, shows dimmed as `(off)` in the sidebar, and is refused by `quark run` and scheduled runs. Press `c` on a request to duplicate it as "<name> copy" (then "<name> copy 2", ...), keeping its method, URL, headers, auth and body
 - **Import** — cURL and Postman Collection v2.1 from the CLI or TUI
-- **Response preview** — Syntax-highlighted JSON, streaming for large bodies
+- **Response preview** — Syntax-highlighted JSON, streaming for large bodies; press `|` in the response viewer to filter a JSON body with a jq expression (e.g. `.items[].id`) and see the result as you type
 - **Timing breakdown** — The response status line shows DNS, connect, TLS, TTFB and download times when the pane is wide enough
 - **Themes** — Terminal-aware dark and light palettes, local custom themes, live preview and reload
 - **Fuzzy search** — `/` to search across everything
@@ -183,6 +189,14 @@ blank lines and key order are kept.
 - **Execution history** — Last 50 runs per request kept; tune with `[history] keep_last` in `config.toml` (`0` keeps all)
 - **Signal-aware** — SIGINT cancels in-flight, restores terminal
 - **Scheduling** — Persist due times with `quark schedule add` (list with `quark schedule list`, drop a pending run with `quark schedule cancel <run-id>`); Quark is **not** a background daemon. Runs fire when you invoke `quark schedule run-due` (cron/systemd/CI) or while the TUI is open (in-app timer). Runs that became due while Quark was closed are not sent silently: on startup the TUI lists them and asks whether to run them all, skip them (mark cancelled), or decide later (keep them pending without running them this session; this is preselected)
+
+### Request history
+
+In the response pane, press `j` for older runs and `k` for newer ones. The request pane
+follows: it shows the method, URL, auth, headers and body that the selected run
+sent, with variables already filled in. This view is read-only. Editing or
+sending returns to your saved request; the retry key replays the selected run.
+The newest run shows the saved request.
 
 ### Import a cURL command in the TUI
 
@@ -231,6 +245,17 @@ external editor. Quark uses `ui.editor` from `config.toml`, falling back to
 `.json` file so the editor highlights them. When the editor exits, the text is
 loaded back into the body editor; press `Enter` to save it or `Esc` to discard
 it. Rebind the key with `body_external_editor` under `[keybindings]`.
+
+Output and variable flags for `quark run`:
+
+- `-o, --output <file>` writes the body to a file exactly as received; stdout stays empty
+- `-i, --include` prints the status line and response headers on stdout before the body
+- `--env <name>` uses the environment with that name for this run only, in each collection
+  of the hierarchy that has one; the stored active environment is not changed
+- `-v, --var key=value` overrides one variable for this run
+
+The status summary always goes to stderr, so `quark run ... > out.json` captures
+only the body.
 
 ### Text Selection & Editing
 
@@ -294,7 +319,7 @@ select_line_up = "shift+up"
 | `find_open` | `ctrl+f` | Open find |
 | `find_next` / `find_prev` | `enter` / `shift+enter` | Next/previous find match |
 | `history_next` / `history_prev` | `shift+pgdown` / `shift+pgup` | Next/previous response history entry |
-| `viewer_find` / `viewer_copy` / `viewer_close` | `f` / `c` / `esc` | Response viewer find, copy, close |
+| `viewer_find` / `viewer_copy` / `viewer_filter` / `viewer_close` | `f` / `c` / `\|` / `esc` | Response viewer find, copy, jq filter, close |
 
 Key labels follow your platform. On macOS, hints show `⌘` and `⌥`, `find_open` also accepts `cmd+f`, and the send hint reads `⌘+Enter`. On Windows and Linux, hints show `Ctrl` and `Alt` only, and no `cmd` binding is active by default; the send alias is `Alt+Enter`.
 
@@ -351,6 +376,27 @@ leaves the last working palette in place and shows an error.
 The TUI chooses a theme in this order: `--theme`, `QUARK_THEME`, `[ui].theme` in
 `config.toml`, then `auto`. `--config` moves both `config.toml` and `themes/` to
 the selected directory.
+
+---
+
+## Export a Collection
+
+`quark export-postman <collection>` prints a collection as a Postman Collection
+v2.1 JSON file, and `quark import-postman` reads it back. The default
+environment's variables are exported as collection variables. Auth is written
+as Postman auth blocks, and secrets are written as plain text, so review the
+file before sharing it.
+
+`quark export-har <Collection/Request>` prints the execution history of one
+request as a HAR 1.2 document, which browsers and HTTP tools can open. Each
+entry shows the request as it was sent, including the auth header, and the
+response. The contents of `@file` references are not recorded, so the reference
+itself is shown. Run the request first to have history to export.
+
+```bash
+quark export-postman "API" > api.postman_collection.json
+quark export-har "API/Create item" > create-item.har
+```
 
 ---
 

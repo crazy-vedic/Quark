@@ -16,6 +16,7 @@ const (
 	ActionEditHeaders        = "edit_headers"
 	ActionEditAuth           = "edit_auth"
 	ActionDeleteRequest      = "delete_request"
+	ActionDuplicateRequest   = "duplicate_request"
 	ActionScheduleRun        = "schedule_run"
 	ActionToggleRequest      = "toggle_request"
 	ActionEnvOpen            = "env_open"

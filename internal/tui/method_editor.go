@@ -15,6 +15,7 @@ const methodInputWidth = 12
 // beginMethodEdit turns the method badge into a text input pre-filled with the
 // current method. Enter commits it; Esc restores the method it started with.
 func (m Model) beginMethodEdit() (Model, tea.Cmd) {
+	m = m.leavePastRun()
 	m.preEditMethod = m.method
 	m.methodInput.SetValue(m.method)
 	m.methodInput.CursorEnd()
