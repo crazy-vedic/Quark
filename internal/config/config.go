@@ -414,6 +414,7 @@ func updateConfig(configDir string, change func(*configChange)) error {
 
 // decodesTo reports whether text is valid TOML that decodes to the same values
 // as doc. Both sides go through one encode/decode so their Go types match.
+// Empty tables are ignored: a table left with no keys needs no header.
 func decodesTo(text string, doc map[string]any) bool {
 	var b strings.Builder
 	if err := toml.NewEncoder(&b).Encode(doc); err != nil {
@@ -426,7 +427,21 @@ func decodesTo(text string, doc map[string]any) bool {
 	if _, err := toml.Decode(text, &got); err != nil {
 		return false
 	}
+	pruneEmptyTables(want)
+	pruneEmptyTables(got)
 	return reflect.DeepEqual(want, got)
+}
+
+// pruneEmptyTables removes tables that hold no values, at any depth.
+func pruneEmptyTables(table map[string]any) {
+	for key, value := range table {
+		if child, ok := value.(map[string]any); ok {
+			pruneEmptyTables(child)
+			if len(child) == 0 {
+				delete(table, key)
+			}
+		}
+	}
 }
 
 // readConfigDoc loads config.toml as text and as a generic document so a saver

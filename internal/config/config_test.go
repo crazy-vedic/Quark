@@ -312,3 +312,40 @@ func TestSaveTheme_DottedKeyTableFallsBackToReencode(t *testing.T) {
 	assert.Equal(t, "light", cfg.UI.Theme)
 	assert.Equal(t, "nano", cfg.UI.Editor)
 }
+
+// Removing certificates can leave a parent table with no keys and no header in
+// the file. That is not a difference worth re-encoding the document for.
+func TestSaveClientCertificates_KeepsCommentsWithoutParentHeader(t *testing.T) {
+	const kept = "# my notes\n[ui]\ntheme = \"dark\" # night\n"
+	for name, original := range map[string]string{
+		"last certificate removed": kept +
+			"\n[[http.client_certificates]]\nhost = \"a\"\nfile = \"a.p12\"\n",
+		"no certificates to remove": kept,
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "config.toml")
+			require.NoError(t, os.WriteFile(path, []byte(original), 0o600))
+
+			require.NoError(t, config.SaveClientCertificates(dir, nil))
+
+			raw, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, kept, strings.TrimRight(string(raw), "\n")+"\n")
+		})
+	}
+}
+
+// Deleting a key from a table that does not exist leaves the file alone.
+func TestSaveLastRequestID_ClearWithoutUITableKeepsComments(t *testing.T) {
+	const original = "# my notes\n[http]\ntimeout = \"60s\" # slow\n"
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	require.NoError(t, os.WriteFile(path, []byte(original), 0o600))
+
+	require.NoError(t, config.SaveLastRequestID(dir, ""))
+
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, original, string(raw))
+}
