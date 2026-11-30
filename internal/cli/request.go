@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -15,23 +14,21 @@ import (
 	"github.com/crazy-vedic/quark/internal/store"
 )
 
-// NewRequestCmd returns the 'quark request' subcommand tree.
-func NewRequestCmd(r SearchStore) *cobra.Command {
+// NewRequestCmd returns the 'quark request' subcommand tree. configDir is the
+// base that relative @file references resolve against, as in the TUI.
+func NewRequestCmd(r SearchStore, configDir string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "request",
 		Short: "Manage requests",
 	}
 	cmd.AddCommand(newRequestListCmd(r))
-	cmd.AddCommand(newRequestExportCurlCmd(r))
+	cmd.AddCommand(newRequestExportCurlCmd(r, configDir))
 	cmd.AddCommand(newRequestCreateCmd(r))
 	cmd.AddCommand(newRequestShowCmd(r))
 	cmd.AddCommand(newRequestRenameCmd(r))
 	cmd.AddCommand(newRequestDeleteCmd(r))
 	return cmd
 }
-
-// requestMethods mirrors the CHECK constraint on requests.method in the schema.
-var requestMethods = []string{"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"}
 
 // splitRequestPath splits "Collection/Request" at the last slash, so a nested
 // collection path such as API/Users/Get user keeps its parent collections.
@@ -109,9 +106,8 @@ func newRequestCreateCmd(r SearchStore) *cobra.Command {
 				return fmt.Errorf("request create: %w", err)
 			}
 			verb := strings.ToUpper(strings.TrimSpace(method))
-			if !slices.Contains(requestMethods, verb) {
-				return fmt.Errorf("request create: --method must be one of %s, got %q",
-					strings.Join(requestMethods, ", "), method)
+			if err := domain.ValidMethod(verb); err != nil {
+				return fmt.Errorf("request create: --method: %w", err)
 			}
 			col, err := resolveCollectionReference(cmd.Context(), r, collectionRef)
 			if err != nil {
@@ -129,7 +125,6 @@ func newRequestCreateCmd(r SearchStore) *cobra.Command {
 				URL:          strings.TrimSpace(url),
 				Headers:      "{}",
 				SortOrder:    len(existing),
-				Enabled:      true,
 			}
 			if err := w.SaveRequest(cmd.Context(), req); err != nil {
 				return fmt.Errorf("request create: %w", err)
@@ -139,7 +134,7 @@ func newRequestCreateCmd(r SearchStore) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&method, "method", "GET",
-		"HTTP method: GET, POST, PUT, DELETE, PATCH, HEAD or OPTIONS")
+		"HTTP method, for example GET, POST or PROPFIND")
 	cmd.Flags().StringVar(&url, "url", "", "Request URL")
 	return cmd
 }
@@ -158,7 +153,6 @@ func newRequestShowCmd(r SearchStore) *cobra.Command {
 			fmt.Fprintln(out, args[0])
 			fmt.Fprintf(out, "  %-8s %s\n", "Method", req.Method)
 			fmt.Fprintf(out, "  %-8s %s\n", "URL", req.URL)
-			fmt.Fprintf(out, "  %-8s %s\n", "Enabled", yesNo(req.Enabled))
 			if req.AuthType != "" && req.AuthType != "none" {
 				fmt.Fprintf(out, "  %-8s %s\n", "Auth", req.AuthType)
 			}
@@ -239,14 +233,7 @@ func newRequestDeleteCmd(r SearchStore) *cobra.Command {
 	return cmd
 }
 
-func yesNo(b bool) string {
-	if b {
-		return "yes"
-	}
-	return "no"
-}
-
-func newRequestExportCurlCmd(r SearchStore) *cobra.Command {
+func newRequestExportCurlCmd(r SearchStore, configDir string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "export-curl <Collection/Request>",
 		Short: "Print a saved request as a curl command",
@@ -275,7 +262,7 @@ func newRequestExportCurlCmd(r SearchStore) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("request export-curl: interpolate: %w", err)
 			}
-			command, err := curl.ExportRequest(prepared)
+			command, err := curl.ExportRequest(prepared, curl.WithFileBaseDir(configDir))
 			if err != nil {
 				return fmt.Errorf("request export-curl: %w", err)
 			}

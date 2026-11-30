@@ -26,7 +26,7 @@ func TestRequestList_ShortIDDoesNotPanic(t *testing.T) {
 		ID: "r1", CollectionID: "col1", Name: "Short", Method: "GET", URL: "https://example.test",
 	}))
 
-	cmd := NewRequestCmd(st)
+	cmd := NewRequestCmd(st, "")
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetArgs([]string{"list", "--collection", "API"})
@@ -50,7 +50,7 @@ func (s resolverStore) ResolveRequestPath(context.Context, string) (*domain.Requ
 }
 
 func TestRequestExportCurlNeedsAResolvingStore(t *testing.T) {
-	cmd := newRequestExportCurlCmd(noResolverStore{})
+	cmd := newRequestExportCurlCmd(noResolverStore{}, "")
 	cmd.SetContext(context.Background())
 	err := cmd.RunE(cmd, []string{"API/Anything"})
 	require.ErrorContains(t, err, "cannot resolve request paths")
@@ -62,7 +62,7 @@ type resolverNoEnvStore struct{ resolverStore }
 func TestRequestExportCurlNeedsEnvironments(t *testing.T) {
 	cmd := newRequestExportCurlCmd(resolverNoEnvStore{resolverStore{req: &domain.Request{
 		Method: "GET", URL: "https://example.test/x",
-	}}})
+	}}}, "")
 	cmd.SetContext(context.Background())
 	err := cmd.RunE(cmd, []string{"API/X"})
 	require.ErrorContains(t, err, "cannot resolve environments")
@@ -87,7 +87,7 @@ func TestRequestExportCurlPrintsOneCommandPerRequest(t *testing.T) {
 	}
 	require.NoError(t, st.SaveRequest(ctx, req))
 
-	cmd := newRequestExportCurlCmd(st)
+	cmd := newRequestExportCurlCmd(st, "")
 	cmd.SetContext(ctx)
 	var out bytes.Buffer
 	cmd.SetOut(&out)
@@ -112,14 +112,14 @@ func newRequestCRUDStore(t *testing.T) *store.Store {
 	}))
 	require.NoError(t, st.SaveRequest(ctx, &domain.Request{
 		ID: "req-health", CollectionID: "col-api", Name: "Health", Method: "GET",
-		URL: "https://example.test/health", Enabled: true,
+		URL: "https://example.test/health",
 	}))
 	return st
 }
 
 func runRequestCmd(t *testing.T, st SearchStore, args ...string) (string, error) {
 	t.Helper()
-	cmd := NewRequestCmd(st)
+	cmd := NewRequestCmd(st, "")
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
@@ -127,6 +127,17 @@ func runRequestCmd(t *testing.T, st SearchStore, args ...string) (string, error)
 	cmd.SetContext(context.Background())
 	err := cmd.Execute()
 	return out.String(), err
+}
+
+func TestRequestCreateAcceptsAnyMethod(t *testing.T) {
+	st := newRequestCRUDStore(t)
+
+	_, err := runRequestCmd(t, st, "create", "API/Find", "--method", "propfind")
+	require.NoError(t, err)
+
+	out, err := runRequestCmd(t, st, "show", "API/Find")
+	require.NoError(t, err)
+	assert.Contains(t, out, "PROPFIND")
 }
 
 func TestRequestCreateSavesAtAPath(t *testing.T) {
@@ -143,7 +154,6 @@ func TestRequestCreateSavesAtAPath(t *testing.T) {
 	assert.Equal(t, "List users", reqs[0].Name)
 	assert.Equal(t, "POST", reqs[0].Method)
 	assert.Equal(t, "https://example.test/users", reqs[0].URL)
-	assert.True(t, reqs[0].Enabled)
 	assert.Equal(t, "{}", reqs[0].Headers)
 }
 
@@ -182,8 +192,8 @@ func TestRequestCreateRejectsBadInput(t *testing.T) {
 		},
 		{
 			name:    "bad method",
-			args:    []string{"create", "API/Ping", "--method", "BREW"},
-			wantErr: "--method must be one of",
+			args:    []string{"create", "API/Ping", "--method", "BAD METHOD"},
+			wantErr: "invalid HTTP method",
 		},
 		{
 			name:    "duplicate name",
@@ -218,7 +228,6 @@ func TestRequestShowPrintsSavedFields(t *testing.T) {
 	assert.Contains(t, out, "API/Health")
 	assert.Contains(t, out, "GET")
 	assert.Contains(t, out, "https://example.test/health")
-	assert.Contains(t, out, "Enabled  yes")
 
 	_, err = runRequestCmd(t, st, "show", "API/Nope")
 	require.ErrorContains(t, err, `request "Nope" not found`)
@@ -241,7 +250,7 @@ func TestRequestRenameChangesOnlyTheName(t *testing.T) {
 func TestRequestRenameRejectsClashesAndSlashes(t *testing.T) {
 	st := newRequestCRUDStore(t)
 	require.NoError(t, st.SaveRequest(context.Background(), &domain.Request{
-		ID: "req-other", CollectionID: "col-api", Name: "Other", Method: "GET", Enabled: true,
+		ID: "req-other", CollectionID: "col-api", Name: "Other", Method: "GET",
 	}))
 
 	_, err := runRequestCmd(t, st, "rename", "API/Health", "Other")
