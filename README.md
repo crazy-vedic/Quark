@@ -190,6 +190,14 @@ blank lines and key order are kept.
 - **Signal-aware** — SIGINT cancels in-flight, restores terminal
 - **Scheduling** — Persist due times with `quark schedule add` (list with `quark schedule list`, drop a pending run with `quark schedule cancel <run-id>`); Quark is **not** a background daemon. Runs fire when you invoke `quark schedule run-due` (cron/systemd/CI) or while the TUI is open (in-app timer). Runs that became due while Quark was closed are not sent silently: on startup the TUI lists them and asks whether to run them all, skip them (mark cancelled), or decide later (keep them pending without running them this session; this is preselected)
 
+### Request history
+
+In the response pane, press `j` for older runs and `k` for newer ones. The request pane
+follows: it shows the method, URL, auth, headers and body that the selected run
+sent, with variables already filled in. This view is read-only. Editing or
+sending returns to your saved request; the retry key replays the selected run.
+The newest run shows the saved request.
+
 ### Import a cURL command in the TUI
 
 Press `I` to open the multiline cURL importer. `Ctrl+V` reads the complete

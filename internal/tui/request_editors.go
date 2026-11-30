@@ -28,6 +28,7 @@ func (m Model) clearStatus() Model {
 }
 
 func (m Model) beginURLEdit() (Model, tea.Cmd) {
+	m = m.leavePastRun()
 	m.preEditURL = m.urlInput.Value()
 	m.activeField = urlField
 	m.urlInput.Focus()
@@ -35,6 +36,7 @@ func (m Model) beginURLEdit() (Model, tea.Cmd) {
 }
 
 func (m Model) beginBodyEdit() Model {
+	m = m.leavePastRun()
 	if m.activeRequest == nil {
 		return m.status("error", "Select a request first")
 	}
@@ -48,6 +50,7 @@ func (m Model) beginBodyEdit() Model {
 }
 
 func (m Model) beginAuthEdit() Model {
+	m = m.leavePastRun()
 	if m.activeRequest == nil {
 		return m.status("error", "Select a request first")
 	}
@@ -58,6 +61,7 @@ func (m Model) beginAuthEdit() Model {
 }
 
 func (m Model) beginHeadersEdit() Model {
+	m = m.leavePastRun()
 	if m.activeRequest == nil {
 		return m.status("error", "Select a request first")
 	}

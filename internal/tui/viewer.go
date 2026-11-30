@@ -217,7 +217,7 @@ func (m Model) viewerRequestContent() string {
 	if m.activeRequest == nil {
 		return ""
 	}
-	if m.activeRequest.Body != "" {
+	if _, past := m.pastRunRequest(); !past && m.activeRequest.Body != "" {
 		return stripANSI(m.activeRequest.Body)
 	}
 	return stripANSI(m.requestBodyPreviewContent())
