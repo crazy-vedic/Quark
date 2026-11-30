@@ -34,6 +34,7 @@ func DefaultKeybindings() Keybindings {
 		EditURL:       "u",
 		MethodNext:    "m",
 		MethodPrev:    "M",
+		EditMethod:    "t",
 		SendRequest:   "s",
 		EditBody:      "b",
 		EditHeaders:   "h",
@@ -73,6 +74,8 @@ func DefaultKeybindings() Keybindings {
 		BodySave:    KeyEnter,
 		BodyNewline: KeyCtrlJ,
 		BodyCancel:  "esc",
+		// Ctrl+O ("open"): the text editor does not use it.
+		BodyExternalEditor: "ctrl+o",
 
 		// Header editor
 		HeaderDown:        "j",

@@ -63,6 +63,8 @@ type viewerFilterSource struct {
 func (s *viewerFilterSource) decoded() (any, error) {
 	s.once.Do(func() {
 		dec := json.NewDecoder(strings.NewReader(s.raw))
+		// Keep numbers exact: float64 would round large IDs.
+		dec.UseNumber()
 		if err := dec.Decode(&s.value); err != nil {
 			s.err = errors.New("body is not JSON")
 			return
