@@ -32,86 +32,89 @@ var ansiEscape = regexp.MustCompile(
 func stripANSI(s string) string { return ansiEscape.ReplaceAllString(s, "") }
 
 var helpActionLabels = map[string]string{
-	"quit":                          "quit",
-	"help":                          "help",
-	keybindings.ActionSearch:        keybindings.ActionSearch,
-	keybindings.ActionFocusSidebar:  "focus sidebar",
-	keybindings.ActionFocusRequest:  "focus request",
-	keybindings.ActionFocusResponse: "focus response",
-	keybindings.ActionClientCerts:   "client certificates",
-	keybindings.ActionImportCurl:    "import curl",
-	keybindings.ActionImportPostman: "import Postman collection",
-	keybindings.ActionImportParse:   "parse curl",
-	"pane_next":                     "next pane",
-	"pane_prev":                     "prev pane",
-	"sidebar_down":                  helpLabelMoveDown,
-	"sidebar_up":                    helpLabelMoveUp,
-	"sidebar_expand":                "expand",
-	"sidebar_collapse":              "collapse",
-	"sidebar_add_request":           "new request",
-	"sidebar_add":                   "new collection",
-	"sidebar_delete":                "delete collection",
-	"sidebar_rename":                "rename collection",
-	keybindings.ActionEditURL:       "edit url",
-	keybindings.ActionMethodNext:    "next method",
-	keybindings.ActionMethodPrev:    "prev method",
-	keybindings.ActionSendRequest:   "send request",
-	keybindings.ActionEditBody:      "edit body",
-	keybindings.ActionEditHeaders:   "edit headers",
-	"edit_auth":                     "edit auth",
-	keybindings.ActionScheduleRun:   "schedule request",
-	keybindings.ActionExportCurl:    "copy as curl",
-	"response_down":                 "next history item",
-	"response_up":                   "prev history item",
-	"response_retry":                "retry request",
-	actionTabBody:                   "show body",
-	actionTabHeaders:                "show headers",
-	actionTabRaw:                    "show raw",
-	actionTabNext:                   "next view",
-	actionTabPrev:                   "prev view",
-	"search_select":                 "select result",
-	"search_down":                   helpLabelMoveDown,
-	"search_up":                     helpLabelMoveUp,
-	"search_cancel":                 "close search",
-	actionHelpClose:                 "close help",
-	"help_down":                     helpLabelMoveDown,
-	"help_up":                       helpLabelMoveUp,
-	"help_edit":                     "edit binding",
-	"help_reset":                    "reset binding",
-	"help_reset_all":                "reset all bindings",
-	"help_unbind":                   "unbind key",
-	"import_confirm":                "import request",
-	keybindings.ActionImportCancel:  "cancel import",
-	"env_save":                      "save env",
-	"env_cancel":                    "close env editor",
-	"env_create":                    "new environment",
-	"env_tab_next":                  "next env tab",
-	"env_tab_prev":                  "prev env tab",
-	"env_down":                      helpLabelMoveDown,
-	"env_up":                        helpLabelMoveUp,
-	"env_add":                       "add variable",
-	"env_delete":                    "delete variable",
-	"env_edit":                      "edit variable",
-	"env_edit_confirm":              "confirm edit",
-	"env_edit_switch_field":         "switch field",
-	"body_save":                     "save body",
-	"body_newline":                  "insert newline",
-	"body_cancel":                   "cancel body edit",
-	"header_down":                   helpLabelMoveDown,
-	"header_up":                     helpLabelMoveUp,
-	"header_add":                    "add header",
-	"header_delete":                 "delete header",
-	"header_edit":                   "edit header",
-	"header_save":                   "save headers",
-	"header_cancel":                 "cancel header edit",
-	"header_switch_field":           "switch field",
-	"auth_down":                     helpLabelMoveDown,
-	"auth_up":                       helpLabelMoveUp,
-	"auth_edit":                     "edit auth row",
-	"auth_save":                     "save auth",
-	"auth_cancel":                   "cancel auth edit",
-	"auth_option_next":              "next option",
-	"auth_option_prev":              "prev option",
+	"quit":                               "quit",
+	"help":                               "help",
+	keybindings.ActionSearch:             keybindings.ActionSearch,
+	keybindings.ActionFocusSidebar:       "focus sidebar",
+	keybindings.ActionFocusRequest:       "focus request",
+	keybindings.ActionFocusResponse:      "focus response",
+	keybindings.ActionClientCerts:        "client certificates",
+	keybindings.ActionImportCurl:         "import curl",
+	keybindings.ActionImportPostman:      "import Postman collection",
+	keybindings.ActionImportParse:        "parse curl",
+	"pane_next":                          "next pane",
+	"pane_prev":                          "prev pane",
+	"sidebar_down":                       helpLabelMoveDown,
+	"sidebar_up":                         helpLabelMoveUp,
+	"sidebar_expand":                     "expand",
+	"sidebar_collapse":                   "collapse",
+	"sidebar_add_request":                "new request",
+	"sidebar_add":                        "new collection",
+	"sidebar_delete":                     "delete collection",
+	"sidebar_rename":                     "rename collection",
+	keybindings.ActionEditURL:            "edit url",
+	keybindings.ActionMethodNext:         "next method",
+	keybindings.ActionMethodPrev:         "prev method",
+	keybindings.ActionEditMethod:         "edit method",
+	keybindings.ActionSendRequest:        "send request",
+	keybindings.ActionEditBody:           "edit body",
+	keybindings.ActionEditHeaders:        "edit headers",
+	"edit_auth":                          "edit auth",
+	keybindings.ActionScheduleRun:        "schedule request",
+	keybindings.ActionToggleRequest:      "enable/disable request",
+	keybindings.ActionExportCurl:         "copy as curl",
+	"response_down":                      "next history item",
+	"response_up":                        "prev history item",
+	"response_retry":                     "retry request",
+	actionTabBody:                        "show body",
+	actionTabHeaders:                     "show headers",
+	actionTabRaw:                         "show raw",
+	actionTabNext:                        "next view",
+	actionTabPrev:                        "prev view",
+	"search_select":                      "select result",
+	"search_down":                        helpLabelMoveDown,
+	"search_up":                          helpLabelMoveUp,
+	"search_cancel":                      "close search",
+	actionHelpClose:                      "close help",
+	"help_down":                          helpLabelMoveDown,
+	"help_up":                            helpLabelMoveUp,
+	"help_edit":                          "edit binding",
+	"help_reset":                         "reset binding",
+	"help_reset_all":                     "reset all bindings",
+	"help_unbind":                        "unbind key",
+	"import_confirm":                     "import request",
+	keybindings.ActionImportCancel:       "cancel import",
+	"env_save":                           "save env",
+	"env_cancel":                         "close env editor",
+	"env_create":                         "new environment",
+	"env_tab_next":                       "next env tab",
+	"env_tab_prev":                       "prev env tab",
+	"env_down":                           helpLabelMoveDown,
+	"env_up":                             helpLabelMoveUp,
+	"env_add":                            "add variable",
+	"env_delete":                         "delete variable",
+	"env_edit":                           "edit variable",
+	"env_edit_confirm":                   "confirm edit",
+	"env_edit_switch_field":              "switch field",
+	"body_save":                          "save body",
+	"body_newline":                       "insert newline",
+	"body_cancel":                        "cancel body edit",
+	keybindings.ActionBodyExternalEditor: "edit body in $EDITOR",
+	"header_down":                        helpLabelMoveDown,
+	"header_up":                          helpLabelMoveUp,
+	"header_add":                         "add header",
+	"header_delete":                      "delete header",
+	"header_edit":                        "edit header",
+	"header_save":                        "save headers",
+	"header_cancel":                      "cancel header edit",
+	"header_switch_field":                "switch field",
+	"auth_down":                          helpLabelMoveDown,
+	"auth_up":                            helpLabelMoveUp,
+	"auth_edit":                          "edit auth row",
+	"auth_save":                          "save auth",
+	"auth_cancel":                        "cancel auth edit",
+	"auth_option_next":                   "next option",
+	"auth_option_prev":                   "prev option",
 }
 
 const (
@@ -158,6 +161,8 @@ func (m Model) View() string {
 			out = m.viewClientCertModal()
 		case postmanImportMode:
 			out = m.viewPostmanImportModal()
+		case overdueRunsMode:
+			out = m.viewOverdueRunsModal()
 		default:
 			out = m.viewByDim()
 		}
@@ -356,10 +361,19 @@ func (m Model) viewSidebar(w, h int) string {
 			innerW := max(1, w-2)
 			badge := m.methodBadge(req.Method)
 			nameWidth := innerW - lipgloss.Width(cursor) - lipgloss.Width(badge) - 1
-			line := cursor + badge + " " + truncate(req.Name, nameWidth)
-			if isSelected {
+			label := req.Name
+			if req.Disabled {
+				label += " (off)"
+			}
+			line := cursor + badge + " " + truncate(label, nameWidth)
+			switch {
+			case isSelected && req.Disabled:
+				line = lipgloss.NewStyle().Foreground(m.styles.info).Faint(true).Render(line)
+			case isSelected:
 				line = lipgloss.NewStyle().Foreground(m.styles.info).Render(line)
-			} else {
+			case req.Disabled:
+				line = m.styles.mutedStyle.Faint(true).Render(line)
+			default:
 				line = m.styles.mutedStyle.Render(line)
 			}
 			sb.WriteString(line)
@@ -392,6 +406,13 @@ func (m Model) renderMethodBadge(method string) string {
 		method = "GET"
 	}
 	return m.styles.methodStyle.Render(fmt.Sprintf(" %s ", method))
+}
+
+// renderMethodInput draws the typed method in the badge slot.
+func (m Model) renderMethodInput() string {
+	in := m.methodInput
+	in.Width = methodInputWidth
+	return m.styles.methodStyle.Render(" " + in.View() + " ")
 }
 
 func (m Model) renderSendButton() string {
@@ -500,6 +521,9 @@ func (m Model) viewRequestPane(w, h int) string {
 	if m.activeRequest != nil && strings.TrimSpace(m.activeRequest.Name) != "" {
 		titleLabel = "Request " + truncate(m.activeRequest.Name, max(12, w/2))
 	}
+	if m.activeRequest != nil && m.activeRequest.Disabled {
+		titleLabel += " (disabled)"
+	}
 	titleLine := m.styles.titleStyle.Render(titleLabel)
 	rightChrome := m.renderRequestTitleRightChrome()
 	padding := w - 2 - lipgloss.Width(titleLine) - lipgloss.Width(rightChrome)
@@ -510,6 +534,9 @@ func (m Model) viewRequestPane(w, h int) string {
 
 	// Method badge + URL on one line — truncate URL to available width.
 	badge := m.renderMethodBadge(m.method)
+	if m.activeField == methodField {
+		badge = m.renderMethodInput()
+	}
 	badgeW := lipgloss.Width(badge)
 	urlAvail := w - badgeW - 4 // padding around badge/url
 	if urlAvail < 1 {

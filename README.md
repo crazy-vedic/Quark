@@ -115,6 +115,16 @@ quark request export-curl "API/Create Order"  # Print it as a curl command
 quark collection list         # List all collections
 ```
 
+### Shell completion
+
+```bash
+quark completion setup        # Install for the current shell (bash, zsh, fish, PowerShell)
+quark completion uninstall    # Remove the script and the block setup added to your rc file
+```
+
+For zsh, setup only adds the completion directory to `fpath` in `~/.zshrc`;
+it relies on your own `compinit` and does not run it.
+
 ---
 
 ## Updates
@@ -150,6 +160,8 @@ retry_after_failure = "1h"         # Retry interval on failure (default 1h)
 json_on_save = false               # Disable JSON auto-formatting (default: enabled)
 ```
 
+Quark rejects invalid values (for example a negative `http.timeout` or a zero `updates.check_interval`) and exits with an error that names the file. Unknown keys are ignored with a warning.
+
 JSON formatting preserves the existing indent style (2-space, 4-space, tabs) and is applied when you save a request body that parses as valid JSON. Invalid JSON or non-JSON text is left unchanged.
 
 When Quark itself saves `config.toml` (theme, keybindings, client certificates,
@@ -161,7 +173,7 @@ blank lines and key order are kept.
 ## Features
 
 - **Local SQLite** — `~/.quark/quark.db`, WAL mode, no network
-- **Collections & requests** — Organise, sort, enable/disable
+- **Collections & requests** — Organise and sort; press `T` on a request to enable or disable it. A disabled request stays in its collection, shows dimmed as `(off)` in the sidebar, and is refused by `quark run` and scheduled runs
 - **Import** — cURL and Postman Collection v2.1 from the CLI or TUI
 - **Response preview** — Syntax-highlighted JSON, streaming for large bodies
 - **Timing breakdown** — The response status line shows DNS, connect, TLS, TTFB and download times when the pane is wide enough
@@ -170,7 +182,7 @@ blank lines and key order are kept.
 - **Auto-backup** — Last 10 backups in `~/.quark/backup/`
 - **Execution history** — Last 50 runs per request kept; tune with `[history] keep_last` in `config.toml` (`0` keeps all)
 - **Signal-aware** — SIGINT cancels in-flight, restores terminal
-- **Scheduling** — Persist due times with `quark schedule add` (list with `quark schedule list`, drop a pending run with `quark schedule cancel <run-id>`); Quark is **not** a background daemon. Runs fire when you invoke `quark schedule run-due` (cron/systemd/CI) or while the TUI is open (in-app timer)
+- **Scheduling** — Persist due times with `quark schedule add` (list with `quark schedule list`, drop a pending run with `quark schedule cancel <run-id>`); Quark is **not** a background daemon. Runs fire when you invoke `quark schedule run-due` (cron/systemd/CI) or while the TUI is open (in-app timer). Runs that became due while Quark was closed are not sent silently: on startup the TUI lists them and asks whether to run them all, skip them (mark cancelled), or decide later (keep them pending without running them this session; this is preselected)
 
 ### Import a cURL command in the TUI
 
@@ -195,6 +207,9 @@ are imported as numbered copies. The same import is available with
 Use `quark collection rename <collection> <new-name>`, `quark collection move
 <collection> <new-parent|/>` and `quark collection delete <collection>` to manage
 collections from scripts.
+`quark request create|show|rename|delete <Collection/Request>` manage saved
+requests the same way; `create` takes `--method` and `--url`, and `delete` needs
+`--yes`.
 `quark cert list`, `quark cert set <host> --file <path>`, and
 `quark cert delete <host>` manage host-scoped TLS client certificates. For
 PKCS#12 files, prefer `--password-env` to keep passwords out of shell history.
@@ -204,7 +219,18 @@ summary. Valid JSON is pretty-printed and syntax-highlighted in a terminal.
 Add `--verbose` to print request details and response headers to stderr; this
 can include credentials from the saved request. Verbose output also prints a
 `Phases:` line with the time spent in DNS lookup, TCP connect, TLS handshake,
-time to first byte, and download.
+time to first byte, and download. `quark run` and `quark schedule add` refuse a
+disabled request (enable it in the TUI first).
+
+### Edit a body in your own editor
+
+While editing a request body (`b`), press `Ctrl+O` to open the body in your
+external editor. Quark uses `ui.editor` from `config.toml`, falling back to
+`$EDITOR` and then `vim`. Commands with arguments work, e.g.
+`editor = "code --wait"`; quote paths that contain spaces. JSON bodies open as a
+`.json` file so the editor highlights them. When the editor exits, the text is
+loaded back into the body editor; press `Enter` to save it or `Esc` to discard
+it. Rebind the key with `body_external_editor` under `[keybindings]`.
 
 ### Text Selection & Editing
 
@@ -238,6 +264,10 @@ All keyboard shortcuts match the behavior of standard text editors (VS Code, Pos
 #### Pasting a curl command into the URL field
 
 Pasting a curl command into the URL field (`Ctrl+V`, or pressing `Enter` on a field that already holds one) opens the **Replace request with curl command** dialog instead of inserting the text. Multi-line curl commands pasted into the URL field open the same dialog. The dialog shows the pasted command; press `Ctrl+S` to parse it, review the preview, press `Enter` to replace the active request, or `Esc` to cancel.
+
+#### HTTP methods
+
+In the request pane, `m` and `M` cycle through the common methods (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`). Press `t` to type any other method, such as `PROPFIND`, `SEARCH` or `MKCOL`. The typed value is upper-cased and must be an HTTP token (letters, digits, and `!#$%&'*+-.^_`|~`); an empty or invalid value is refused and the field stays open. Enter saves the method to the request, and Esc restores the previous one. The keys are `edit_method`, `method_next` and `method_prev` in the `[keybindings]` table.
 
 #### Text editing keys in config
 
@@ -444,6 +474,31 @@ applied to their corresponding HTTP request fields. JSON content types
 (`application/json` and `*+json`) are validated and formatted when saved or
 sent. Other types, including form, text, multipart, and `Content-Encoding`,
 remain byte-preserving declarations.
+
+---
+
+## Export and Import Collection Files
+
+`quark export <collection> <dir>` writes a collection as YAML files that can be
+reviewed and versioned in git: one file per request, a `collection.yaml` per
+collection, and one file per environment. The output is deterministic, so
+exporting unchanged data again produces identical files. Exporting again removes
+only the files the previous export wrote that the collection no longer has, such
+as renamed or deleted requests; files you add to the directory, such as a
+`README.md`, notes or `.git`, are kept.
+An export stops rather than overwrite a file it did not write, and import
+ignores `.yaml` files that are not requests or environments.
+
+```bash
+quark export "API" ./collections           # writes ./collections/api/
+quark import dir ./collections/api         # import one exported collection
+quark import dir ./collections             # import every export in the directory
+quark import dir ./collections --on-duplicate merge
+```
+
+`--on-duplicate` works as for `import-postman`: `replace`, `duplicate` (the
+default), `merge` or `skip`. Auth secrets are written as plain text, so review
+the exported directory before you commit it.
 
 ---
 

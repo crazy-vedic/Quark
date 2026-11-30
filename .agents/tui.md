@@ -11,6 +11,7 @@ The interactive terminal UI is built with bubbletea (Elm architecture: Model / U
 | `view.go` | Rendering (lipgloss styling) |
 | `theme.go` | Model-owned semantic styles and widget styling |
 | `request_editors.go` | URL, method, headers, body editing |
+| `method_editor.go` | Typed HTTP method input (`edit_method`): validation, commit, cancel |
 | `auth_editor.go` | Auth type/config editing |
 | `env_mode.go` | Environment variable management |
 | `list_viewport.go` | Scrollable list component |
@@ -72,6 +73,7 @@ ConfigDir       string
 | Import | import key | Esc | Paste cURL command |
 | Env | `e` | Esc | Manage environment variables |
 | Schedule | schedule key | Esc | View/manage scheduled runs |
+| Overdue runs | startup, when runs are overdue | Enter / Esc | Run, skip, or defer runs that were due before launch |
 | Auth editor | auth key | Esc | Configure request auth |
 
 Exact keys are configurable — see keybindings section.
@@ -120,9 +122,26 @@ Context from `Deps.Ctx` propagates cancellation on SIGINT.
 
 TUI has an in-app timer that checks for due scheduled runs (unlike CLI which requires `schedule run-due`). Missed runs may show retry warnings.
 
+On startup, runs already due (overdue while Quark was closed) are not fired.
+`startupScheduleCmd` (`overdue_runs.go`) lists them and opens the
+`overdueRunsMode` prompt: **Run all now**, **Skip** (claim then mark
+`cancelled`), or **Decide later** (Esc; IDs go into `Model.deferredRuns`, stay
+pending in the DB, and the timer and `executeDueScheduledRunsCmd` skip them for
+the rest of the session). Keys come from the search-modal bindings
+(`search_up`/`search_down`/`search_select`/`search_cancel`). Runs that become due
+while the TUI is open still fire from the timer as before.
+
 ## External Editor
 
-Config `ui.editor` (default `$EDITOR`, fallback `vim`) for editing request body in external editor.
+Config `ui.editor` (default `$EDITOR`, fallback `vim`) for editing the request
+body in an external editor. In the body editor, `body_external_editor`
+(default `Ctrl+O`) writes the current text to a temp file (`.json` for JSON
+content types, `.xml`/`.html`/`.yaml`/`.graphql`/`.txt` otherwise), runs the
+editor via `tea.ExecProcess` (`external_editor.go`; the command is split with
+shell-style quoting, so `code --wait` works), then loads the file back into
+the editor and deletes it. The result is **not** saved until the user saves the
+body; it is dropped if the user left the body editor or switched requests.
+Tests swap the runner with `Model.WithSyncExecProcess()`.
 
 ## Test Harness (`internal/tuitest/harness.go`)
 

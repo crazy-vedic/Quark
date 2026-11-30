@@ -14,6 +14,10 @@ quark collection create <name>
 quark collection move <collection> <new-parent|/>
 quark request list [--collection <id>]
 quark request export-curl <Collection/Request>
+quark request create <Collection/Request> [--method <verb>] [--url <url>]
+quark request show <Collection/Request>
+quark request rename <Collection/Request> <new-name>
+quark request delete <Collection/Request> --yes
 quark run <Collection/Request>
 quark search <query>
 quark schedule add <Collection/Request> --at <time>
@@ -22,6 +26,8 @@ quark schedule cancel <run-id>
 quark schedule run-due
 quark import curl <curl-command> [--collection <id>] [--name <name>]
 quark import-postman <file|dir> [--collection-name <name>] [--on-duplicate <action>] [--include-disabled]
+quark import dir <dir> [--collection-name <name>] [--on-duplicate <action>]
+quark export <collection> <dir>
 quark export-postman <collection>
 quark export-har <Collection/Request>
 quark env list [<collection-id>]
@@ -63,7 +69,7 @@ Shell completion available for `--collection` via `CompleteCollectionIDs`.
 quark run <Collection/Request>
 ```
 
-Executes a saved request by path (collection name / request name). Uses `exec.Executor.Execute`. Prints status, headers, body (or temp file path for large bodies).
+Executes a saved request by path (collection name / request name). Uses `exec.Executor.Execute`. Prints status, headers, body (or temp file path for large bodies). A disabled request is refused with an error and is not sent.
 
 ### `quark request export-curl`
 
@@ -76,6 +82,19 @@ quark request export-curl <Collection/Request>
 Prints the saved request as a single curl command (the same one the TUI copies with its export-curl key). `{{variables}}` are filled in from the collection's active environment and Global, as `quark run` does; a variable with no value is an error. Headers saved as arrays emit one `-H` per value. Fails with a clear message if the headers JSON is malformed or a value is not a string or string array.
 
 Shell completion via `CompleteRequestPaths`.
+
+### `quark request create | show | rename | delete`
+
+**Source:** `internal/cli/request.go`
+
+```
+quark request create <Collection/Request> [--method <verb>] [--url <url>]
+quark request show <Collection/Request>
+quark request rename <Collection/Request> <new-name>
+quark request delete <Collection/Request> --yes
+```
+
+`Collection/Request` splits at the last slash, so nested collections work (`API/Users/List users`). The collection part accepts an ID, a name or a nested path, as `--collection` does. `create` defaults to GET with an empty URL, enabled, and sets headers to `{}`; the method must be one of the schema's verbs. Headers, body and auth are set in the TUI. `show` prints the method, URL, enabled state, auth type, headers and body, never the auth config. `rename` and `create` reject names containing `/` and clashes with an existing name in the collection. `delete` refuses without `--yes`.
 
 ## search
 
@@ -93,7 +112,7 @@ Fuzzy search across all collections. Uses `internal/search.Searcher`.
 
 | Subcommand | Args/Flags | Description |
 |---|---|---|
-| `add` | `<Collection/Request> --at <time>` | Schedule a future run |
+| `add` | `<Collection/Request> --at <time>` | Schedule a future run (refused for a disabled request) |
 | `list` | — | List scheduled runs |
 | `run-due` | — | Execute all pending runs due now |
 
@@ -147,6 +166,26 @@ Imports Postman Collection v2.1 JSON or a bulk export directory (collections + e
 Interactive prompts may appear for duplicate handling when run in a TTY. Uses transactions for atomic imports.
 
 See [imports.md](imports.md) for mapping limits.
+
+### import dir
+
+**Source:** `internal/cli/files.go`, `internal/fileformat/`
+
+```
+quark import dir <dir>
+```
+
+Imports a collection directory written by `quark export`, or every such directory directly inside `<dir>`. Requests, sub-collections and environments are read from YAML files. `--collection-name`/`-n` renames a single collection. `--on-duplicate` takes `replace`, `duplicate` (default), `merge` or `skip`, as for `import-postman`. In `merge`, existing environment variables keep their values and each conflict is printed as a warning.
+
+## export
+
+**Source:** `internal/cli/files.go`, `internal/fileformat/export.go`
+
+```
+quark export <collection> <dir>
+```
+
+Writes a collection, its nested collections and its environments under `<dir>/<collection-slug>/`: one YAML file per request, a `collection.yaml` per collection and one file per environment in `environments/`. Output is deterministic (no IDs or timestamps), so re-exporting unchanged data produces identical files. Re-exporting updates the previous export of that collection: files are replaced, and only the files that the previous export listed in its `collection.yaml` files (requests, sub-collections and environments) are removed when the collection no longer has them. Directories are removed only once empty. Anything else in the directory, such as `README.md`, notes or `.git`, is left alone. A directory that is not a Quark export is never overwritten. Auth secrets are written as plain text, so review the directory before committing it.
 
 ## export-postman
 
@@ -215,6 +254,16 @@ theme file or the current selection. For the TUI, theme precedence is
 Generates Warp terminal shell completion plugin JSON. No store access.
 
 ## Shell Completion
+
+**Source:** `internal/cli/completion_cmd.go`, `internal/cli/completion_install.go`
+
+`quark completion setup [--shell X]` (or `completion <shell> --setup`) writes the
+script and appends a block between `# >>> quark completion >>>` markers to the
+rc/profile file (fish needs no rc block). The zsh block only prepends the
+completion dir to `fpath` and, when `compdef` already exists, autoloads and
+registers `_quark`; it never runs `compinit`. zsh setup deletes only this host's
+dump (`.zcompdump`, `.zcompdump.zwc`, `.zcompdump-<short-host>-*`).
+`quark completion uninstall [shell]` removes the marked block and the script.
 
 Several commands register `ValidArgsFunction` for cobra completion:
 

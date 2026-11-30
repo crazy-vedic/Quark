@@ -31,6 +31,7 @@ type Keybindings struct {
 	EditURL       string `toml:"edit_url"`
 	MethodNext    string `toml:"method_next"`
 	MethodPrev    string `toml:"method_prev"`
+	EditMethod    string `toml:"edit_method"`
 	SendRequest   string `toml:"send_request"`
 	EditBody      string `toml:"edit_body"`
 	EditHeaders   string `toml:"edit_headers"`
@@ -38,6 +39,7 @@ type Keybindings struct {
 	ExportCurl    string `toml:"export_curl"`
 	EditAuth      string `toml:"edit_auth"`
 	ScheduleRun   string `toml:"schedule_run"`
+	ToggleRequest string `toml:"toggle_request"`
 	EnvOpen       string `toml:"env_open"`
 	ClientCerts   string `toml:"client_certificates"`
 	CertDown      string `toml:"cert_down"`
@@ -70,6 +72,8 @@ type Keybindings struct {
 	BodySave    string `toml:"body_save"`
 	BodyNewline string `toml:"body_newline"`
 	BodyCancel  string `toml:"body_cancel"`
+	// BodyExternalEditor opens the body in config ui.editor ($EDITOR).
+	BodyExternalEditor string `toml:"body_external_editor"`
 
 	// Header editor
 	HeaderDown        string `toml:"header_down"`
@@ -219,6 +223,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.SidebarAddRequest:    "add_request",
 		binds.SidebarImportPostman: ActionImportPostman,
 		binds.RequestDelete:        ActionDeleteRequest,
+		binds.ToggleRequest:        ActionToggleRequest,
 	}
 	// Arrow-key aliases mirror the hardcoded fallbacks in handleSidebarKey.
 	addAlias(sidebar, "down", "cursor_down")
@@ -232,6 +237,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.EditURL:       ActionEditURL,
 		binds.MethodNext:    ActionMethodNext,
 		binds.MethodPrev:    ActionMethodPrev,
+		binds.EditMethod:    ActionEditMethod,
 		binds.SendRequest:   ActionSendRequest,
 		binds.EditBody:      ActionEditBody,
 		binds.EditHeaders:   ActionEditHeaders,
@@ -239,6 +245,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.ExportCurl:    ActionExportCurl,
 		binds.EditAuth:      ActionEditAuth,
 		binds.ScheduleRun:   ActionScheduleRun,
+		binds.ToggleRequest: ActionToggleRequest,
 	}
 	addAlias(request, "alt+enter", ActionSendRequest)
 
@@ -309,6 +316,9 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.BodySave:    "save",
 		binds.BodyNewline: "insert_newline",
 		binds.BodyCancel:  ActionCancel,
+	}
+	if binds.BodyExternalEditor != "" {
+		body[binds.BodyExternalEditor] = ActionBodyExternalEditor
 	}
 	addAlias(body, "enter", "save")
 
@@ -498,13 +508,15 @@ func Validate(binds Keybindings) map[string][]string {
 			},
 			{binds.SidebarAddRequest, "sidebar_add_request"},
 			{binds.SidebarImportPostman, ActionImportPostman},
+			{binds.ToggleRequest, ActionToggleRequest},
 		},
 		{{binds.EditURL, ActionEditURL}, {binds.MethodNext, ActionMethodNext},
-			{binds.MethodPrev, ActionMethodPrev}, {binds.SendRequest, ActionSendRequest},
+			{binds.MethodPrev, ActionMethodPrev}, {binds.EditMethod, ActionEditMethod},
+			{binds.SendRequest, ActionSendRequest},
 			{binds.EditBody, ActionEditBody}, {binds.EditHeaders, ActionEditHeaders},
 			{binds.RequestDelete, ActionDeleteRequest},
 			{binds.EditAuth, ActionEditAuth}, {binds.ScheduleRun, ActionScheduleRun},
-			{binds.ExportCurl, ActionExportCurl}},
+			{binds.ExportCurl, ActionExportCurl}, {binds.ToggleRequest, ActionToggleRequest}},
 		{{binds.ResponseDown, "response_down"}, {binds.ResponseUp, "response_up"},
 			{binds.ResponseRetry, "response_retry"},
 			{binds.TabBody, "tab_body"}, {binds.TabHeaders, "tab_headers"},
@@ -520,7 +532,8 @@ func Validate(binds Keybindings) map[string][]string {
 		{{binds.ImportParse, ActionImportParse}, {binds.ImportConfirm, "import_confirm"},
 			{binds.ImportCancel, ActionImportCancel}, {binds.ImportEdit, ActionImportEdit}},
 		{{binds.BodySave, "body_save"}, {binds.BodyNewline, "body_newline"},
-			{binds.BodyCancel, "body_cancel"}},
+			{binds.BodyCancel, "body_cancel"},
+			{binds.BodyExternalEditor, ActionBodyExternalEditor}},
 		{{binds.HeaderDown, "header_down"}, {binds.HeaderUp, "header_up"},
 			{binds.HeaderAdd, "header_add"}, {binds.HeaderDelete, "header_delete"},
 			{binds.HeaderEdit, "header_edit"}, {binds.HeaderSave, "header_save"},

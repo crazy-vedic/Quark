@@ -199,6 +199,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case externalEditorDoneMsg:
+		return m.handleExternalEditorDone(msg), nil
+
 	case postmanImportResultMsg:
 		m.postmanBusy = false
 		m.postmanOutput = strings.TrimSpace(msg.output)
@@ -464,6 +467,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.handleClientCertKey(msg)
 		case postmanImportMode:
 			return m.handlePostmanImportKey(msg)
+		case overdueRunsMode:
+			return m.handleOverdueRunsKey(msg)
 		default:
 			return m.handleNormalKey(msg)
 		}
@@ -559,7 +564,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.activeEnvStore,
 			m.activeEnv,
 			m.now,
+			m.deferredRuns,
 		)
+	case overdueScheduledRunsMsg:
+		return m.openOverdueRuns(msg.runs), nil
+	case overdueRunsCancelledMsg:
+		return m.applyOverdueRunsCancelled(msg)
 	case scheduledRunBackgroundResultMsg:
 		m, historyCmd := m.applyScheduledRunBackgroundResult(msg)
 		m, timerCmd := m.armScheduleTimer()
@@ -570,6 +580,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.activeField == urlField {
 		var cmd tea.Cmd
 		m.urlInput, cmd = m.urlInput.Update(msg)
+		return m, cmd
+	}
+	if m.activeField == methodField {
+		var cmd tea.Cmd
+		m.methodInput, cmd = m.methodInput.Update(msg)
 		return m, cmd
 	}
 	if m.mode == importMode && m.importPreview == nil {
@@ -794,7 +809,7 @@ func (m Model) dispatchNormalAction(action string) (tea.Model, tea.Cmd) {
 // handleSidebarAction is the action-based version of handleSidebarKey.
 func (m Model) handleSidebarAction(action string) (tea.Model, tea.Cmd) {
 	switch action {
-	case keybindings.ActionDeleteRequest:
+	case keybindings.ActionDeleteRequest, keybindings.ActionToggleRequest:
 		return m.handleRequestAction(action)
 	case "cursor_down":
 		return m.sidebarDown()
@@ -879,16 +894,21 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 		m, cmd := m.enterCollectionPrompt(promptDeleteTiny, req.ID)
 		m.promptTargetCollectionID = req.CollectionID
 		return m, cmd
+	case keybindings.ActionToggleRequest:
+		return m.toggleRequestEnabled()
 	case keybindings.ActionEditURL:
 		return m.beginURLEdit()
 	case keybindings.ActionMethodNext:
 		return m.cycleMethod(nextMethod)
 	case keybindings.ActionMethodPrev:
 		return m.cycleMethod(prevMethod)
+	case keybindings.ActionEditMethod:
+		return m.beginMethodEdit()
 	case keybindings.ActionSendRequest:
 		if m.loading || m.executor == nil {
 			return m, nil
 		}
+
 		req := m.activePaneRequest()
 		return m.startRequest(req)
 	case keybindings.ActionScheduleRun:
@@ -1082,6 +1102,22 @@ func (m Model) handleRequestKey(_ string, msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			return m.finishURLEdit()
 		}
+		return m, cmd
+	case methodField:
+		if msg.Type == tea.KeyEnter {
+			return m.finishMethodEdit()
+		}
+		ed := m.newTextEditor()
+		b := textedit.Input(&m.methodInput)
+		if cmd, handled := ed.HandleKey(&m.methodSelection, b, msg); handled {
+			return m, cmd
+		}
+		if m.textKeys().Copy.Match(msg.String()) {
+			return m.ctrlCNoSelection(), nil
+		}
+		var cmd tea.Cmd
+		m.methodInput, cmd = m.methodInput.Update(msg)
+		ed.Sync(&m.methodSelection, b)
 		return m, cmd
 	case bodyField:
 		return m.handleBodyFieldKey(msg)
@@ -1336,6 +1372,9 @@ func (m Model) openSchedulePrompt() (Model, tea.Cmd) {
 	if m.activePaneRequest() == nil || strings.TrimSpace(m.activePaneRequest().ID) == "" {
 		return m.status("error", "Select a saved request first"), nil
 	}
+	if err := m.activePaneRequest().CheckEnabled(); err != nil {
+		return m.status("error", err.Error()), nil
+	}
 	m.mode = scheduleMode
 	m.scheduleInput.SetValue("")
 	m.scheduleInput.Focus()
@@ -1449,8 +1488,10 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Edit request authorization", Action: keybindings.ActionEditAuth},
 	{Title: "Next HTTP method", Action: keybindings.ActionMethodNext},
 	{Title: "Previous HTTP method", Action: keybindings.ActionMethodPrev},
+	{Title: "Type an HTTP method", Action: keybindings.ActionEditMethod},
 	{Title: "Delete selected request", Action: keybindings.ActionDeleteRequest},
 	{Title: "Schedule request", Action: keybindings.ActionScheduleRun},
+	{Title: "Enable or disable request", Action: keybindings.ActionToggleRequest},
 	{Title: "Copy request as curl", Action: keybindings.ActionExportCurl},
 	{Title: "Open environment editor", Action: keybindings.ActionEnvOpen},
 	{Title: "Next environment", Action: keybindings.ActionEnvNext},
@@ -1534,7 +1575,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 	case keybindings.ActionSendRequest:
 		m.focus = requestPane
 		return m.handleRequestAction(action)
-	case keybindings.ActionScheduleRun:
+	case keybindings.ActionScheduleRun, keybindings.ActionToggleRequest:
 		m.focus = requestPane
 		return m.handleRequestAction(action)
 	case keybindings.ActionExportCurl:
@@ -1554,6 +1595,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 		keybindings.ActionEditHeaders,
 		keybindings.ActionMethodNext,
 		keybindings.ActionMethodPrev,
+		keybindings.ActionEditMethod,
 		keybindings.ActionEditAuth:
 		m.focus = requestPane
 		return m.dispatchNormalAction(action)
@@ -2237,6 +2279,8 @@ func (m Model) handleBodyFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "insert_newline":
 			ed.InsertText(&m.bodySelection, b, "\n")
 			return m, nil
+		case keybindings.ActionBodyExternalEditor:
+			return m.openBodyInExternalEditor()
 		}
 	}
 

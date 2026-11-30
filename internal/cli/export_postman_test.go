@@ -42,11 +42,10 @@ func seedExportCollection(t *testing.T, st *store.Store) *domain.Collection {
 		AuthConfig: domain.MustAuthConfigJSON(domain.AuthConfig{
 			Token: "{{token}}",
 		}),
-		Enabled: true,
 	}))
 	require.NoError(t, st.SaveRequest(ctx, &domain.Request{
 		CollectionID: users.ID, Name: "Get user", Method: "GET",
-		URL: "{{baseUrl}}/users/1", Enabled: true,
+		URL: "{{baseUrl}}/users/1",
 	}))
 	envs, err := st.ListCollectionEnvironments(ctx, api.ID)
 	require.NoError(t, err)
