@@ -46,6 +46,10 @@ var (
 	configDir  string
 	dimFlag    string
 	themeFlag  string
+
+	// configWarnings holds unknown-key warnings from config.toml. They are
+	// printed by runtimeOnce and shown in the TUI status bar.
+	configWarnings []string
 )
 
 func main() {
@@ -119,10 +123,12 @@ func runWithArgs(args []string) error {
 		}
 		// A missing config file means defaults. A config that exists but does
 		// not parse is an error: continuing would hide the user's settings.
-		cfg, err := config.Load(configDir)
+		cfg, warnings, err := config.LoadWithWarnings(configDir)
 		if err != nil {
 			return nil, fmt.Errorf("load config: %w", err)
 		}
+		configWarnings = warnings
+		config.WriteWarnings(os.Stderr, warnings)
 		if selected := os.Getenv("QUARK_THEME"); selected != "" {
 			cfg.UI.Theme = selected
 		}
@@ -139,9 +145,9 @@ func runWithArgs(args []string) error {
 		dbPath := filepath.Join(configDir, "quark.db")
 		backupDir := cfg.BackupDir(configDir)
 
-		storeOpts := []store.Option{store.WithBackup(backupDir, cfg.Backup.KeepLast)}
-		if !cfg.Backup.AutoBackup {
-			storeOpts = []store.Option{}
+		storeOpts := []store.Option{store.WithHistoryKeepLast(cfg.History.KeepLast)}
+		if cfg.Backup.AutoBackup {
+			storeOpts = append(storeOpts, store.WithBackup(backupDir, cfg.Backup.KeepLast))
 		}
 		st, err := store.New(dbPath, storeOpts...)
 		if err != nil {
@@ -157,6 +163,7 @@ func runWithArgs(args []string) error {
 			exec.WithRedirects(cfg.HTTP.FollowRedirects, cfg.HTTP.MaxRedirects),
 			exec.WithMaxDownload(cfg.MaxDownload()),
 			exec.WithExecutionWriter(st),
+			exec.WithFileBaseDir(configDir),
 		)
 		importer := curl.NewImporter()
 		searcher := search.New(st)
@@ -168,6 +175,7 @@ func runWithArgs(args []string) error {
 			transport: httpTransport,
 			importer:  importer,
 			searcher:  searcher,
+			configDir: configDir,
 		}
 		return rt, nil
 	}
@@ -241,6 +249,7 @@ type runtime struct {
 	transport *transport.Manager
 	importer  *curl.Importer
 	searcher  *search.Searcher
+	configDir string
 }
 
 type tuiPostmanImporter struct {
@@ -384,6 +393,7 @@ func launchTUI(
 		ActiveEnvStore:     st,
 		Scheduler:          st,
 		Config:             cfg,
+		ConfigWarnings:     configWarnings,
 		Resolver:           keybindings.NewResolver(cfg.Keybindings),
 		Ctx:                ctx, // signal-aware context: TUI goroutines cancel on SIGINT/SIGTERM
 		DebugLog:           debugLog,
