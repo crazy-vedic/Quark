@@ -275,6 +275,7 @@ type Model struct {
 	activeField   requestField    // which inline field is active in the request pane
 	preEditURL    string          // URL value saved when editing starts; restored on Esc
 	preEditBody   string          // Body value saved when editing starts; restored on Esc
+	execProcess   execProcessFunc // nil = tea.ExecProcess; tests run the editor synchronously
 
 	// --- Response state ---
 	response            *exec.ExecuteResult

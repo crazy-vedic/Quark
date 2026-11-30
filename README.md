@@ -208,6 +208,16 @@ can include credentials from the saved request. Verbose output also prints a
 `Phases:` line with the time spent in DNS lookup, TCP connect, TLS handshake,
 time to first byte, and download.
 
+### Edit a body in your own editor
+
+While editing a request body (`b`), press `Ctrl+O` to open the body in your
+external editor. Quark uses `ui.editor` from `config.toml`, falling back to
+`$EDITOR` and then `vim`. Commands with arguments work, e.g.
+`editor = "code --wait"`; quote paths that contain spaces. JSON bodies open as a
+`.json` file so the editor highlights them. When the editor exits, the text is
+loaded back into the body editor; press `Enter` to save it or `Esc` to discard
+it. Rebind the key with `body_external_editor` under `[keybindings]`.
+
 ### Text Selection & Editing
 
 Edit URLs, request headers, bodies, and auth fields with familiar keyboard shortcuts:

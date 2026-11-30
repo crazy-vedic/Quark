@@ -1,11 +1,15 @@
 package tui
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/crazy-vedic/quark/internal/config"
@@ -336,4 +340,59 @@ func TestFinishBodyEdit_EmptyBodyRemains(t *testing.T) {
 
 	require.Equal(t, "", m.activeRequest.Body)
 	require.Equal(t, "Body updated", m.statusSuccess)
+}
+
+func TestSplitEditorCommand_Backslashes(t *testing.T) {
+	for _, command := range []string{
+		`C:\tools\vim.exe -n`,
+		`"C:\tools\vim.exe" -n`,
+	} {
+		words, err := splitEditorCommand("windows", command)
+		require.NoError(t, err)
+		assert.Equal(t, []string{`C:\tools\vim.exe`, "-n"}, words, command)
+	}
+	words, err := splitEditorCommand("linux", `/opt/My\ Editor/edit -n`)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/opt/My Editor/edit", "-n"}, words)
+}
+
+func TestExternalEditorDone_NormalizesText(t *testing.T) {
+	tooMany := strings.Repeat("l\n", bodyEditorMaxLines+5)
+	for name, tc := range map[string]struct {
+		before, edited, want string
+		kept                 bool
+	}{
+		"CRLF":                    {"a", "a\r\nb", "a\nb", false},
+		"added final newline":     {"a", "b\n", "b", false},
+		"existing final newline":  {"a\n", "b\n", "b\n", false},
+		"more lines than allowed": {"a", tooMany, "a", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := New(Deps{Config: config.Default(t.TempDir())})
+			m.activeRequest = &domain.Request{ID: "r", Method: "POST"}
+			m.activeField = bodyField
+			m.bodyTextarea.SetValue(tc.before)
+			path := filepath.Join(t.TempDir(), "body.txt")
+			require.NoError(t, os.WriteFile(path, []byte(tc.edited), 0o600))
+
+			m = m.handleExternalEditorDone(externalEditorDoneMsg{requestID: "r", path: path})
+
+			assert.Equal(t, tc.want, m.bodyTextarea.Value())
+			_, err := os.Stat(path)
+			assert.Equal(t, tc.kept, err == nil, "temp file kept")
+		})
+	}
+}
+
+func TestOpenBodyInExternalEditor_RefusesCutOffBody(t *testing.T) {
+	m := New(Deps{Config: config.Default(t.TempDir())})
+	m.activeRequest = &domain.Request{
+		ID: "r", Method: "POST", Body: strings.Repeat("l\n", bodyEditorMaxLines+5),
+	}
+	m = m.beginBodyEdit()
+
+	m, cmd := m.openBodyInExternalEditor()
+
+	assert.Nil(t, cmd)
+	assert.Contains(t, m.statusErr, "too many lines")
 }
