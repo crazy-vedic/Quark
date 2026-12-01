@@ -100,6 +100,12 @@ type authFile struct {
 	In       string `yaml:"in,omitempty"`
 	Name     string `yaml:"name,omitempty"`
 	Value    text   `yaml:"value,omitempty"`
+	// OAuth 2.0 settings.
+	AuthURL      string `yaml:"auth_url,omitempty"`
+	TokenURL     string `yaml:"token_url,omitempty"`
+	ClientID     string `yaml:"client_id,omitempty"`
+	ClientSecret text   `yaml:"client_secret,omitempty"`
+	Scope        string `yaml:"scope,omitempty"`
 	// ConfigJSON holds a stored auth config that is not valid JSON.
 	ConfigJSON text `yaml:"config_json,omitempty"`
 }

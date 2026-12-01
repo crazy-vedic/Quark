@@ -139,6 +139,29 @@ func TestWriteRead_RoundTripsAwkwardStrings(t *testing.T) {
 	}
 }
 
+func TestWriteRead_RoundTripsOAuth2Auth(t *testing.T) {
+	//nolint:gosec // G101: placeholder client credentials.
+	want := domain.AuthConfig{
+		AuthURL: "https://id.example/authorize", TokenURL: "https://id.example/token",
+		ClientID: "client", ClientSecret: "secret", Scope: "read write",
+	}
+	path, err := Write(t.TempDir(), &Collection{
+		Name: "C",
+		Requests: []*domain.Request{{
+			Name: "r", Method: "GET", URL: "u",
+			AuthType:   domain.AuthTypeOAuth2AuthorizationCode,
+			AuthConfig: domain.MustAuthConfigJSON(want),
+		}},
+	})
+	require.NoError(t, err)
+
+	got, err := Read(path)
+
+	require.NoError(t, err)
+	assert.Equal(t, domain.AuthTypeOAuth2AuthorizationCode, got.Requests[0].AuthType)
+	assert.JSONEq(t, domain.MustAuthConfigJSON(want), got.Requests[0].AuthConfig)
+}
+
 func TestWrite_KeepsAFileItDidNotWrite(t *testing.T) {
 	dir := t.TempDir()
 	collection := &Collection{Name: "C"}

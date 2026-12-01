@@ -218,6 +218,12 @@ func readRequest(path string) (*domain.Request, error) {
 				In:       file.Auth.In,
 				Name:     file.Auth.Name,
 				Value:    string(file.Auth.Value),
+
+				AuthURL:      file.Auth.AuthURL,
+				TokenURL:     file.Auth.TokenURL,
+				ClientID:     file.Auth.ClientID,
+				ClientSecret: string(file.Auth.ClientSecret),
+				Scope:        file.Auth.Scope,
 			})
 		}
 	}

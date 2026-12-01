@@ -422,6 +422,11 @@ func requestToFile(req *domain.Request) requestFile {
 		auth.Password = text(cfg.Password)
 		auth.Name = cfg.Name
 		auth.Value = text(cfg.Value)
+		auth.AuthURL = cfg.AuthURL
+		auth.TokenURL = cfg.TokenURL
+		auth.ClientID = cfg.ClientID
+		auth.ClientSecret = text(cfg.ClientSecret)
+		auth.Scope = cfg.Scope
 		if authType == domain.AuthTypeAPIKey {
 			auth.In = cfg.In
 		}

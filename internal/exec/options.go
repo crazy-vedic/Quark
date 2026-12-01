@@ -18,6 +18,7 @@ type options struct {
 	followRedirects   bool
 	maxRedirects      int
 	fileBaseDir       string
+	openBrowser       func(target string) error
 }
 
 func defaultOptions() options {
@@ -29,6 +30,7 @@ func defaultOptions() options {
 		logger:           slog.Default(),
 		followRedirects:  true,
 		maxRedirects:     10,
+		openBrowser:      openSystemBrowser,
 	}
 }
 
@@ -142,3 +144,13 @@ func (o fileBaseDirOption) apply(opts *options) { opts.fileBaseDir = string(o) }
 // request bodies and header values are resolved against. Without it they
 // resolve against the process working directory.
 func WithFileBaseDir(dir string) fileBaseDirOption { return fileBaseDirOption(dir) }
+
+type browserOpenerOption struct{ open func(target string) error }
+
+func (o browserOpenerOption) apply(opts *options) { opts.openBrowser = o.open }
+
+// WithBrowserOpener replaces how OAuth 2.0 sign-in opens the authorization URL.
+// The default starts the system browser. Tests pass a fake browser.
+func WithBrowserOpener(open func(target string) error) browserOpenerOption {
+	return browserOpenerOption{open}
+}
