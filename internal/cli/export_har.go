@@ -36,9 +36,9 @@ func NewExportHARCmd(st ExportHARStore, version string) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("export-har: resolve request: %w", err)
 			}
-			execs, err := st.ListExecutionsByRequest(ctx, req.ID)
+			execs, err := loadHistory(ctx, st, req.ID)
 			if err != nil {
-				return fmt.Errorf("export-har: list executions: %w", err)
+				return fmt.Errorf("export-har: %w", err)
 			}
 			if len(execs) == 0 {
 				fmt.Fprintf(cmd.ErrOrStderr(),
@@ -60,4 +60,28 @@ func NewExportHARCmd(st ExportHARStore, version string) *cobra.Command {
 	}
 	cmd.ValidArgsFunction = CompleteRequestPaths(st.ListCollections, st.ListRequests)
 	return cmd
+}
+
+// loadHistory returns every execution of a request with its response body,
+// which the history list leaves out.
+func loadHistory(
+	ctx context.Context,
+	st store.ExecutionReader,
+	requestID string,
+) ([]*domain.Execution, error) {
+	execs, err := st.ListExecutionsByRequest(ctx, requestID, 0)
+	if err != nil {
+		return nil, fmt.Errorf("list executions: %w", err)
+	}
+	for i, ex := range execs {
+		if !ex.BodyOmitted {
+			continue
+		}
+		full, err := st.GetExecution(ctx, ex.ID)
+		if err != nil {
+			return nil, fmt.Errorf("load execution body: %w", err)
+		}
+		execs[i] = full
+	}
+	return execs, nil
 }

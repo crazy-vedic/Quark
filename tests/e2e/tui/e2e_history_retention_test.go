@@ -84,7 +84,7 @@ func TestE2E_HistoryRetention_TUIShowsOnlyKeptExecutions(t *testing.T) {
 	}
 	require.Equal(t, int32(3), attempt.Load())
 
-	stored, err := st.ListExecutionsByRequest(context.Background(), req.ID)
+	stored, err := st.ListExecutionsByRequest(context.Background(), req.ID, 0)
 	require.NoError(t, err)
 	require.Len(t, stored, 2, "only keep_last executions survive the store")
 	assert.Equal(t, 203, stored[0].StatusCode, "newest execution is kept")

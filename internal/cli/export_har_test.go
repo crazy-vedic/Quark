@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/crazy-vedic/quark/internal/domain"
+	"github.com/crazy-vedic/quark/internal/store"
 )
 
 func TestExportHARWritesExecutionHistory(t *testing.T) {
@@ -126,4 +128,34 @@ func TestExportHARUnknownRequest(t *testing.T) {
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetContext(context.Background())
 	require.ErrorContains(t, cmd.Execute(), "export-har: resolve request")
+}
+
+// The history list omits bodies, so the export must load them, and say when
+// only the start of one was stored.
+func TestNewExportHARCmd_IncludesStoredBodies(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.New(filepath.Join(t.TempDir(), "quark.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = st.Close() })
+	require.NoError(t, st.SaveCollection(ctx, &domain.Collection{ID: "c", Name: "API"}))
+	require.NoError(t, st.SaveRequest(ctx, &domain.Request{
+		ID: "r", CollectionID: "c", Name: "Get", Method: "GET", URL: "https://example.test",
+	}))
+	require.NoError(t, st.SaveExecution(ctx, &domain.Execution{
+		ID: "e", RequestID: "r", StatusCode: 200,
+		RequestSnapshot: `{"method":"GET","url":"https://example.test","headers":"{}"}`,
+		ResponseBody:    "start", ResponseSize: 900, ResponseBodyTruncated: true,
+		StartedAt: time.Now(), CompletedAt: time.Now(),
+	}))
+
+	cmd := NewExportHARCmd(st, "test")
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs([]string{"API/Get"})
+	require.NoError(t, cmd.ExecuteContext(ctx))
+
+	assert.Contains(t, out.String(), `"text": "start"`)
+	assert.Contains(t, out.String(), `"size": 900`)
+	assert.Contains(t, out.String(), "only the start of the response body")
 }

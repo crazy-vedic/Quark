@@ -18,6 +18,9 @@ import (
 // fileRefComment marks an entry whose request was partly read from a file.
 const fileRefComment = "@file references are shown as saved; file contents are not recorded"
 
+// truncatedComment marks an entry whose stored response body is incomplete.
+const truncatedComment = "history stored only the start of the response body"
+
 // Version is the HAR format version written to every log.
 const Version = "1.2"
 
@@ -177,6 +180,9 @@ func entryOf(ex *domain.Execution) (Entry, error) {
 	if fileRef {
 		comment = strings.TrimPrefix(comment+"; "+fileRefComment, "; ")
 	}
+	if ex.ResponseBodyTruncated {
+		comment = strings.TrimPrefix(comment+"; "+truncatedComment, "; ")
+	}
 	query, err := queryOf(snap.URL)
 	if err != nil {
 		return Entry{}, err
@@ -213,13 +219,13 @@ func entryOf(ex *domain.Execution) (Entry, error) {
 			Cookies:     []NameValue{},
 			Headers:     sortedNameValues(respHeaders),
 			Content: Content{
-				Size:     len(ex.ResponseBody),
+				Size:     int(ex.BodySize()),
 				MimeType: contentType,
 				Text:     ex.ResponseBody,
 			},
 			RedirectURL: "",
 			HeadersSize: -1,
-			BodySize:    len(ex.ResponseBody),
+			BodySize:    int(ex.BodySize()),
 		},
 	}
 	if snap.Body != "" {

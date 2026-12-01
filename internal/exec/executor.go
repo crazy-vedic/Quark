@@ -26,6 +26,7 @@ type Executor struct {
 	client            *http.Client // constructed once in New(); transport is shared
 	timeout           time.Duration
 	maxResponseSize   int
+	historyBodyLimit  int
 	maxDownload       int64
 	logger            *slog.Logger
 	preRequestHooks   []PreRequestHook
@@ -53,6 +54,7 @@ func New(transport http.RoundTripper, opts ...Option) *Executor {
 		client:            client,
 		timeout:           o.timeout,
 		maxResponseSize:   o.maxResponseSize,
+		historyBodyLimit:  o.historyBodyLimit,
 		maxDownload:       o.maxDownload,
 		logger:            o.logger,
 		preRequestHooks:   o.preRequestHooks,

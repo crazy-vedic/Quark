@@ -214,6 +214,15 @@ ON collections(COALESCE(parent_id, ''), name);
 		name:    "reenable_requests",
 		upSQL:   `UPDATE requests SET enabled = 1;`,
 	},
+	{
+		version: 12,
+		name:    "execution_body_size",
+		upSQL: `
+ALTER TABLE executions ADD COLUMN response_size INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE executions ADD COLUMN response_body_truncated INTEGER NOT NULL DEFAULT 0;
+UPDATE executions SET response_size = length(CAST(response_body AS BLOB));
+`,
+	},
 }
 
 // migrate runs all pending migrations in order.

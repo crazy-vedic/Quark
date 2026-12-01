@@ -131,7 +131,7 @@ func TestE2E_OverdueRuns_RunAllSendsEachOverdueRun(t *testing.T) {
 	assert.Equal(t, domain.ScheduledRunCompleted, runStatus(t, st, "run-a"))
 	assert.Equal(t, domain.ScheduledRunCompleted, runStatus(t, st, "run-b"))
 	assert.Equal(t, int32(2), hits.Load(), "each overdue run must be sent exactly once")
-	executions, err := st.ListExecutionsByRequest(context.Background(), first.ID)
+	executions, err := st.ListExecutionsByRequest(context.Background(), first.ID, 0)
 	require.NoError(t, err)
 	assert.Len(t, executions, 1)
 	assert.NotEmpty(t, m.StatusSuccess())

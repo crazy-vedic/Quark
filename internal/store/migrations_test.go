@@ -84,6 +84,8 @@ CREATE TABLE requests (
 );
 CREATE INDEX idx_requests_collection ON requests(collection_id, sort_order);
 PRAGMA foreign_keys = ON;
+ALTER TABLE executions DROP COLUMN response_size;
+ALTER TABLE executions DROP COLUMN response_body_truncated;
 DELETE FROM schema_versions WHERE version >= 10;
 `
 

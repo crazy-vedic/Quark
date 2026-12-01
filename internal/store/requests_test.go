@@ -63,7 +63,10 @@ func TestMigration_ReenablesLegacyRequests(t *testing.T) {
 
 	db, err := sql.Open("sqlite", path)
 	require.NoError(t, err)
-	_, err = db.ExecContext(ctx, `DELETE FROM schema_versions WHERE version >= 10`)
+	_, err = db.ExecContext(ctx, `
+ALTER TABLE executions DROP COLUMN response_size;
+ALTER TABLE executions DROP COLUMN response_body_truncated;
+DELETE FROM schema_versions WHERE version >= 10`)
 	require.NoError(t, err)
 	_, err = db.ExecContext(ctx, `INSERT INTO collections (id, name) VALUES ('col-1', 'Col')`)
 	require.NoError(t, err)

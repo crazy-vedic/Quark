@@ -180,7 +180,7 @@ CREATE TABLE requests (
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     auth_type TEXT NOT NULL DEFAULT '', auth_config TEXT NOT NULL DEFAULT '{}'
 );
-CREATE TABLE executions (id TEXT PRIMARY KEY, request_id TEXT);
+CREATE TABLE executions (id TEXT PRIMARY KEY, request_id TEXT, response_body TEXT NOT NULL DEFAULT '');
 CREATE TABLE scheduled_runs (id TEXT PRIMARY KEY, request_id TEXT);
 CREATE TABLE environments (
     id TEXT PRIMARY KEY, collection_id TEXT, name TEXT NOT NULL,
