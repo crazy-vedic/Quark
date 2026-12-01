@@ -243,3 +243,15 @@ func TestCompare_ReportsLoadFailure(t *testing.T) {
 	m = step(t, m, cmd())
 	assert.Contains(t, m.err.Error(), "boom")
 }
+
+func TestOpenViewerForText_DropsEarlierFilterSource(t *testing.T) {
+	m, _ := markTestModel(t)
+	m.viewerContent, m.viewerCopy = `{"old":1}`, `{"old":1}`
+	m.resetViewerFilter()
+
+	m = m.openViewerForText("comparison")
+
+	require.NotNil(t, m.viewerFilter.source)
+	assert.Equal(t, "comparison", m.viewerFilter.source.raw)
+	assert.Equal(t, "comparison", m.viewerFilter.baseContent)
+}

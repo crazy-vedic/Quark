@@ -311,6 +311,8 @@ func (m Model) openViewerForText(text string) Model {
 	m.viewerText.SetDebugLog(m.debugLog, "viewer")
 	m.viewerText.SetTiming(m.timing)
 	m.viewerCopy = text
+	// A filter left from an earlier viewer would otherwise run on that body.
+	m.resetViewerFilter()
 	m.mode = viewerMode
 	m.viewerFindOpen = false
 	m.viewerFind.SetValue("")
