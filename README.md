@@ -111,6 +111,7 @@ quark                         # Launch TUI
 quark collection create "API" # Create collection
 quark import curl "curl -X POST https://api.example.com/orders" --collection <id> --name "Create Order"
 quark run "API/Create Order"  # Execute saved request
+quark history "API/Create Order" # List its recorded runs
 quark request export-curl "API/Create Order"  # Print it as a curl command
 quark collection list         # List all collections
 ```
@@ -257,6 +258,10 @@ Output and variable flags for `quark run`:
 
 The status summary always goes to stderr, so `quark run ... > out.json` captures
 only the body.
+
+`quark history <Collection/Request>` lists the runs kept for a request, newest
+first. Pass an execution ID (or a unique prefix) to print one run's status,
+headers and stored body.
 
 ### Text Selection & Editing
 
