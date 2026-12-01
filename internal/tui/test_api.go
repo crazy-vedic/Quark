@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"os"
+	osexec "os/exec"
 	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
@@ -84,6 +85,7 @@ const (
 	EnvMode              = envMode
 	CollectionPromptMode = collectionPromptMode
 	ScheduleMode         = scheduleMode
+	OverdueRunsMode      = overdueRunsMode
 
 	PromptNone                 = promptNone
 	PromptAdd                  = promptAdd
@@ -653,6 +655,15 @@ func VisualRows(s string, contentWidth int) int { return visualRows(s, contentWi
 // field does when the user presses b: the textarea is loaded and focused.
 func (m Model) WithBodyEdit() Model { return m.beginBodyEdit() }
 
+// WithMethodEdit opens the method input the way pressing t does.
+func (m Model) WithMethodEdit() Model {
+	mm, _ := m.beginMethodEdit()
+	return mm
+}
+
+// MethodInputValue returns the text typed into the method input.
+func (m Model) MethodInputValue() string { return m.methodInput.Value() }
+
 // WithURLEdit starts editing the URL field the way pressing u does: the value
 // is remembered for cancel and the input is focused.
 func (m Model) WithURLEdit() Model {
@@ -713,6 +724,19 @@ func (m Model) AuthPasswordValue() string { return m.authEditor.passwordInput.Va
 
 // AuthAPIKeyValueValue returns the API key value input's text.
 func (m Model) AuthAPIKeyValueValue() string { return m.authEditor.apiKeyValueInput.Value() }
+
+// WithViewerFilterEdit opens the response viewer with the jq filter input
+// focused and holding text, as the viewer does after the | key.
+func (m Model) WithViewerFilterEdit(text string) Model {
+	m.mode = viewerMode
+	m.viewerFilter.open = true
+	m.viewerFilter.input.SetValue(text)
+	m.viewerFilter.input.Focus()
+	return m
+}
+
+// ViewerFilterValue returns the viewer jq filter input's text.
+func (m Model) ViewerFilterValue() string { return m.viewerFilter.input.Value() }
 
 // WithImportInputEdit opens the import dialog in its input stage with text in
 // the multi-line input, as the replace and import flows do before a preview.
@@ -791,3 +815,13 @@ func BlurredModelForTest() Model {
 // PasteTargetForTest returns the value that identifies the input receiving keys.
 // Two models with equal values route keys to the same input.
 func (m Model) PasteTargetForTest() any { return m.pasteTargetOf() }
+
+// WithSyncExecProcess makes external processes (the body editor) run
+// synchronously inside the returned tea.Cmd instead of via tea.ExecProcess,
+// so tests can drive the full flow without a running program.
+func (m Model) WithSyncExecProcess() Model {
+	m.execProcess = func(cmd *osexec.Cmd, callback tea.ExecCallback) tea.Cmd {
+		return func() tea.Msg { return callback(cmd.Run()) }
+	}
+	return m
+}

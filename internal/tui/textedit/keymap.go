@@ -1,6 +1,10 @@
 package textedit
 
-import "github.com/crazy-vedic/quark/internal/keybindings"
+import (
+	"runtime"
+
+	"github.com/crazy-vedic/quark/internal/keybindings"
+)
 
 // Binding is the set of key strings (as reported by tea.KeyMsg.String()) for
 // one action.
@@ -43,15 +47,26 @@ type Keymap struct {
 	FindNext, FindPrev Binding
 	ViewerFind         Binding
 	ViewerCopy         Binding
+	ViewerFilter       Binding
 	ViewerClose        Binding
 	HistoryNext        Binding
 	HistoryPrev        Binding
 }
 
-// DefaultKeymap returns the built-in bindings. Only strings that bubbletea
-// reports are listed: alt+shift variants are omitted because bubbletea has no
-// key for them.
+// DefaultKeymap returns the built-in bindings for the host platform.
 func DefaultKeymap() Keymap {
+	return DefaultKeymapFor(runtime.GOOS)
+}
+
+// DefaultKeymapFor returns the built-in bindings for the platform goos (a
+// runtime.GOOS value). Only strings that bubbletea reports are listed: alt+shift
+// variants are omitted because bubbletea has no key for them. cmd+f is bound
+// only on macOS; other platforms never report the Command key.
+func DefaultKeymapFor(goos string) Keymap {
+	findOpen := Binding{"ctrl+f"}
+	if goos == keybindings.GOOSDarwin {
+		findOpen = Binding{"ctrl+f", "cmd+f"}
+	}
 	return Keymap{
 		CharLeft:          Binding{"left"},
 		CharRight:         Binding{"right"},
@@ -79,22 +94,24 @@ func DefaultKeymap() Keymap {
 		DeleteToLineStart: Binding{"ctrl+u"},
 		DeleteToLineEnd:   Binding{"ctrl+k"},
 
-		FindOpen:    Binding{"ctrl+f", "cmd+f"},
-		FindNext:    Binding{"enter"},
-		FindPrev:    Binding{"shift+enter", "shift+return", "alt+enter"},
-		ViewerFind:  Binding{"f"},
-		ViewerCopy:  Binding{"c"},
-		ViewerClose: Binding{"esc", "tab", "shift+tab"},
-		HistoryNext: Binding{"shift+down", "shift+pgdown", "shift+pagedown", "alt+pgdown"},
-		HistoryPrev: Binding{"shift+up", "shift+pgup", "shift+pageup", "alt+pgup"},
+		FindOpen:     findOpen,
+		FindNext:     Binding{"enter"},
+		FindPrev:     Binding{"shift+enter", "shift+return", "alt+enter"},
+		ViewerFind:   Binding{"f"},
+		ViewerCopy:   Binding{"c"},
+		ViewerFilter: Binding{"|"},
+		ViewerClose:  Binding{"esc", "tab", "shift+tab"},
+		HistoryNext:  Binding{"shift+down", "shift+pgdown", "shift+pagedown", "alt+pgdown"},
+		HistoryPrev:  Binding{"shift+up", "shift+pgup", "shift+pageup", "alt+pgup"},
 	}
 }
 
-// KeymapFromConfig starts from DefaultKeymap and replaces each action whose
-// config value is set and differs from the config default. An unset action,
-// or one left at its config default, keeps the editor's own bindings.
-func KeymapFromConfig(cfg keybindings.Keybindings) Keymap {
-	k := DefaultKeymap()
+// KeymapFromConfigFor starts from DefaultKeymapFor(goos) and replaces each
+// action whose config value is set and differs from the config default. An
+// unset action, or one left at its config default, keeps the editor's own
+// bindings.
+func KeymapFromConfigFor(goos string, cfg keybindings.Keybindings) Keymap {
+	k := DefaultKeymapFor(goos)
 	defs := keybindings.DefaultKeybindings()
 	override := func(dst *Binding, value, def string) {
 		if value != "" && value != def {
@@ -127,6 +144,7 @@ func KeymapFromConfig(cfg keybindings.Keybindings) Keymap {
 	override(&k.FindPrev, cfg.FindPrev, defs.FindPrev)
 	override(&k.ViewerFind, cfg.ViewerFind, defs.ViewerFind)
 	override(&k.ViewerCopy, cfg.ViewerCopy, defs.ViewerCopy)
+	override(&k.ViewerFilter, cfg.ViewerFilter, defs.ViewerFilter)
 	override(&k.ViewerClose, cfg.ViewerClose, defs.ViewerClose)
 	override(&k.HistoryNext, cfg.HistoryNext, defs.HistoryNext)
 	override(&k.HistoryPrev, cfg.HistoryPrev, defs.HistoryPrev)
