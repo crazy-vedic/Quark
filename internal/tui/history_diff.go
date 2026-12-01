@@ -94,6 +94,8 @@ func (m Model) compareMarkedHistory() (Model, tea.Cmd) {
 	if m.executionReader == nil || m.activeRequest == nil {
 		return m.status("error", "History is unavailable"), nil
 	}
+	// A leftover success message would hide a load error.
+	m = m.clearStatus()
 	return m, loadHistoryDiffCmd(
 		m.ctx, m.executionReader, m.activeRequest.ID, m.historyMarks[0], m.historyMarks[1],
 	)
