@@ -30,6 +30,7 @@ quark import dir <dir> [--collection-name <name>] [--on-duplicate <action>]
 quark export <collection> <dir>
 quark export-postman <collection>
 quark export-har <Collection/Request>
+quark import-openapi <file> [--collection-name <name>] [--on-duplicate <action>]
 quark env list [<collection-id>]
 quark env create <collection-id> <name>
 quark env set <collection-id> <env-name> <key> <value>
@@ -206,6 +207,21 @@ quark export-har <Collection/Request>
 ```
 
 Prints the execution history of one saved request as a HAR 1.2 document on stdout, oldest entry first. Each entry shows the request as sent (including the auth header or API key query parameter) and the response. Failed sends carry the error in the entry `comment`. With no history, the document has no entries and a note is printed to stderr.
+
+## import-openapi
+
+**Source:** `internal/cli/import_openapi.go`, conversion in `internal/openapi/openapi.go`
+
+```
+quark import-openapi <file.json|file.yaml>
+```
+
+Imports an OpenAPI 3.x document (JSON or YAML). Swagger 2.0 is rejected. The root collection is named after `info.title`; each tag becomes a sub-collection (untagged operations stay at the root). The first server becomes `baseUrl` in the default environment, path parameters become `{{name}}` placeholders with their example values as defaults, and required query and header parameters are added with example values. JSON request bodies are generated from `example`, `examples` or the schema. Bearer, basic and API key security are mapped to Quark auth with `{{token}}`, `{{username}}`, `{{password}}` and `{{apiKey}}` placeholders; OAuth2 and OpenID Connect are not mapped, and each unmapped construct is printed as a warning.
+
+| Flag | Default | Description |
+|---|---|---|
+| `--collection-name`, `-n` | `info.title` | Override the collection name |
+| `--on-duplicate` | `duplicate` | Action when a root collection of that name exists: `duplicate` (saved as `Name 1`), `replace`, or `skip` |
 
 ## env
 
