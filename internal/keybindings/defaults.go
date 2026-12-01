@@ -32,29 +32,32 @@ func DefaultKeybindings() Keybindings {
 		SidebarImportPostman: "I",
 
 		// Request pane
-		EditURL:       "u",
-		MethodNext:    "m",
-		MethodPrev:    "M",
-		SendRequest:   "s",
-		EditBody:      "b",
-		EditHeaders:   "h",
-		RequestDelete: "d",
-		ExportCurl:    "x",
-		EditAuth:      "a",
-		ScheduleRun:   "S",
-		EnvOpen:       "e",
-		ClientCerts:   "C",
-		CertDown:      "j",
-		CertUp:        "k",
-		CertAdd:       "a",
-		CertEdit:      "e",
-		CertDelete:    "d",
-		CertClose:     "esc",
-		CertNextField: "tab",
-		CertPrevField: KeyShiftTab,
-		CertSave:      KeyEnter,
-		EnvNext:       "shift+right",
-		EnvPrev:       "shift+left",
+		EditURL:          "u",
+		MethodNext:       "m",
+		MethodPrev:       "M",
+		EditMethod:       "t",
+		SendRequest:      "s",
+		EditBody:         "b",
+		EditHeaders:      "h",
+		RequestDelete:    "d",
+		DuplicateRequest: "c",
+		ExportCurl:       "x",
+		EditAuth:         "a",
+		ScheduleRun:      "S",
+		ToggleRequest:    "T",
+		EnvOpen:          "e",
+		ClientCerts:      "C",
+		CertDown:         "j",
+		CertUp:           "k",
+		CertAdd:          "a",
+		CertEdit:         "e",
+		CertDelete:       "d",
+		CertClose:        "esc",
+		CertNextField:    "tab",
+		CertPrevField:    KeyShiftTab,
+		CertSave:         KeyEnter,
+		EnvNext:          "shift+right",
+		EnvPrev:          "shift+left",
 
 		// Env editor
 		EnvSave:            "s",
@@ -74,6 +77,8 @@ func DefaultKeybindings() Keybindings {
 		BodySave:    KeyEnter,
 		BodyNewline: KeyCtrlJ,
 		BodyCancel:  "esc",
+		// Ctrl+O ("open"): the text editor does not use it.
+		BodyExternalEditor: "ctrl+o",
 
 		// Header editor
 		HeaderDown:        "j",
@@ -149,13 +154,14 @@ func DefaultKeybindings() Keybindings {
 		DeleteWord:     "ctrl+w", // alt+backspace is also bound by the editor
 		Paste:          "ctrl+v",
 
-		FindOpen:    "ctrl+f", // cmd+f is also bound by the editor
-		FindNext:    KeyEnter,
-		FindPrev:    KeyShiftEnter, // shift+return and alt+enter are also bound
-		ViewerFind:  "f",
-		ViewerCopy:  "c",
-		ViewerClose: "esc", // tab and shift+tab are also bound
-		HistoryNext: "shift+pgdown",
-		HistoryPrev: "shift+pgup",
+		FindOpen:     "ctrl+f", // cmd+f is also bound by the editor
+		FindNext:     KeyEnter,
+		FindPrev:     KeyShiftEnter, // shift+return and alt+enter are also bound
+		ViewerFind:   "f",
+		ViewerCopy:   "c",
+		ViewerFilter: "|",
+		ViewerClose:  "esc", // tab and shift+tab are also bound
+		HistoryNext:  "shift+pgdown",
+		HistoryPrev:  "shift+pgup",
 	}
 }

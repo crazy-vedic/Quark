@@ -22,8 +22,10 @@ Constructed via `exec.New(transport, opts...)`:
 |---|---|
 | `WithTimeout(d)` | Per-request context timeout (default from config: 30s) |
 | `WithMaxResponseSize(n)` | Threshold for streaming to temp file |
+| `WithMaxDownload(n)` | Hard cap on total body size (default 1 GiB, `<= 0` = unlimited); wired from `http.max_download` |
 | `WithVariableResolver(fn)` | Env var lookup for `{{VAR}}` substitution |
 | `WithExecutionWriter(w)` | Persist execution history |
+| `WithHistoryBodyLimit(n)` | Bytes of each body stored in history (default 1 MiB) |
 | `WithPreRequestHooks(hooks)` | Pre-request chain |
 | `WithPostResponseHooks(hooks)` | Post-response chain |
 | `WithLogger(l)` | slog logger |
@@ -61,7 +63,9 @@ Errors returned only for:
 
 `recordExecution` uses `context.WithoutCancel(ctx)` so history is written even when the request context is cancelled. Stores full request snapshot + response metadata.
 
-For saved requests (`req.ID != ""`), history is written **synchronously inside `Execute()` before it returns** — including streamed large bodies (temp file is re-read into `response_body`). Mid-download crashes produce no history row. Unsaved TUI sends (`req.ID == ""`) skip history. Temp files are display offload only, not a crash-recovery journal.
+For saved requests (`req.ID != ""`), history is written **synchronously inside `Execute()` before it returns** — including streamed large bodies (the temp file is re-read into `response_body`, up to the limit below).
+
+History stores at most `DefaultHistoryBodyLimit` (1 MiB) of each body; `WithHistoryBodyLimit(n)` changes it (`n <= 0` stores whole bodies). A longer body is cut at a UTF-8 boundary, `response_body_truncated` is set, and `response_size` keeps the full size. Mid-download crashes produce no history row. Unsaved TUI sends (`req.ID == ""`) skip history. Temp files are display offload only, not a crash-recovery journal.
 
 ## URL Validation
 
@@ -85,6 +89,10 @@ Large bodies (over `maxResponseSize`):
 - Caller **must** call `ExecuteResult.Cleanup()` to remove temp file
 - TUI cleans up old temp files on new response (BUG-007); orphans after crashes are harmless
 
+Bodies larger than `maxDownload` (any path, in-memory or streamed) fail with
+`ErrDownloadTooLarge`; the copy reads at most `maxDownload+1` bytes and the
+partial temp file is removed. Any temp-file write/copy error also removes it.
+
 ## Variable Interpolation (`variables.go`)
 
 Postman-style syntax:
@@ -94,8 +102,15 @@ Postman-style syntax:
 | `{{VAR}}` | Named variable |
 | `{{1}}` | Positional variable (1-indexed) |
 | `{{1\|merchant_id}}` | Positional with named fallback |
+| `{{$guid}}`, `{{$randomUUID}}` | Random UUID v4, new on each use |
+| `{{$timestamp}}` | Current Unix time in seconds |
+| `{{$isoTimestamp}}` | Current UTC time, ISO 8601 with milliseconds |
+| `{{$randomInt}}` | Random integer from 0 to 1000 |
+| `\{{` | Escape: sends a literal `{{` (so `\{{x}}` sends `{{x}}`) |
 
-Applied to URL, headers, and body.
+Applied to URL, headers, body, and auth config. `$` variables are built in and
+resolve even with no environment active. A backslash directly before `{{` is
+the escape, so `C:\{{dir}}` sends `C:{{dir}}`. Only `\{{` is special.
 
 ### Resolution Precedence
 
@@ -153,8 +168,18 @@ type ExecuteResult struct {
     TempPath        string  // non-empty if body streamed to file
     ResponseTime    time.Duration
     ContentType     string
+    Timing          Timing // DNS, Connect, TLS, TTFB, Download, Reused
 }
 ```
+
+`Timing` (`timing.go`) is recorded with `net/http/httptrace` for every
+dispatch. It describes the final hop when redirects are followed (the
+recorder resets on each `GetConn`). TTFB is measured from the request being
+written to the first response byte; Download from the first byte to the end
+of the body read. Phases that did not happen (reused connection, plain http,
+IP literal) stay zero, and `Compact()` omits them. Transports that fire no
+trace hooks (test round-trippers) leave `Timing` zero. This is network
+timing; `internal/timing` is unrelated UI instrumentation.
 
 Methods: `Cleanup()` removes temp file if set.
 
@@ -175,7 +200,8 @@ Always use `errors.Is` for checks.
 
 1. Resolve collection/request by path
 2. Call `executor.Execute(ctx, req)`
-3. Print status, headers, body (or temp file notice)
+3. Print status, headers, body (or temp file notice); `--verbose` adds a
+   `Phases:` line on stderr from `ExecuteResult.Timing`
 4. Exit non-zero on execution error (not on 4xx/5xx)
 
 ## TUI Integration

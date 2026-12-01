@@ -15,8 +15,8 @@ func TestResolver_Default_Global(t *testing.T) {
 
 	tests := []struct {
 		key    string
-		mode   int
-		pane   int
+		mode   Mode
+		pane   Pane
 		want   string
 		wantOk bool
 	}{
@@ -613,7 +613,7 @@ func TestRecordBinding_TextSelectionConflictRejected(t *testing.T) {
 
 func TestResolver_JumpModeIsGlobalAndRebindable(t *testing.T) {
 	r := NewResolver(DefaultKeybindings())
-	for pane := 0; pane <= 2; pane++ {
+	for _, pane := range []Pane{PaneSidebar, PaneRequest, PaneResponse} {
 		action, ok := r.Resolve(0, pane, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}})
 		assert.True(t, ok, "pane %d", pane)
 		assert.Equal(t, ActionJumpMode, action, "pane %d", pane)
@@ -636,4 +636,65 @@ func TestValidate_JumpModeKeyConflicts(t *testing.T) {
 	conflicts := Validate(binds)
 	require.Contains(t, conflicts, "j")
 	assert.Contains(t, conflicts["j"], ActionJumpMode)
+}
+
+func TestResolver_BodyExternalEditor(t *testing.T) {
+	r := NewResolver(DefaultKeybindings())
+	got, ok := r.Resolve(4, 0, tea.KeyMsg{Type: tea.KeyCtrlO})
+	assert.True(t, ok)
+	assert.Equal(t, ActionBodyExternalEditor, got)
+
+	binds := DefaultKeybindings()
+	binds.BodyExternalEditor = "ctrl+g"
+	r = NewResolver(binds)
+	got, ok = r.Resolve(4, 0, tea.KeyMsg{Type: tea.KeyCtrlG})
+	assert.True(t, ok)
+	assert.Equal(t, ActionBodyExternalEditor, got)
+	_, ok = r.Resolve(4, 0, tea.KeyMsg{Type: tea.KeyCtrlO})
+	assert.False(t, ok)
+
+	// An unset binding disables the action instead of mapping "" to it.
+	binds.BodyExternalEditor = ""
+	r = NewResolver(binds)
+	_, ok = r.Resolve(4, 0, tea.KeyMsg{Type: tea.KeyCtrlO})
+	assert.False(t, ok)
+}
+
+func TestResolver_ToggleRequestBinding(t *testing.T) {
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("T")}
+
+	r := NewResolver(DefaultKeybindings())
+	got, ok := r.Resolve(0, 1, msg)
+	assert.True(t, ok)
+	assert.Equal(t, ActionToggleRequest, got, "request pane")
+	got, ok = r.Resolve(0, 0, msg)
+	assert.True(t, ok)
+	assert.Equal(t, ActionToggleRequest, got, "sidebar")
+	_, ok = r.Resolve(0, 2, msg)
+	assert.False(t, ok, "response pane does not toggle requests")
+
+	binds := DefaultKeybindings()
+	binds.ToggleRequest = "Z"
+	r = NewResolver(binds)
+	_, ok = r.Resolve(0, 1, msg)
+	assert.False(t, ok, "the old key is released after rebinding")
+	got, ok = r.Resolve(0, 1, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("Z")})
+	assert.True(t, ok)
+	assert.Equal(t, ActionToggleRequest, got)
+
+	assert.Empty(t, Validate(DefaultKeybindings()), "the default key must not clash")
+}
+
+func TestResolver_DuplicateRequestBinding(t *testing.T) {
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c")}
+	r := NewResolver(DefaultKeybindings())
+	got, ok := r.Resolve(0, 1, msg)
+	assert.True(t, ok)
+	assert.Equal(t, ActionDuplicateRequest, got, "request pane")
+	got, ok = r.Resolve(0, 0, msg)
+	assert.True(t, ok)
+	assert.Equal(t, ActionDuplicateRequest, got, "sidebar")
+	_, ok = r.Resolve(0, 2, msg)
+	assert.False(t, ok, "response pane does not duplicate requests")
+	assert.Empty(t, Validate(DefaultKeybindings()), "the default key must not clash")
 }
