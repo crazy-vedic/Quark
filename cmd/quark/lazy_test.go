@@ -47,7 +47,10 @@ func TestLazyCommandsExposeExactlyTheRealCommands(t *testing.T) {
 		"schedule":       {lazyScheduleCmd},
 		"import":         {lazyImportCmd},
 		"import-postman": {lazyImportPostmanCmd},
+		"export-postman": {lazyExportPostmanCmd},
+		"export-har":     {lazyExportHARCmd},
 		"env":            {lazyEnvCmd},
+		"export":         {lazyExportCmd},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {

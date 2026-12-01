@@ -32,88 +32,92 @@ var ansiEscape = regexp.MustCompile(
 func stripANSI(s string) string { return ansiEscape.ReplaceAllString(s, "") }
 
 var helpActionLabels = map[string]string{
-	"quit":                          "quit",
-	"help":                          "help",
-	keybindings.ActionSearch:        keybindings.ActionSearch,
-	keybindings.ActionFocusSidebar:  "focus sidebar",
-	keybindings.ActionFocusRequest:  "focus request",
-	keybindings.ActionFocusResponse: "focus response",
-	keybindings.ActionClientCerts:   "client certificates",
-	keybindings.ActionImportCurl:    "import curl",
-	keybindings.ActionImportPostman: "import Postman collection",
-	keybindings.ActionImportParse:   "parse curl",
-	"pane_next":                     "next pane",
-	"pane_prev":                     "prev pane",
-	"sidebar_down":                  helpLabelMoveDown,
-	"sidebar_up":                    helpLabelMoveUp,
-	"sidebar_expand":                "expand",
-	"sidebar_collapse":              "collapse",
-	"sidebar_add_request":           "new request",
-	"sidebar_add":                   "new collection",
-	"sidebar_delete":                "delete collection",
-	"sidebar_rename":                "rename collection",
-	keybindings.ActionEditURL:       "edit url",
-	keybindings.ActionMethodNext:    "next method",
-	keybindings.ActionMethodPrev:    "prev method",
-	keybindings.ActionSendRequest:   "send request",
-	keybindings.ActionEditBody:      "edit body",
-	keybindings.ActionEditHeaders:   "edit headers",
-	"edit_auth":                     "edit auth",
-	keybindings.ActionScheduleRun:   "schedule request",
-	keybindings.ActionExportCurl:    "copy as curl",
-	"response_down":                 "next history item",
-	"response_up":                   "prev history item",
-	"response_retry":                "retry request",
-	"response_mark":                 "mark history entry",
-	"response_diff":                 "compare marked entries",
-	actionTabBody:                   "show body",
-	actionTabHeaders:                "show headers",
-	actionTabRaw:                    "show raw",
-	actionTabNext:                   "next view",
-	actionTabPrev:                   "prev view",
-	"search_select":                 "select result",
-	"search_down":                   helpLabelMoveDown,
-	"search_up":                     helpLabelMoveUp,
-	"search_cancel":                 "close search",
-	actionHelpClose:                 "close help",
-	"help_down":                     helpLabelMoveDown,
-	"help_up":                       helpLabelMoveUp,
-	"help_edit":                     "edit binding",
-	"help_reset":                    "reset binding",
-	"help_reset_all":                "reset all bindings",
-	"help_unbind":                   "unbind key",
-	"import_confirm":                "import request",
-	keybindings.ActionImportCancel:  "cancel import",
-	"env_save":                      "save env",
-	"env_cancel":                    "close env editor",
-	"env_create":                    "new environment",
-	"env_tab_next":                  "next env tab",
-	"env_tab_prev":                  "prev env tab",
-	"env_down":                      helpLabelMoveDown,
-	"env_up":                        helpLabelMoveUp,
-	"env_add":                       "add variable",
-	"env_delete":                    "delete variable",
-	"env_edit":                      "edit variable",
-	"env_edit_confirm":              "confirm edit",
-	"env_edit_switch_field":         "switch field",
-	"body_save":                     "save body",
-	"body_newline":                  "insert newline",
-	"body_cancel":                   "cancel body edit",
-	"header_down":                   helpLabelMoveDown,
-	"header_up":                     helpLabelMoveUp,
-	"header_add":                    "add header",
-	"header_delete":                 "delete header",
-	"header_edit":                   "edit header",
-	"header_save":                   "save headers",
-	"header_cancel":                 "cancel header edit",
-	"header_switch_field":           "switch field",
-	"auth_down":                     helpLabelMoveDown,
-	"auth_up":                       helpLabelMoveUp,
-	"auth_edit":                     "edit auth row",
-	"auth_save":                     "save auth",
-	"auth_cancel":                   "cancel auth edit",
-	"auth_option_next":              "next option",
-	"auth_option_prev":              "prev option",
+	"quit":                               "quit",
+	"help":                               "help",
+	keybindings.ActionSearch:             keybindings.ActionSearch,
+	keybindings.ActionFocusSidebar:       "focus sidebar",
+	keybindings.ActionFocusRequest:       "focus request",
+	keybindings.ActionFocusResponse:      "focus response",
+	keybindings.ActionClientCerts:        "client certificates",
+	keybindings.ActionImportCurl:         "import curl",
+	keybindings.ActionImportPostman:      "import Postman collection",
+	keybindings.ActionImportParse:        "parse curl",
+	"pane_next":                          "next pane",
+	"pane_prev":                          "prev pane",
+	"sidebar_down":                       helpLabelMoveDown,
+	"sidebar_up":                         helpLabelMoveUp,
+	"sidebar_expand":                     "expand",
+	"sidebar_collapse":                   "collapse",
+	"sidebar_add_request":                "new request",
+	"sidebar_add":                        "new collection",
+	"sidebar_delete":                     "delete collection",
+	"sidebar_rename":                     "rename collection",
+	keybindings.ActionEditURL:            "edit url",
+	keybindings.ActionMethodNext:         "next method",
+	keybindings.ActionMethodPrev:         "prev method",
+	keybindings.ActionEditMethod:         "edit method",
+	keybindings.ActionSendRequest:        "send request",
+	keybindings.ActionEditBody:           "edit body",
+	keybindings.ActionEditHeaders:        "edit headers",
+	"edit_auth":                          "edit auth",
+	keybindings.ActionScheduleRun:        "schedule request",
+	keybindings.ActionDuplicateRequest:   "duplicate request",
+	keybindings.ActionToggleRequest:      "enable/disable request",
+	keybindings.ActionExportCurl:         "copy as curl",
+	"response_down":                      "next history item",
+	"response_up":                        "prev history item",
+	"response_retry":                     "retry request",
+	"response_mark":                      "mark history entry",
+	"response_diff":                      "compare marked entries",
+	actionTabBody:                        "show body",
+	actionTabHeaders:                     "show headers",
+	actionTabRaw:                         "show raw",
+	actionTabNext:                        "next view",
+	actionTabPrev:                        "prev view",
+	"search_select":                      "select result",
+	"search_down":                        helpLabelMoveDown,
+	"search_up":                          helpLabelMoveUp,
+	"search_cancel":                      "close search",
+	actionHelpClose:                      "close help",
+	"help_down":                          helpLabelMoveDown,
+	"help_up":                            helpLabelMoveUp,
+	"help_edit":                          "edit binding",
+	"help_reset":                         "reset binding",
+	"help_reset_all":                     "reset all bindings",
+	"help_unbind":                        "unbind key",
+	"import_confirm":                     "import request",
+	keybindings.ActionImportCancel:       "cancel import",
+	"env_save":                           "save env",
+	"env_cancel":                         "close env editor",
+	"env_create":                         "new environment",
+	"env_tab_next":                       "next env tab",
+	"env_tab_prev":                       "prev env tab",
+	"env_down":                           helpLabelMoveDown,
+	"env_up":                             helpLabelMoveUp,
+	"env_add":                            "add variable",
+	"env_delete":                         "delete variable",
+	"env_edit":                           "edit variable",
+	"env_edit_confirm":                   "confirm edit",
+	"env_edit_switch_field":              "switch field",
+	"body_save":                          "save body",
+	"body_newline":                       "insert newline",
+	"body_cancel":                        "cancel body edit",
+	keybindings.ActionBodyExternalEditor: "edit body in $EDITOR",
+	"header_down":                        helpLabelMoveDown,
+	"header_up":                          helpLabelMoveUp,
+	"header_add":                         "add header",
+	"header_delete":                      "delete header",
+	"header_edit":                        "edit header",
+	"header_save":                        "save headers",
+	"header_cancel":                      "cancel header edit",
+	"header_switch_field":                "switch field",
+	"auth_down":                          helpLabelMoveDown,
+	"auth_up":                            helpLabelMoveUp,
+	"auth_edit":                          "edit auth row",
+	"auth_save":                          "save auth",
+	"auth_cancel":                        "cancel auth edit",
+	"auth_option_next":                   "next option",
+	"auth_option_prev":                   "prev option",
 }
 
 const (
@@ -160,6 +164,8 @@ func (m Model) View() string {
 			out = m.viewClientCertModal()
 		case postmanImportMode:
 			out = m.viewPostmanImportModal()
+		case overdueRunsMode:
+			out = m.viewOverdueRunsModal()
 		default:
 			out = m.viewByDim()
 		}
@@ -358,10 +364,19 @@ func (m Model) viewSidebar(w, h int) string {
 			innerW := max(1, w-2)
 			badge := m.methodBadge(req.Method)
 			nameWidth := innerW - lipgloss.Width(cursor) - lipgloss.Width(badge) - 1
-			line := cursor + badge + " " + truncate(req.Name, nameWidth)
-			if isSelected {
+			label := req.Name
+			if req.Disabled {
+				label += " (off)"
+			}
+			line := cursor + badge + " " + truncate(label, nameWidth)
+			switch {
+			case isSelected && req.Disabled:
+				line = lipgloss.NewStyle().Foreground(m.styles.info).Faint(true).Render(line)
+			case isSelected:
 				line = lipgloss.NewStyle().Foreground(m.styles.info).Render(line)
-			} else {
+			case req.Disabled:
+				line = m.styles.mutedStyle.Faint(true).Render(line)
+			default:
 				line = m.styles.mutedStyle.Render(line)
 			}
 			sb.WriteString(line)
@@ -394,6 +409,13 @@ func (m Model) renderMethodBadge(method string) string {
 		method = "GET"
 	}
 	return m.styles.methodStyle.Render(fmt.Sprintf(" %s ", method))
+}
+
+// renderMethodInput draws the typed method in the badge slot.
+func (m Model) renderMethodInput() string {
+	in := m.methodInput
+	in.Width = methodInputWidth
+	return m.styles.methodStyle.Render(" " + in.View() + " ")
 }
 
 func (m Model) renderSendButton() string {
@@ -502,7 +524,11 @@ func (m Model) viewRequestPane(w, h int) string {
 	if m.activeRequest != nil && strings.TrimSpace(m.activeRequest.Name) != "" {
 		titleLabel = "Request " + truncate(m.activeRequest.Name, max(12, w/2))
 	}
+	if m.activeRequest != nil && m.activeRequest.Disabled {
+		titleLabel += " (disabled)"
+	}
 	titleLine := m.styles.titleStyle.Render(titleLabel)
+	past, showingPast := m.pastRunRequest()
 	rightChrome := m.renderRequestTitleRightChrome()
 	padding := w - 2 - lipgloss.Width(titleLine) - lipgloss.Width(rightChrome)
 	if padding < 0 {
@@ -511,7 +537,14 @@ func (m Model) viewRequestPane(w, h int) string {
 	top = append(top, titleLine+strings.Repeat(" ", padding)+rightChrome)
 
 	// Method badge + URL on one line — truncate URL to available width.
-	badge := m.renderMethodBadge(m.method)
+	method := m.method
+	if showingPast {
+		method = past.Method
+	}
+	badge := m.renderMethodBadge(method)
+	if m.activeField == methodField {
+		badge = m.renderMethodInput()
+	}
 	badgeW := lipgloss.Width(badge)
 	urlAvail := w - badgeW - 4 // padding around badge/url
 	if urlAvail < 1 {
@@ -530,6 +563,9 @@ func (m Model) viewRequestPane(w, h int) string {
 		}
 	} else {
 		urlVal := m.urlInput.Value()
+		if showingPast {
+			urlVal = past.URL
+		}
 		if urlVal == "" {
 			urlDisplay = m.styles.mutedStyle.Render(
 				"press " + m.renderHintKeys(
@@ -549,7 +585,7 @@ func (m Model) viewRequestPane(w, h int) string {
 	if m.activeRequest != nil {
 		authLabel := m.styles.mutedStyle.Render("  Auth: ")
 		authSummary := truncate(
-			newAuthEditor(m.activeRequest).summary(),
+			newAuthEditor(m.shownRequest()).summary(),
 			max(1, w-2-lipgloss.Width("  Auth: ")),
 		)
 		top = append(
@@ -563,6 +599,12 @@ func (m Model) viewRequestPane(w, h int) string {
 				top = append(top, warning)
 			}
 		}
+	}
+
+	if showingPast {
+		top = append(top, m.styles.warnStyle.Render(
+			"  "+truncate(m.pastRunLabel(), max(1, w-4)),
+		))
 	}
 
 	top = append(top, "")
@@ -720,6 +762,9 @@ func (m Model) requestBodyPreviewContent(parent ...*timing.Span) string {
 	}()
 	if m.activeRequest == nil {
 		return ""
+	}
+	if past, ok := m.pastRunRequest(); ok {
+		return fullRequestPreview(past)
 	}
 	if m.activeRequest.Body != "" {
 		lines := strings.Split(m.activeRequest.Body, "\n")
@@ -880,7 +925,7 @@ func (m Model) viewResponsePane(w, h int) string {
 		sb.WriteString(m.viewExecutionStatus(currentExec))
 		sb.WriteString("\n")
 	} else {
-		sb.WriteString(m.viewLiveResponseStatus())
+		sb.WriteString(m.viewLiveResponseStatus(max(1, w-2)))
 		sb.WriteString("\n")
 	}
 
@@ -904,42 +949,10 @@ func (m Model) viewResponsePane(w, h int) string {
 	if bodyLines < 0 {
 		bodyLines = 0
 	}
-
-	// Tab content is formatted lazily by the scrollable component.
-	var formatBody func() string
-	if currentExec != nil {
-		switch m.responseTab {
-		case bodyTab:
-			formatBody = func() string { return m.viewExecutionBody(currentExec, timingSpan) }
-		case headersTab:
-			formatBody = func() string { return m.viewExecutionHeaders(currentExec) }
-		case rawTab:
-			formatBody = func() string { return m.viewExecutionRawBody(currentExec) }
-		}
-	} else if r := m.response; r != nil {
-		switch m.responseTab {
-		case bodyTab:
-			formatBody = func() string { return m.viewResponseBody(timingSpan) }
-		case headersTab:
-			formatBody = m.viewResponseHeaders
-		case rawTab:
-			formatBody = func() string {
-				if r.Body != nil {
-					return stripANSI(string(r.Body))
-				}
-				if r.TempPath != "" {
-					return m.styles.mutedStyle.Render(fmt.Sprintf("[streamed → %s]", r.TempPath))
-				}
-				return ""
-			}
-		}
-	}
-	// Body/Raw content is owned by a scrollable text component. Keep the
-	// response history popup as a separate column, but let wheel and arrows
-	// move through the body instead of changing history.
-	m.responseText.SetDebugLog(m.debugLog, "response")
-	m.responseText.SetTiming(m.timing)
-	m.responseText.SetFormattedContent(m.responseTextSourceKey(), formatBody, timingSpan)
+	// Body/Raw content is owned by a scrollable text component, which formats it
+	// lazily. Keep the response history popup as a separate column, but let
+	// wheel and arrows move through the body instead of changing history.
+	m.setResponseTextContent(timingSpan)
 
 	popup := m.viewExecutionHistoryPopup(w, bodyLines)
 	if popup != "" && w >= 64 {
@@ -981,7 +994,11 @@ func (m Model) requestBodyPreviewSourceKey() string {
 	// The active request is edited in place, so identity alone is not enough to
 	// invalidate the formatted preview cache. Keep the key bounded while making
 	// body/header edits visible on the next render.
-	source := m.activeRequest.Body + "\x00" + m.activeRequest.Headers
+	shown := m.shownRequest()
+	source := shown.Body + "\x00" + shown.Headers
+	if _, ok := m.pastRunRequest(); ok {
+		source += "\x00past:" + m.selectedExecution().ID
+	}
 	digest := sha256.Sum256([]byte(source))
 	return fmt.Sprintf("request:%p:%s:%x", m.activeRequest, m.activeRequest.ID, digest[:8])
 }
@@ -1040,7 +1057,7 @@ func (m Model) formatResponseTextContent(parent ...*timing.Span) string {
 				return stripANSI(string(r.Body))
 			}
 			if r.TempPath != "" {
-				return m.styles.mutedStyle.Render(fmt.Sprintf("[streamed â†’ %s]", r.TempPath))
+				return m.styles.mutedStyle.Render(fmt.Sprintf("[streamed → %s]", r.TempPath))
 			}
 		}
 	}
@@ -1081,7 +1098,7 @@ func (m Model) viewTabBar(maxWidth int) string {
 		}[t.id]
 		label := fmt.Sprintf(
 			"[%s] %s",
-			keybindings.FormatKey(keybindings.GetAction(m.cfg.Keybindings, action)),
+			keybindings.FormatKey(m.goos, keybindings.GetAction(m.cfg.Keybindings, action)),
 			t.label,
 		)
 		if m.responseTab == t.id {
@@ -1151,7 +1168,10 @@ func (m Model) viewingHistoricalExecution() bool {
 	return len(m.executions) > 1 && m.execCursor > 0
 }
 
-func (m Model) viewLiveResponseStatus() string {
+// viewLiveResponseStatus renders the status line for the live response. The
+// timing breakdown (DNS, connect, TLS, TTFB, download) is appended when it
+// fits in maxWidth, so the line never wraps and steals a body row.
+func (m Model) viewLiveResponseStatus(maxWidth int) string {
 	r := m.response
 	statusColor := m.styles.goodStyle
 	if r.StatusCode >= 400 {
@@ -1159,8 +1179,15 @@ func (m Model) viewLiveResponseStatus() string {
 	} else if r.StatusCode >= 300 {
 		statusColor = m.styles.warnStyle
 	}
+	summary := fmt.Sprintf("%v  %d bytes", r.Duration.Round(time.Millisecond), r.Size)
+	if phases := r.Timing.Compact(); phases != "" {
+		withPhases := summary + "  (" + phases + ")"
+		if lipgloss.Width(fmt.Sprintf("  %s  %s", r.Status, withPhases)) <= maxWidth {
+			summary = withPhases
+		}
+	}
 	return statusColor.Render(fmt.Sprintf("  %s", r.Status)) +
-		"  " + m.styles.mutedStyle.Render(fmt.Sprintf("%v  %d bytes", r.Duration.Round(1_000_000), r.Size))
+		"  " + m.styles.mutedStyle.Render(summary)
 }
 
 func (m Model) viewExecutionStatus(ex *domain.Execution) string {
@@ -2081,7 +2108,7 @@ func (m Model) viewHelp() string {
 	}
 
 	if m.helpEditState == helpConfirmResetAll {
-		diffs := helpResetAllDiffs(m.cfg.Keybindings)
+		diffs := helpResetAllDiffs(m.goos, m.cfg.Keybindings)
 		sb.WriteString(m.styles.warnStyle.Render("  Reset all keybindings to defaults?") + "\n\n")
 		sb.WriteString(
 			m.styles.mutedStyle.Render(
@@ -2094,8 +2121,11 @@ func (m Model) viewHelp() string {
 		sb.WriteString("\n" + m.styles.mutedStyle.Render(
 			fmt.Sprintf(
 				"  [%s] confirm  [%s] cancel",
-				keybindings.FormatKey("enter"),
-				keybindings.FormatKey(keybindings.GetAction(m.cfg.Keybindings, actionHelpClose)),
+				keybindings.FormatKey(m.goos, "enter"),
+				keybindings.FormatKey(
+					m.goos,
+					keybindings.GetAction(m.cfg.Keybindings, actionHelpClose),
+				),
 			),
 		))
 
@@ -2364,7 +2394,7 @@ func (m Model) hintKeys(actions []string, includeAliases bool) []string {
 	for i, action := range actions {
 		showAliases := includeAliases && i == 0 && len(actions) == 1
 		for _, key := range keybindings.HintKeys(m.cfg.Keybindings, action, showAliases) {
-			keys = append(keys, keybindings.FormatKey(key))
+			keys = append(keys, keybindings.FormatKey(m.goos, key))
 		}
 	}
 	return dedupeHintKeys(keys)

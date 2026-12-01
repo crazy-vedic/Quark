@@ -280,6 +280,12 @@ func deliver(t *testing.T, m tui.Model, cmd tea.Cmd) tui.Model {
 
 var routingCases = []routeCase{
 	{
+		name:    "methodInput",
+		open:    func(*testing.T) tui.Model { return pasteFixture("").WithMethodEdit() },
+		deliver: deliver,
+		value:   tui.Model.MethodInputValue,
+	},
+	{
 		name:    "urlInput",
 		open:    func(*testing.T) tui.Model { return pasteFixture("") },
 		deliver: deliver,
@@ -290,6 +296,12 @@ var routingCases = []routeCase{
 		open:    func(*testing.T) tui.Model { return pasteFixture("").WithBodyEdit() },
 		deliver: deliver,
 		value:   tui.Model.BodyValue,
+	},
+	{
+		name:    "viewerFilter.input",
+		open:    func(*testing.T) tui.Model { return pasteFixture("").WithViewerFilterEdit("") },
+		deliver: deliver,
+		value:   tui.Model.ViewerFilterValue,
 	},
 	{
 		name:    "searchInput",
