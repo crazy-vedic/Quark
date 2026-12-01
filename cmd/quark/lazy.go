@@ -231,6 +231,10 @@ func lazyExportHARCmd(rt func() (*runtime, error)) *cobra.Command {
 	})
 }
 
+func lazyImportOpenAPICmd(rt func() (*runtime, error)) *cobra.Command {
+	return lazyCommand(rt, func(r *runtime) *cobra.Command { return cli.NewImportOpenAPICmd(r.st) })
+}
+
 func lazyExportCmd(rt func() (*runtime, error)) *cobra.Command {
 	return lazyCommand(rt, func(r *runtime) *cobra.Command { return cli.NewExportCmd(r.st) })
 }
