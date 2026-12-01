@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -152,7 +153,7 @@ func TestCommandAndEnvironmentBranches(t *testing.T) {
 	require.Equal(t, normalMode, m.mode)
 	_, _ = m.handleNormalKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
 	_, _ = m.handleHelpKey(tea.KeyMsg{Type: tea.KeyEsc})
-	require.Empty(t, helpResetAllDiffs(keybindings.DefaultKeybindings()))
+	require.Empty(t, helpResetAllDiffs(runtime.GOOS, keybindings.DefaultKeybindings()))
 	cfg := config.Default(t.TempDir())
 	require.Equal(t,
 		"Ctrl+V: read clipboard   Ctrl+S: parse   Esc: cancel",
@@ -249,11 +250,11 @@ func TestModelCommands(t *testing.T) {
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	require.Nil(t, scheduleWakeAfterCmd(cancelled, time.Second, 1)())
-	require.Nil(t, scheduleNextWakeCmd(ctx, nil, nil, time.Now, 1)())
+	require.Nil(t, scheduleNextWakeCmd(ctx, nil, nil, time.Now, 1, nil)())
 	require.Equal(t, "scheduled request", scheduledRunName(ctx, nil, nil))
 	require.Equal(t, req.Name, scheduledRunName(ctx, st, &domain.ScheduledRun{RequestID: req.ID}))
 	require.Equal(t, "Interaction / Get", scheduledRunSuccessLabel(ctx, st, req))
-	dueRunsCmd := executeDueScheduledRunsCmd(ctx, nil, nil, nil, nil, nil, nil, nil, time.Now)
+	dueRunsCmd := executeDueScheduledRunsCmd(ctx, nil, nil, nil, nil, nil, nil, nil, time.Now, nil)
 	require.NotNil(t, dueRunsCmd())
 	_, cmd := interactionModel().armScheduleTimer()
 	require.Nil(t, cmd)
@@ -285,9 +286,12 @@ func (f failingRequestReader) ListRequests(context.Context, string) ([]*domain.R
 	return nil, errors.New("requests")
 }
 func (f failingRequestReader) ListExecutionsByRequest(
-	context.Context, string,
+	context.Context, string, int,
 ) ([]*domain.Execution, error) {
 	return nil, errors.New("history")
+}
+func (f failingRequestReader) GetExecution(context.Context, string) (*domain.Execution, error) {
+	return nil, errors.New("history body")
 }
 
 type failingActiveEnvironmentStore struct{}
@@ -583,7 +587,7 @@ func TestViewPaneStates(t *testing.T) {
 		Warnings: []string{"review this import"},
 	}
 	require.NotEmpty(t, m.viewImportModal())
-	require.NotEmpty(t, m.viewLiveResponseStatus())
+	require.NotEmpty(t, m.viewLiveResponseStatus(80))
 	m.response = nil
 	m.executions = []*domain.Execution{
 		{
@@ -668,7 +672,7 @@ func TestUpdateMessageDispatchBranches(t *testing.T) {
 	messages := []tea.Msg{
 		themeWatchTickMsg{},
 		textedit.PasteResultMsg{Err: errors.New("clipboard")},
-		postmanImportResultMsg{output: " imported ", err: errors.New("import failed")},
+		postmanImportResultMsg{err: errors.New("import failed")},
 		tea.WindowSizeMsg{Width: 80, Height: 24},
 		softWindowSizeMsg{Width: 90, Height: 30},
 		collectionsLoadedMsg{collections: []*domain.Collection{collection}},
@@ -711,7 +715,7 @@ func TestUpdateMessageDispatchBranches(t *testing.T) {
 	postmanModel := base
 	postmanModel.mode = postmanImportMode
 	postmanModel.postmanBusy = true
-	updated, cmd := postmanModel.Update(postmanImportResultMsg{output: " done "})
+	updated, cmd := postmanModel.Update(postmanImportResultMsg{})
 	require.False(t, updatedCertificateModel(t, updated).postmanBusy)
 	require.Nil(t, cmd)
 

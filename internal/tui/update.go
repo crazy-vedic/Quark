@@ -199,11 +199,13 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case externalEditorDoneMsg:
+		return m.handleExternalEditorDone(msg), nil
+
 	case postmanImportResultMsg:
 		m.postmanBusy = false
-		m.postmanOutput = strings.TrimSpace(msg.output)
+		m.postmanOutput = formatPostmanImportResult(msg.result, msg.err)
 		if msg.err != nil {
-			m.postmanOutput = strings.TrimSpace(m.postmanOutput + "\n" + msg.err.Error())
 			return m, nil
 		}
 		if m.lister != nil {
@@ -365,6 +367,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case viewerFilterResultMsg:
+		return m.applyViewerFilterResult(msg), nil
+
 	case viewerClipboardMsg:
 		if msg.err != nil {
 			m.statusErr = "Copy failed: " + msg.err.Error()
@@ -386,6 +391,18 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.executions = msg.executions
 		m.execCursor = 0
+		return m, nil
+
+	case executionBodyLoadedMsg:
+		if m.activeRequest == nil || msg.execution == nil || msg.requestID != m.activeRequest.ID {
+			return m, nil
+		}
+		for i, ex := range m.executions {
+			if ex.ID == msg.execution.ID {
+				m.executions[i] = msg.execution
+				break
+			}
+		}
 		return m, nil
 
 	case tea.KeyMsg:
@@ -464,6 +481,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.handleClientCertKey(msg)
 		case postmanImportMode:
 			return m.handlePostmanImportKey(msg)
+		case overdueRunsMode:
+			return m.handleOverdueRunsKey(msg)
 		default:
 			return m.handleNormalKey(msg)
 		}
@@ -559,7 +578,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.activeEnvStore,
 			m.activeEnv,
 			m.now,
+			m.deferredRuns,
 		)
+	case overdueScheduledRunsMsg:
+		return m.openOverdueRuns(msg.runs), nil
+	case overdueRunsCancelledMsg:
+		return m.applyOverdueRunsCancelled(msg)
 	case scheduledRunBackgroundResultMsg:
 		m, historyCmd := m.applyScheduledRunBackgroundResult(msg)
 		m, timerCmd := m.armScheduleTimer()
@@ -570,6 +594,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.activeField == urlField {
 		var cmd tea.Cmd
 		m.urlInput, cmd = m.urlInput.Update(msg)
+		return m, cmd
+	}
+	if m.activeField == methodField {
+		var cmd tea.Cmd
+		m.methodInput, cmd = m.methodInput.Update(msg)
 		return m, cmd
 	}
 	if m.mode == importMode && m.importPreview == nil {
@@ -715,7 +744,8 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	if action, ok := m.resolver.Resolve(0, int(m.focus), msg); ok {
+	pane := keybindings.Pane(m.focus)
+	if action, ok := m.resolver.Resolve(keybindings.ModeNormal, pane, msg); ok {
 		return m.dispatchNormalAction(action)
 	}
 	// Key didn't map to any action — intentional no-op.
@@ -793,7 +823,9 @@ func (m Model) dispatchNormalAction(action string) (tea.Model, tea.Cmd) {
 // handleSidebarAction is the action-based version of handleSidebarKey.
 func (m Model) handleSidebarAction(action string) (tea.Model, tea.Cmd) {
 	switch action {
-	case keybindings.ActionDeleteRequest:
+	case keybindings.ActionDeleteRequest,
+		keybindings.ActionDuplicateRequest,
+		keybindings.ActionToggleRequest:
 		return m.handleRequestAction(action)
 	case "cursor_down":
 		return m.sidebarDown()
@@ -861,6 +893,11 @@ func (m Model) handleSidebarAction(action string) (tea.Model, tea.Cmd) {
 
 // handleRequestAction is the action-based version of handleRequestKey.
 func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
+	// Every request action except a history replay uses the saved request,
+	// so show that again first.
+	if action != "retry_request" {
+		m = m.leavePastRun()
+	}
 	switch action {
 	case keybindings.ActionDeleteRequest:
 		var req *domain.Request
@@ -878,16 +915,27 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 		m, cmd := m.enterCollectionPrompt(promptDeleteTiny, req.ID)
 		m.promptTargetCollectionID = req.CollectionID
 		return m, cmd
+	case keybindings.ActionDuplicateRequest:
+		req := m.selectedStoredRequest()
+		if req == nil || req.ID == "" {
+			return m.status("error", "Select a saved request first"), nil
+		}
+		return m.duplicateRequest(req)
+	case keybindings.ActionToggleRequest:
+		return m.toggleRequestEnabled()
 	case keybindings.ActionEditURL:
 		return m.beginURLEdit()
 	case keybindings.ActionMethodNext:
 		return m.cycleMethod(nextMethod)
 	case keybindings.ActionMethodPrev:
 		return m.cycleMethod(prevMethod)
+	case keybindings.ActionEditMethod:
+		return m.beginMethodEdit()
 	case keybindings.ActionSendRequest:
 		if m.loading || m.executor == nil {
 			return m, nil
 		}
+
 		req := m.activePaneRequest()
 		return m.startRequest(req)
 	case keybindings.ActionScheduleRun:
@@ -896,7 +944,7 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 		if m.activeRequest == nil {
 			return m.status("error", "Select a request first"), nil
 		}
-		command, err := curl.ExportRequest(m.activeRequest)
+		command, err := curl.ExportRequest(m.activeRequest, curl.WithFileBaseDir(m.configDir))
 		if err != nil {
 			return m.status("error", "Export curl: "+err.Error()), nil
 		}
@@ -930,10 +978,12 @@ func (m Model) handleResponseAction(action string, parent ...*timing.Span) (tea.
 	case "history_next":
 		if m.execCursor < len(m.executions)-1 {
 			m.execCursor++
+			return m, m.loadSelectedExecutionBodyCmd()
 		}
 	case "history_prev":
 		if m.execCursor > 0 {
 			m.execCursor--
+			return m, m.loadSelectedExecutionBodyCmd()
 		}
 	case "retry_request":
 		if m.loading || m.executor == nil {
@@ -977,26 +1027,14 @@ type executionRequestSnapshot struct {
 
 func (m Model) retryableRawRequest() (*domain.Request, error) {
 	if ex := m.selectedExecution(); ex != nil {
-		var snapshot executionRequestSnapshot
-		if err := json.Unmarshal([]byte(ex.RequestSnapshot), &snapshot); err != nil {
+		req, err := snapshotRequest(ex)
+		if err != nil {
 			return nil, fmt.Errorf("retry unavailable: invalid execution snapshot")
 		}
 
-		req := &domain.Request{
-			ID:         ex.RequestID,
-			Method:     snapshot.Method,
-			URL:        snapshot.URL,
-			Headers:    snapshot.Headers,
-			AuthType:   snapshot.AuthType,
-			AuthConfig: snapshot.AuthConfig,
-			Body:       snapshot.Body,
-		}
 		if m.activeRequest != nil {
 			req.CollectionID = m.activeRequest.CollectionID
 			req.Name = m.activeRequest.Name
-		}
-		if req.Method == "" {
-			req.Method = "GET"
 		}
 		return req, nil
 	}
@@ -1082,6 +1120,22 @@ func (m Model) handleRequestKey(_ string, msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.finishURLEdit()
 		}
 		return m, cmd
+	case methodField:
+		if msg.Type == tea.KeyEnter {
+			return m.finishMethodEdit()
+		}
+		ed := m.newTextEditor()
+		b := textedit.Input(&m.methodInput)
+		if cmd, handled := ed.HandleKey(&m.methodSelection, b, msg); handled {
+			return m, cmd
+		}
+		if m.textKeys().Copy.Match(msg.String()) {
+			return m.ctrlCNoSelection(), nil
+		}
+		var cmd tea.Cmd
+		m.methodInput, cmd = m.methodInput.Update(msg)
+		ed.Sync(&m.methodSelection, b)
+		return m, cmd
 	case bodyField:
 		return m.handleBodyFieldKey(msg)
 	case authField:
@@ -1149,7 +1203,7 @@ func (m Model) handleSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	b := textedit.Input(&m.searchInput)
 	// Up/Down belong to the result list, so the editor must not collapse a
 	// selection on them. Only a text change re-runs the search.
-	action, resolved := m.resolver.Resolve(1, 0, msg)
+	action, resolved := m.resolver.Resolve(keybindings.ModeSearch, keybindings.PaneSidebar, msg)
 	vertical := resolved &&
 		(action == keybindings.ActionNavigateUp || action == keybindings.ActionNavigateDown)
 	if !vertical {
@@ -1335,6 +1389,9 @@ func (m Model) openSchedulePrompt() (Model, tea.Cmd) {
 	if m.activePaneRequest() == nil || strings.TrimSpace(m.activePaneRequest().ID) == "" {
 		return m.status("error", "Select a saved request first"), nil
 	}
+	if err := m.activePaneRequest().CheckEnabled(); err != nil {
+		return m.status("error", err.Error()), nil
+	}
 	m.mode = scheduleMode
 	m.scheduleInput.SetValue("")
 	m.scheduleInput.Focus()
@@ -1349,7 +1406,11 @@ func (m Model) closeSchedulePrompt() Model {
 }
 
 func (m Model) handleScheduleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if action, ok := m.resolver.Resolve(7, 0, msg); ok {
+	if action, ok := m.resolver.Resolve(
+		keybindings.ModeCollectionPrompt,
+		keybindings.PaneSidebar,
+		msg,
+	); ok {
 		switch action {
 		case keybindings.ActionConfirm:
 			req := m.activePaneRequest()
@@ -1444,8 +1505,11 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Edit request authorization", Action: keybindings.ActionEditAuth},
 	{Title: "Next HTTP method", Action: keybindings.ActionMethodNext},
 	{Title: "Previous HTTP method", Action: keybindings.ActionMethodPrev},
+	{Title: "Type an HTTP method", Action: keybindings.ActionEditMethod},
 	{Title: "Delete selected request", Action: keybindings.ActionDeleteRequest},
+	{Title: "Duplicate selected request", Action: keybindings.ActionDuplicateRequest},
 	{Title: "Schedule request", Action: keybindings.ActionScheduleRun},
+	{Title: "Enable or disable request", Action: keybindings.ActionToggleRequest},
 	{Title: "Copy request as curl", Action: keybindings.ActionExportCurl},
 	{Title: "Open environment editor", Action: keybindings.ActionEnvOpen},
 	{Title: "Next environment", Action: keybindings.ActionEnvNext},
@@ -1529,7 +1593,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 	case keybindings.ActionSendRequest:
 		m.focus = requestPane
 		return m.handleRequestAction(action)
-	case keybindings.ActionScheduleRun:
+	case keybindings.ActionScheduleRun, keybindings.ActionToggleRequest:
 		m.focus = requestPane
 		return m.handleRequestAction(action)
 	case keybindings.ActionExportCurl:
@@ -1549,6 +1613,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 		keybindings.ActionEditHeaders,
 		keybindings.ActionMethodNext,
 		keybindings.ActionMethodPrev,
+		keybindings.ActionEditMethod,
 		keybindings.ActionEditAuth:
 		m.focus = requestPane
 		return m.dispatchNormalAction(action)
@@ -1557,7 +1622,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 	case "add", "add_request", actionRename, deleteToken:
 		m.focus = sidebarPane
 		return m.dispatchNormalAction(action)
-	case keybindings.ActionDeleteRequest:
+	case keybindings.ActionDeleteRequest, keybindings.ActionDuplicateRequest:
 		m.focus = requestPane
 		return m.dispatchNormalAction(action)
 	}
@@ -1745,7 +1810,7 @@ func (m Model) handleHelpSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.helpScrollOffset = 0
 		return m, cmd
 	}
-	if action, ok := m.resolver.Resolve(2, 0, msg); ok {
+	if action, ok := m.resolver.Resolve(keybindings.ModeHelp, keybindings.PaneSidebar, msg); ok {
 		switch action {
 		case keybindings.ActionSearch:
 			// Don't consume "/" — let it be typed into the search input.
@@ -1851,7 +1916,12 @@ func (m Model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m = m.status("success", "Reset all keybindings to defaults")
 			return m, nil
 		}
-		if action, ok := m.resolver.Resolve(2, 0, msg); ok && action == keybindings.ActionClose {
+		if action, ok := m.resolver.Resolve(
+			keybindings.ModeHelp,
+			keybindings.PaneSidebar,
+			msg,
+		); ok &&
+			action == keybindings.ActionClose {
 			m.helpEditState = helpViewing
 			return m, nil
 		}
@@ -1868,7 +1938,7 @@ func (m Model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// Viewing state — navigate, edit, reset, or close.
 	entries := keybindings.ListEntries(m.cfg.Keybindings)
 
-	if action, ok := m.resolver.Resolve(2, 0, msg); ok {
+	if action, ok := m.resolver.Resolve(keybindings.ModeHelp, keybindings.PaneSidebar, msg); ok {
 		switch action {
 		case keybindings.ActionSearch:
 			m.helpSearch = true
@@ -1925,7 +1995,7 @@ func (m Model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		case "reset_all":
-			if len(helpResetAllDiffs(m.cfg.Keybindings)) == 0 {
+			if len(helpResetAllDiffs(m.goos, m.cfg.Keybindings)) == 0 {
 				m = m.status("success", "All keybindings already match defaults")
 				return m, nil
 			}
@@ -1937,7 +2007,7 @@ func (m Model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func helpResetAllDiffs(current keybindings.Keybindings) []string {
+func helpResetAllDiffs(goos string, current keybindings.Keybindings) []string {
 	defaults := keybindings.DefaultKeybindings()
 	currentEntries := keybindings.ListEntries(current)
 	diffs := make([]string, 0)
@@ -1949,11 +2019,11 @@ func helpResetAllDiffs(current keybindings.Keybindings) []string {
 
 		currentKey := "(unbound)"
 		if entry.Key != "" {
-			currentKey = keybindings.FormatKey(entry.Key)
+			currentKey = keybindings.FormatKey(goos, entry.Key)
 		}
 		defaultLabel := "(unbound)"
 		if defaultKey != "" {
-			defaultLabel = keybindings.FormatKey(defaultKey)
+			defaultLabel = keybindings.FormatKey(goos, defaultKey)
 		}
 		diffs = append(
 			diffs,
@@ -1970,7 +2040,12 @@ func (m Model) handleImportKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// the same ticketed clipboard path as every other field, and it inserts at
 	// the cursor, so existing import text is kept.
 	// Resolver lookup for overlay mode.
-	if action, ok := m.resolver.Resolve(3, 0, msg); ok && action != keybindings.ActionImportCurl {
+	if action, ok := m.resolver.Resolve(
+		keybindings.ModeImport,
+		keybindings.PaneSidebar,
+		msg,
+	); ok &&
+		action != keybindings.ActionImportCurl {
 		switch action {
 		case keybindings.ActionImportParse:
 			if m.importPreview == nil {
@@ -2054,7 +2129,11 @@ func (m Model) handleImportKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	// Check for edit action when naming the imported request.
 	if m.importPreview != nil && !m.importReplace {
-		if action, ok := m.resolver.Resolve(3, 0, msg); ok &&
+		if action, ok := m.resolver.Resolve(
+			keybindings.ModeImport,
+			keybindings.PaneSidebar,
+			msg,
+		); ok &&
 			action == keybindings.ActionImportEdit {
 			m.importPreview = nil
 			m.importError = ""
@@ -2193,7 +2272,8 @@ func (m Model) handleHTTPErr(msg httpErrMsg) (tea.Model, tea.Cmd) {
 		return m, historyCmd
 	}
 	if errors.Is(msg.err, exec.ErrTimeout) {
-		m = m.status("error", "Request timed out. Press [⌘+Enter] to retry.")
+		retryKey := keybindings.FormatKey(m.goos, keybindings.KeyAltEnter)
+		m = m.status("error", "Request timed out. Press ["+retryKey+"] to retry.")
 		return m, historyCmd
 	}
 	m.err = fmt.Errorf("request failed: %w", msg.err)
@@ -2208,7 +2288,7 @@ func (m Model) handleBodyFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	// Body actions come first: Enter saves and Ctrl+J inserts a newline. The
 	// editor would otherwise take Enter as a plain newline.
-	if action, ok := m.resolver.Resolve(4, 0, msg); ok {
+	if action, ok := m.resolver.Resolve(keybindings.ModeBody, keybindings.PaneSidebar, msg); ok {
 		switch action {
 		case "save":
 			saved, cmd := m.saveBody()
@@ -2217,6 +2297,8 @@ func (m Model) handleBodyFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "insert_newline":
 			ed.InsertText(&m.bodySelection, b, "\n")
 			return m, nil
+		case keybindings.ActionBodyExternalEditor:
+			return m.openBodyInExternalEditor()
 		}
 	}
 
@@ -2258,7 +2340,7 @@ func (m Model) handleAuthFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleAuthFieldEdit(msg)
 	}
 
-	if action, ok := m.resolver.Resolve(8, 0, msg); ok {
+	if action, ok := m.resolver.Resolve(keybindings.ModeAuth, keybindings.PaneSidebar, msg); ok {
 		switch action {
 		case "save":
 			return m.saveAuth()
@@ -2348,7 +2430,7 @@ func (m Model) handleHeadersFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	// Resolver lookup for header editor mode (list mode only).
-	if action, ok := m.resolver.Resolve(5, 0, msg); ok {
+	if action, ok := m.resolver.Resolve(keybindings.ModeHeader, keybindings.PaneSidebar, msg); ok {
 		switch action {
 		case "save":
 			return m.saveHeaders()
@@ -2598,7 +2680,11 @@ func (m Model) handleCollectionPromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, deleteCollectionCmd(m.ctx, m.colWriter, m.promptTargetID)
 	}
 
-	if action, ok := m.resolver.Resolve(7, 0, msg); ok {
+	if action, ok := m.resolver.Resolve(
+		keybindings.ModeCollectionPrompt,
+		keybindings.PaneSidebar,
+		msg,
+	); ok {
 		switch action {
 		case keybindings.ActionCancel:
 			return m.closeCollectionPrompt(), nil

@@ -126,7 +126,7 @@ jobs:
             pkg=$(dpkg-deb -f "$deb" Package)
             ver=$(dpkg-deb -f "$deb" Version)
             arch=$(dpkg-deb -f "$deb" Architecture)
-            if reprepro -b apt list stable "$pkg" | grep -q " $arch: $ver"; then
+            if reprepro -b apt list stable "$pkg" | grep -qFx "stable|main|$arch: $pkg $ver"; then
               echo "Already present: $pkg $ver $arch"
             else
               reprepro -b apt includedeb stable "$deb"
@@ -191,7 +191,7 @@ jobs:
           LISTING=$(reprepro -b "${{ github.workspace }}/apt" list stable quark)
           echo "$LISTING"
           for arch in amd64 arm64; do
-            grep -q " $arch: $VERSION\$" <<<"$LISTING" || { echo "::error::quark $VERSION ($arch) is not in the repository"; exit 1; }
+            grep -qFx "stable|main|$arch: quark $VERSION" <<<"$LISTING" || { echo "::error::quark $VERSION ($arch) is not in the repository"; exit 1; }
           done
 
       - name: Commit and push to gh-pages

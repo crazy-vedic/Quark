@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/crazy-vedic/quark/internal/config"
 )
@@ -157,4 +160,18 @@ func TestForcedLightThemePaintsReadableBackground(t *testing.T) {
 			lipgloss.Height(view),
 		)
 	}
+}
+
+// Large integers, such as 64-bit IDs, must come out of a filter unchanged.
+func TestViewerFilter_KeepsLargeNumbers(t *testing.T) {
+	source := &viewerFilterSource{
+		raw: `{"id":1850000000000000123,"big":123456789012345678901,"n":[1,2.5]}`,
+	}
+
+	out, err := evalViewerFilter(context.Background(), source, "[.id, .big, .n[0] + .n[1]]")
+
+	require.NoError(t, err)
+	assert.JSONEq(t, `[1850000000000000123,123456789012345678901,3.5]`, out)
+	assert.Contains(t, out, "1850000000000000123")
+	assert.Contains(t, out, "123456789012345678901")
 }
