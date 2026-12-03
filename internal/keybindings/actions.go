@@ -38,6 +38,7 @@ const (
 	ActionSelectAll          = "select_all"
 	ActionCopy               = "copy"
 	ActionCut                = "cut"
+	ActionJumpMode           = "jump_mode"
 
 	ActionNavigateDown = "navigate_down"
 	ActionNavigateUp   = "navigate_up"

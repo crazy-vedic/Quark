@@ -55,6 +55,7 @@ const (
 	scheduleMode
 	clientCertMode
 	postmanImportMode
+	jumpMode
 	overdueRunsMode
 )
 
@@ -295,6 +296,7 @@ type Model struct {
 	viewerFindOpen      bool
 	viewerLastMatch     int
 	viewerMatches       []int
+	jump                jumpState
 	viewerFilter        viewerFilterState
 	lastTextClick       time.Time
 	lastTextClickX      int
