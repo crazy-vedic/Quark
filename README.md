@@ -303,7 +303,7 @@ In the request pane, `m` and `M` cycle through the common methods (`GET`, `POST`
 
 #### Text editing keys in config
 
-Text-field keys can be remapped in the `[keybindings]` table of `~/.quark/config.toml`. Only values that differ from the defaults below take effect. Example:
+Text-field keys can be remapped in the `[keybindings]` table of `~/.quark/config.toml`. Only values that differ from the defaults below take effect. Hints in panes and dialogs show the remapped key. Example:
 
 ```toml
 [keybindings]

@@ -55,6 +55,19 @@ func setCertFields(m Model, host, typ, file, ca string) Model {
 	return m
 }
 
+func TestClientCertEmptyHintFollowsRebinding(t *testing.T) {
+	cfg := config.Default(t.TempDir())
+	cfg.Keybindings.CertAdd = "n"
+	m := New(Deps{Config: cfg}).openClientCertModal()
+	require.Contains(t, m.viewClientCertModal(), "Press n to add one.")
+
+	cfg.Keybindings.CertAdd = ""
+	m = New(Deps{Config: cfg}).openClientCertModal()
+	view := m.viewClientCertModal()
+	require.Contains(t, view, "No certificates configured.")
+	require.NotContains(t, view, "Press")
+}
+
 func TestClientCertPlaceholdersFollowOS(t *testing.T) {
 	windows := New(Deps{GOOS: "windows"})
 	assert.Equal(t, `C:\path\client.p12 or client.pem`, windows.clientCertFile.Placeholder)
