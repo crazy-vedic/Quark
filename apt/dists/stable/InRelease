@@ -5,34 +5,34 @@ Origin: Quark
 Label: Quark
 Suite: stable
 Codename: stable
-Date: Sat, 19 Dec 2026 15:48:09 UTC
+Date: Sat, 19 Dec 2026 15:59:07 UTC
 Architectures: amd64 arm64
 Components: main
 MD5Sum:
- 9ebcf47082df23b4c516a9940bc6ee2c 485 main/binary-amd64/Packages
- 4a0ac7d377ab98e3a97de64ae516adbe 374 main/binary-amd64/Packages.gz
+ bf1430669fcb29469c8e8d4bd0df762a 485 main/binary-amd64/Packages
+ afcbd7fe0b3148fa87a2231769653774 375 main/binary-amd64/Packages.gz
  2388d3a915cf718efd4158f79ac6a3cb 79 main/binary-amd64/Release
- b4faac982d652006f6ab209ae3697f73 485 main/binary-arm64/Packages
- a8b734e342264e36611ec7340ede1efe 373 main/binary-arm64/Packages.gz
+ 4d9bd840479dd3891273726bda9c1476 485 main/binary-arm64/Packages
+ 5509cc2da138beca52b45562d6430df4 372 main/binary-arm64/Packages.gz
  755d341c260c1c8ccff965cc52c05f90 79 main/binary-arm64/Release
 SHA1:
- 273576092375c64873f9add84ed2fc9fc825a35d 485 main/binary-amd64/Packages
- 05605a3c05551678ea067047dd6ba1e8550ea66e 374 main/binary-amd64/Packages.gz
+ 68d0523c62bf75d9fa89ab36cc1958ede83260a0 485 main/binary-amd64/Packages
+ 72d82de2a0e6a1d1b73d44cca1adcd969f0a7708 375 main/binary-amd64/Packages.gz
  126d18fd388688d6f1938ab9c49de9921a1f6d7c 79 main/binary-amd64/Release
- 2e023bf323f481e4e3d1b125ddb0cf15c5d82dc3 485 main/binary-arm64/Packages
- 9b8014603e19790c4e7b7bb659091359dcd3af65 373 main/binary-arm64/Packages.gz
+ ae7e2b3d7fd777e716c9fdcfb5a0dd0270e4ca25 485 main/binary-arm64/Packages
+ eab70077230ffde0d39d5351d9d61abd83c5d9f4 372 main/binary-arm64/Packages.gz
  649327b0f820a5c4ea3a97f84d2b935f72e92ace 79 main/binary-arm64/Release
 SHA256:
- 2b2caffea2bc5dc4026811c110568487bd123dbe906d048cc61b4f769a9f2cdb 485 main/binary-amd64/Packages
- d41b1fd59525d65d2e509bc15624c2e65478dd3a04e39c16dfc6652f794efe6a 374 main/binary-amd64/Packages.gz
+ 646f4c437fbdba82bfb218475351cf1bb9bd551e918d2c74a1df8c775d1be190 485 main/binary-amd64/Packages
+ 7f6e166951fc32beace50c4e0e8eb78c0f576d9219d19d2c483785e4b8686f1d 375 main/binary-amd64/Packages.gz
  eef527d45ad492138f9e09ee16fd6c08eb4b134daf095a9c5441db7d45faa0a3 79 main/binary-amd64/Release
- f312ba8f92f26f4369b0c52d8f67385ada1d2e8778eff9d662ea9be81d6a9e89 485 main/binary-arm64/Packages
- 4bbad990b0db223e70be8ddbcdb361ba8768984b46e4fe6b1681d7e629d04973 373 main/binary-arm64/Packages.gz
+ deccda14fd809db9b9cfdc709814f6b3bf8f9d575544cddcabc89df8a7d2c078 485 main/binary-arm64/Packages
+ 4127c7a3e76444c7fa4d35e39f9a257ca4820f1b68acda7de84482580d4cce02 372 main/binary-arm64/Packages.gz
  00a195c1e5c6f936ed41bf739132ba9088916762d1e6be84fd33008e769d38eb 79 main/binary-arm64/Release
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQRxDko4/WoeNwLmlVdLwhzSYsk5PwUCayanOQAKCRBLwhzSYsk5
-P/gdAP9KcaCykfPcUowPAd4DiBmk6ED0vP9wNlD6hd25nc0FNgD/XrjnPxrZr56C
-d0rCo2pHA8Vc0U2hM3gQ+5HrnzWh8wA=
-=4Xvl
+iHUEARYKAB0WIQRxDko4/WoeNwLmlVdLwhzSYsk5PwUCayapywAKCRBLwhzSYsk5
+P0qLAQCBLL2zeWFtWp2/R82oYbtD7KBhyHX9P8dFt0WboFRXdgEAlVD0GrUKCvEt
+S2xtvKPAZGUu1c7tyl/Pq05p2FgnwQQ=
+=Ri3j
 -----END PGP SIGNATURE-----
