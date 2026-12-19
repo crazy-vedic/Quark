@@ -610,6 +610,18 @@ func TestRecordBinding_TextSelectionConflictRejected(t *testing.T) {
 	assert.Contains(t, err.Error(), "conflict")
 }
 
+func TestResolverBindingReturnsConfiguredKey(t *testing.T) {
+	binds := DefaultKeybindings()
+	binds.Quit = "x"
+	binds.DeleteWord = ""
+	r := NewResolver(binds)
+	assert.Equal(t, "x", r.Binding("quit"))
+	assert.Equal(t, "", r.Binding("delete_word"))
+	assert.Equal(t, "", r.Binding("no_such_action"))
+	var nilResolver *Resolver
+	assert.Equal(t, "", nilResolver.Binding("quit"))
+}
+
 func TestResolver_BodyExternalEditor(t *testing.T) {
 	r := NewResolver(DefaultKeybindings())
 	got, ok := r.Resolve(4, 0, tea.KeyMsg{Type: tea.KeyCtrlO})

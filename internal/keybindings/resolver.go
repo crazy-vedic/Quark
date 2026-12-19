@@ -185,6 +185,10 @@ type Resolver struct {
 	collection  map[string]string
 	auth        map[string]string
 	certificate map[string]string
+
+	// binds is the configuration the maps were built from. Hints read it through
+	// Binding, so they show the same keys that Resolve acts on.
+	binds Keybindings
 }
 
 // addAlias adds a key → action alias to a map, but only if the key is not
@@ -378,6 +382,7 @@ func NewResolver(binds Keybindings) *Resolver {
 	addAlias(certificate, "enter", "edit")
 
 	return &Resolver{
+		binds:       binds,
 		global:      global,
 		sidebar:     sidebar,
 		request:     request,
@@ -392,6 +397,16 @@ func NewResolver(binds Keybindings) *Resolver {
 		auth:        auth,
 		certificate: certificate,
 	}
+}
+
+// Resolve returns the action name for a given key in a given mode.
+// Binding returns the configured key for action, or "" when the action is
+// unbound or r is nil.
+func (r *Resolver) Binding(action string) string {
+	if r == nil {
+		return ""
+	}
+	return GetAction(r.binds, action)
 }
 
 // Resolve returns the action name for a given key in a given mode.
