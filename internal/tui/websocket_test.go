@@ -195,7 +195,9 @@ func TestWebSocketNewSessionClosesTheOpenOne(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	m.wsDialCtx = ctx
-	msg := dispatchRequest(ctx, ex, &domain.Request{ID: "r2", Method: "GET", URL: wsTestURL(srv)}, 0)
+	msg := dispatchRequest(
+		ctx, ex, &domain.Request{ID: "r2", Method: "GET", URL: wsTestURL(srv)}, 0,
+	)
 	require.IsType(t, wsOpenedMsg{}, msg)
 	tm, openCmd := m.Update(msg)
 	m = asModel(t, tm)
