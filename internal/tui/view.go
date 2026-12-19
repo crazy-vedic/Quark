@@ -517,6 +517,17 @@ func (m Model) viewPairFieldPreview(w int) string {
 	return m.viewHeadersPreview(w)
 }
 
+// loadingLine is the request pane's in-flight indicator, or "" when idle.
+func (m Model) loadingLine() string {
+	switch {
+	case m.loading && m.streaming:
+		return m.styles.warnStyle.Render("  ⟳ Streaming events…  [Esc] stop")
+	case m.loading:
+		return m.styles.warnStyle.Render("  ⟳ Sending…  [Esc] cancel")
+	}
+	return ""
+}
+
 func (m Model) viewRequestPane(w, h int) string {
 	timingSpan := m.timing.Track("tui.view_request_pane")
 	defer timingSpan.Done()
@@ -629,8 +640,8 @@ func (m Model) viewRequestPane(w, h int) string {
 	}
 
 	// Loading indicator.
-	if m.loading {
-		top = append(top, m.styles.warnStyle.Render("  ⟳ Sending…  [Esc] cancel"))
+	if line := m.loadingLine(); line != "" {
+		top = append(top, line)
 	}
 
 	var content string
@@ -1172,6 +1183,10 @@ func (m Model) viewTabBar(maxWidth int) string {
 }
 
 func (m Model) selectedExecution() *domain.Execution {
+	// A live event stream is shown in place of the saved history.
+	if m.streaming {
+		return nil
+	}
 	if len(m.executions) == 0 || m.execCursor < 0 || m.execCursor >= len(m.executions) {
 		return nil
 	}
@@ -1192,6 +1207,12 @@ func (m Model) viewLiveResponseStatus(maxWidth int) string {
 		statusColor = m.styles.errorStyle
 	} else if r.StatusCode >= 300 {
 		statusColor = m.styles.warnStyle
+	}
+	if m.streaming {
+		return statusColor.Render(fmt.Sprintf("  %s", r.Status)) +
+			"  " + m.styles.mutedStyle.Render(
+			fmt.Sprintf("streaming  %d events  %d bytes", m.streamEvents, r.Size),
+		)
 	}
 	summary := fmt.Sprintf("%v  %d bytes", r.Duration.Round(time.Millisecond), r.Size)
 	if phases := r.Timing.Compact(); phases != "" {

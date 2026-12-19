@@ -183,7 +183,7 @@ blank lines and key order are kept.
 - **Collections & requests** — Organise and sort; press `T` on a request to enable or disable it. A disabled request stays in its collection, shows dimmed as `(off)` in the sidebar, and is refused by `quark run` and scheduled runs. Press `c` on a request to duplicate it as "<name> copy" (then "<name> copy 2", ...), keeping its method, URL, headers, auth and body
 - **OAuth 2.0** — Client credentials, and authorization code with PKCE (browser sign-in on a loopback redirect). Access tokens are cached in memory and refreshed when a refresh token is available; they are not saved to disk
 - **Import** — cURL and Postman Collection v2.1 from the CLI or TUI
-- **Response preview** — Syntax-highlighted JSON, streaming for large bodies; press `|` in the response viewer to filter a JSON body with a jq expression (e.g. `.items[].id`) and see the result as you type
+- **Response preview** — Syntax-highlighted JSON, streaming for large bodies and `text/event-stream` (Server-Sent Events) shown event by event; press `|` in the response viewer to filter a JSON body with a jq expression (e.g. `.items[].id`) and see the result as you type
 - **Execution history** — Every run of a saved request is kept; history stores the first 1 MiB of each response body and marks larger bodies as truncated. In the response pane, `m` marks two runs (A, then B) and `D` compares their status, headers and body
 - **Timing breakdown** — The response status line shows DNS, connect, TLS, TTFB and download times when the pane is wide enough
 - **Themes** — Terminal-aware dark and light palettes, local custom themes, live preview and reload
@@ -264,6 +264,11 @@ only the body.
 `quark history <Collection/Request>` lists the runs kept for a request, newest
 first. Pass an execution ID (or a unique prefix) to print one run's status,
 headers and stored body.
+
+A `text/event-stream` response is printed one event per line as it arrives,
+and runs until the server closes the stream or you press Ctrl+C (the summary
+still prints). In the TUI the events appear in the response pane as they
+arrive, and Esc stops the stream. Other content types are handled as before.
 
 ### Query parameters
 
