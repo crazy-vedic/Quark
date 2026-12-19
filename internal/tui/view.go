@@ -506,6 +506,17 @@ func (m Model) viewHeadersPreview(w int) string {
 	return preview.String()
 }
 
+// loadingLine is the request pane's in-flight indicator, or "" when idle.
+func (m Model) loadingLine() string {
+	switch {
+	case m.loading && m.streaming:
+		return m.styles.warnStyle.Render("  ⟳ Streaming events…  [Esc] stop")
+	case m.loading:
+		return m.styles.warnStyle.Render("  ⟳ Sending…  [Esc] cancel")
+	}
+	return ""
+}
+
 func (m Model) viewRequestPane(w, h int) string {
 	timingSpan := m.timing.Track("tui.view_request_pane")
 	defer timingSpan.Done()
@@ -618,10 +629,8 @@ func (m Model) viewRequestPane(w, h int) string {
 	}
 
 	// Loading indicator.
-	if m.loading && m.streaming {
-		top = append(top, m.styles.warnStyle.Render("  ⟳ Streaming events…  [Esc] stop"))
-	} else if m.loading {
-		top = append(top, m.styles.warnStyle.Render("  ⟳ Sending…  [Esc] cancel"))
+	if line := m.loadingLine(); line != "" {
+		top = append(top, line)
 	}
 
 	var content string
