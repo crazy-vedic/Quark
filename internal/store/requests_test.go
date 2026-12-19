@@ -187,6 +187,9 @@ func TestMigration_ReenablesLegacyRequests(t *testing.T) {
 	_, err = db.ExecContext(ctx, `
 ALTER TABLE executions DROP COLUMN response_size;
 ALTER TABLE executions DROP COLUMN response_body_truncated;
+ALTER TABLE collections DROP COLUMN auth_type;
+ALTER TABLE collections DROP COLUMN auth_config;
+ALTER TABLE collections DROP COLUMN headers;
 DELETE FROM schema_versions WHERE version >= 10`)
 	require.NoError(t, err)
 	_, err = db.ExecContext(ctx, `INSERT INTO collections (id, name) VALUES ('col-1', 'Col')`)

@@ -105,6 +105,7 @@ func (e *authEditor) cycleType(delta int) {
 		domain.AuthTypeAPIKey,
 		domain.AuthTypeOAuth2ClientCredentials,
 		domain.AuthTypeOAuth2AuthorizationCode,
+		domain.AuthTypeInherit,
 	}
 	cur := 0
 	for i, authType := range types {
@@ -209,6 +210,8 @@ func (e authEditor) summary() string {
 			return "API Key"
 		}
 		return fmt.Sprintf("API Key (%s:%s)", e.apiKeyIn, name)
+	case domain.AuthTypeInherit:
+		return "Inherit"
 	case domain.AuthTypeOAuth2ClientCredentials:
 		return "OAuth2 Client Credentials"
 	case domain.AuthTypeOAuth2AuthorizationCode:
@@ -228,6 +231,8 @@ func (e authEditor) valueForRow(row authRowID, editing bool, muted lipgloss.Styl
 			return "Basic"
 		case domain.AuthTypeAPIKey:
 			return "API Key"
+		case domain.AuthTypeInherit:
+			return "Inherit"
 		case domain.AuthTypeOAuth2ClientCredentials:
 			return "OAuth2 Client Credentials"
 		case domain.AuthTypeOAuth2AuthorizationCode:

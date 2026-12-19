@@ -33,6 +33,8 @@ func TestAuthEditor_OAuth2CycleAndRows(t *testing.T) {
 	assert.Equal(t, "OAuth2 Auth Code", ed.summary())
 
 	ed.cycleType(1)
+	assert.Equal(t, domain.AuthTypeInherit, ed.authType, "inherit follows the last auth type")
+	ed.cycleType(1)
 	assert.Equal(t, domain.AuthTypeNone, ed.authType, "the cycle wraps back to None")
 }
 
@@ -102,4 +104,15 @@ func TestAuthEditor_OAuth2AuthCodeKeepsAuthURL(t *testing.T) {
 	assert.Equal(t, "https://auth.example.test/authorize", cfg.AuthURL)
 	assert.Equal(t, "https://auth.example.test/token", cfg.TokenURL)
 	assert.Empty(t, cfg.ClientSecret, "a public client has no secret")
+}
+
+func TestAuthEditor_InheritIsLastInTheCycle(t *testing.T) {
+	ed := newAuthEditor(&domain.Request{AuthType: domain.AuthTypeOAuth2AuthorizationCode})
+	ed.cycleType(1)
+	assert.Equal(t, domain.AuthTypeInherit, ed.authType)
+	assert.Equal(t, "Inherit", ed.summary())
+	assert.Empty(t, ed.rows()[1:], "inherit has no fields of its own")
+
+	ed.cycleType(1)
+	assert.Equal(t, domain.AuthTypeNone, ed.authType)
 }

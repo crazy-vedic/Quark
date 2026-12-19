@@ -83,6 +83,7 @@ ConfigDir       string
 | Extraction editor | `V` (request pane) | Esc | Edit extraction rules |
 | Assertion editor | `A` (request pane) | Esc | Edit response assertions |
 | Script editor | `J` (request pane) | Esc | Edit pre-request and post-response scripts (Tab switches, Ctrl+S saves) |
+| Collection settings | `o` (sidebar) | Esc | Edit a collection's default auth and headers; `s` saves |
 | Options editor | options key (`O`) | Esc | Timeout, redirects, proxy and TLS verify (`options_editor.go`) |
 
 Exact keys are configurable — see keybindings section.
