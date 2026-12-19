@@ -122,9 +122,9 @@ var allowed = map[string]string{
 		"writes; removed on failure",
 	"internal/store/backup.go:syncFile:os.OpenFile": "fsync of the file VACUUM INTO produced; " +
 		"writes nothing",
-	"internal/exec/executor.go:streamToTempFile:os.CreateTemp": "scratch file for an oversized " +
+	"internal/exec/executor.go:newScratchFile:os.CreateTemp": "scratch file for an oversized " +
 		"response body, not a user file",
-	"internal/exec/executor.go:streamToTempFile:os.Chmod": "restricts that scratch file to 0600",
+	"internal/exec/executor.go:newScratchFile:os.Chmod": "restricts that scratch file to 0600",
 	"internal/tui/external_editor.go:openBodyInExternalEditor:os.CreateTemp": "scratch file " +
 		"handed to the external body editor, removed when it exits",
 	"internal/cli/run_output.go:writeInPlace:os.OpenFile": "writes to a device or pipe " +
