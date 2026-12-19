@@ -242,7 +242,12 @@ func TestWebSocketOpenFailureReturnsToNormal(t *testing.T) {
 	m, ex := wsTestModel(t)
 	ctx := context.Background()
 	m.wsDialCtx = ctx
-	msg := dispatchRequest(ctx, ex, &domain.Request{ID: "r1", Method: "GET", URL: wsTestURL(srv)}, 0)
+	msg := dispatchRequest(
+		ctx,
+		ex,
+		&domain.Request{ID: "r1", Method: "GET", URL: wsTestURL(srv)},
+		0,
+	)
 	errMsg, ok := msg.(httpErrMsg)
 	require.True(t, ok, "got %T", msg)
 	assert.Error(t, errMsg.err)
@@ -260,7 +265,12 @@ func TestWebSocketStaleHandshakeIsClosed(t *testing.T) {
 	defer cancelCurrent()
 	m.wsDialCtx = current
 
-	msg := dispatchRequest(stale, ex, &domain.Request{ID: "r1", Method: "GET", URL: wsTestURL(srv)}, 0)
+	msg := dispatchRequest(
+		stale,
+		ex,
+		&domain.Request{ID: "r1", Method: "GET", URL: wsTestURL(srv)},
+		0,
+	)
 	require.IsType(t, wsOpenedMsg{}, msg)
 	tm, cmd := m.Update(msg)
 	assert.Equal(t, normalMode, asModel(t, tm).mode,
