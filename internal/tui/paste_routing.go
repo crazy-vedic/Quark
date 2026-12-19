@@ -90,6 +90,7 @@ var textWidgets = [...]namedWidget{
 		return &m.authEditor.clientSecretInput
 	}},
 	{"authEditor.scopeInput", func(m *Model) TextWidget { return &m.authEditor.scopeInput }},
+	{"assert.input", func(m *Model) TextWidget { return &m.assert.input }},
 	{"envEditor.editKey", func(m *Model) TextWidget { return &m.envEditor.editKey }},
 	{"envEditor.editVal", func(m *Model) TextWidget { return &m.envEditor.editVal }},
 	{"ws.input", func(m *Model) TextWidget { return &m.ws.input }},

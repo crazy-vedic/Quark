@@ -19,6 +19,7 @@ const (
 	ActionTogglePair         = "toggle_pair"
 	ActionEditAuth           = "edit_auth"
 	ActionEditExtract        = "edit_extract"
+	ActionEditAssert         = "edit_assert"
 	ActionEditCookies        = "edit_cookies"
 	ActionClearCookies       = "clear_cookies"
 	ActionDeleteRequest      = "delete_request"

@@ -166,6 +166,7 @@ func runWithArgs(args []string) error {
 			exec.WithFileBaseDir(configDir),
 			exec.WithPostResponseHooks([]exec.PostResponseHook{
 				exec.NewExtractionHook(st),
+				exec.NewAssertionHook(),
 			}),
 		}
 		if cfg.HTTP.CookieJar {

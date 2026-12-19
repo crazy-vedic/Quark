@@ -38,6 +38,9 @@ type ExecuteResult struct {
 	// Timing breaks Duration into DNS, connect, TLS, TTFB and download
 	// phases. Zero when the transport fires no httptrace hooks.
 	Timing Timing
+	// Assertions holds one result per assertion, filled by AssertionHook.
+	// Empty when the request has no assertions.
+	Assertions []AssertionResult
 }
 
 // IsStreamed reports whether the response body was written to a temp file.

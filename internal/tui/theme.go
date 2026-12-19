@@ -82,7 +82,7 @@ func (m *Model) styleInputs() {
 		&m.authEditor.tokenURLInput, &m.authEditor.clientIDInput,
 		&m.authEditor.clientSecretInput, &m.authEditor.scopeInput,
 		&m.envEditor.editKey, &m.envEditor.editVal,
-		&m.extract.varInput, &m.extract.srcInput,
+		&m.extract.varInput, &m.extract.srcInput, &m.assert.input,
 		&m.ws.input,
 	}
 	for _, input := range inputs {

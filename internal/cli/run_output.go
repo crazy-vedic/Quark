@@ -66,6 +66,7 @@ func printRunOutput(
 		fmt.Fprintf(cmd.ErrOrStderr(), "Phases: %s\n", result.Timing.Compact())
 	}
 	printExtractions(cmd.ErrOrStderr(), result.Extracted)
+	printAssertions(cmd.ErrOrStderr(), result.Assertions)
 	if opts.include {
 		printResponseHeaderLines(cmd.OutOrStdout(), result)
 	}
@@ -201,6 +202,33 @@ func writeInPlace(path string, body func(io.Writer) error) (err error) {
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
 	return body(f)
+}
+
+// printAssertions reports each assertion as PASS or FAIL with its reason.
+func printAssertions(w io.Writer, results []exec.AssertionResult) {
+	for _, r := range results {
+		rule := safeText(w, r.Rule)
+		if r.Passed {
+			fmt.Fprintf(w, "Assert PASS: %s\n", rule)
+			continue
+		}
+		fmt.Fprintf(w, "Assert FAIL: %s (%s)\n", rule, safeText(w, r.Reason))
+	}
+}
+
+// assertionsError returns an error when any assertion failed, so quark run
+// exits non-zero.
+func assertionsError(results []exec.AssertionResult) error {
+	failed := 0
+	for _, r := range results {
+		if !r.Passed {
+			failed++
+		}
+	}
+	if failed == 0 {
+		return nil
+	}
+	return fmt.Errorf("run: %d of %d assertions failed", failed, len(results))
 }
 
 func printRequestDetails(w io.Writer, req *domain.Request) {

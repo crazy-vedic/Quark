@@ -43,6 +43,7 @@ type Keybindings struct {
 	ExportCurl       string `toml:"export_curl"`
 	EditAuth         string `toml:"edit_auth"`
 	EditExtract      string `toml:"edit_extract"`
+	EditAssert       string `toml:"edit_assert"`
 	EditCookies      string `toml:"edit_cookies"`
 	ClearCookies     string `toml:"clear_cookies"`
 	ScheduleRun      string `toml:"schedule_run"`
@@ -111,6 +112,15 @@ type Keybindings struct {
 	ExtractSave        string `toml:"extract_save"`
 	ExtractCancel      string `toml:"extract_cancel"`
 	ExtractSwitchField string `toml:"extract_switch_field"`
+
+	// Assertion editor
+	AssertDown   string `toml:"assert_down"`
+	AssertUp     string `toml:"assert_up"`
+	AssertAdd    string `toml:"assert_add"`
+	AssertDelete string `toml:"assert_delete"`
+	AssertEdit   string `toml:"assert_edit"`
+	AssertSave   string `toml:"assert_save"`
+	AssertCancel string `toml:"assert_cancel"`
 
 	// Response pane
 	ResponseDown  string `toml:"response_down"`
@@ -202,6 +212,7 @@ type Resolver struct {
 	collection  map[string]string
 	auth        map[string]string
 	extract     map[string]string
+	assert      map[string]string
 	certificate map[string]string
 
 	// binds is the configuration the maps were built from. Hints read it through
@@ -275,6 +286,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.ExportCurl:       ActionExportCurl,
 		binds.EditAuth:         ActionEditAuth,
 		binds.EditExtract:      ActionEditExtract,
+		binds.EditAssert:       ActionEditAssert,
 		binds.EditCookies:      ActionEditCookies,
 		binds.ClearCookies:     ActionClearCookies,
 		binds.ScheduleRun:      ActionScheduleRun,
@@ -413,6 +425,21 @@ func NewResolver(binds Keybindings) *Resolver {
 	addAlias(extract, "tab", "switch_field")
 	addAlias(extract, "ctrl+s", "save")
 
+	// Assertion editor
+	assert := map[string]string{
+		binds.AssertDown:   ActionNavigateDown,
+		binds.AssertUp:     ActionNavigateUp,
+		binds.AssertAdd:    "add_rule",
+		binds.AssertDelete: "delete_rule",
+		binds.AssertEdit:   "edit_rule",
+		binds.AssertSave:   "save",
+		binds.AssertCancel: ActionCancel,
+	}
+	addAlias(assert, "down", ActionNavigateDown)
+	addAlias(assert, "up", ActionNavigateUp)
+	addAlias(assert, "enter", "save")
+	addAlias(assert, "ctrl+s", "save")
+
 	certificate := map[string]string{
 		binds.CertDown: "navigate_down", binds.CertUp: "navigate_up",
 		binds.CertAdd: "add", binds.CertEdit: "edit", binds.CertDelete: "delete",
@@ -438,6 +465,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		collection:  collection,
 		auth:        auth,
 		extract:     extract,
+		assert:      assert,
 		certificate: certificate,
 	}
 }
@@ -458,7 +486,7 @@ func (r *Resolver) Resolve(mode Mode, pane Pane, msg tea.KeyMsg) (string, bool) 
 	key := msg.String()
 
 	// Validate mode.
-	if mode < ModeNormal || mode > ModeExtract {
+	if mode < ModeNormal || mode > ModeAssert {
 		return "", false
 	}
 
@@ -541,6 +569,10 @@ func (r *Resolver) lookupOverlay(mode Mode, key string) (string, bool) {
 		if action, ok := r.extract[key]; ok {
 			return action, true
 		}
+	case ModeAssert:
+		if action, ok := r.assert[key]; ok {
+			return action, true
+		}
 	}
 	return "", false
 }
@@ -589,7 +621,7 @@ func Validate(binds Keybindings) map[string][]string {
 			{binds.EditParams, ActionEditParams}, {binds.EditPath, ActionEditPath},
 			{binds.RequestDelete, ActionDeleteRequest},
 			{binds.EditAuth, ActionEditAuth}, {binds.ScheduleRun, ActionScheduleRun},
-			{binds.EditExtract, ActionEditExtract},
+			{binds.EditExtract, ActionEditExtract}, {binds.EditAssert, ActionEditAssert},
 			{binds.EditCookies, ActionEditCookies}, {binds.ClearCookies, ActionClearCookies},
 			{binds.ExportCurl, ActionExportCurl},
 			{binds.DuplicateRequest, ActionDuplicateRequest},
@@ -630,6 +662,10 @@ func Validate(binds Keybindings) map[string][]string {
 			{binds.AuthEdit, "auth_edit"}, {binds.AuthSave, "auth_save"},
 			{binds.AuthCancel, "auth_cancel"}, {binds.AuthOptionNext, "auth_option_next"},
 			{binds.AuthOptionPrev, "auth_option_prev"}},
+		{{binds.AssertDown, "assert_down"}, {binds.AssertUp, "assert_up"},
+			{binds.AssertAdd, "assert_add"}, {binds.AssertDelete, "assert_delete"},
+			{binds.AssertEdit, "assert_edit"}, {binds.AssertSave, "assert_save"},
+			{binds.AssertCancel, "assert_cancel"}},
 		{{binds.ExtractDown, "extract_down"}, {binds.ExtractUp, "extract_up"},
 			{binds.ExtractAdd, "extract_add"}, {binds.ExtractDelete, "extract_delete"},
 			{binds.ExtractEdit, "extract_edit"}, {binds.ExtractSave, "extract_save"},
