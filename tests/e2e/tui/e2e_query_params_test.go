@@ -43,7 +43,7 @@ func openQueryParamsEditor(t *testing.T, params string) (tui.Model, *domain.Requ
 	return m, req, st
 }
 
-func typeRunes(t *testing.T, m tui.Model, s string) tui.Model {
+func typeParamText(t *testing.T, m tui.Model, s string) tui.Model {
 	t.Helper()
 	return callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)})
 }
@@ -139,10 +139,10 @@ func TestE2E_QueryParams_AddRowWritesURL(t *testing.T) {
 
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
 	require.True(t, m.HeaderEditing(), "add must open the row editor")
-	m = typeRunes(t, m, "limit")
+	m = typeParamText(t, m, "limit")
 	assert.Equal(t, "limit", m.HeaderKeyValue())
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
-	m = typeRunes(t, m, "10")
+	m = typeParamText(t, m, "10")
 	assert.Equal(t, "10", m.HeaderValueValue())
 
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
@@ -159,7 +159,7 @@ func TestE2E_QueryParams_EditRowRewritesURL(t *testing.T) {
 	require.True(t, m.HeaderEditing())
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyBackspace})
-	m = typeRunes(t, m, "2")
+	m = typeParamText(t, m, "2")
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 	require.False(t, m.HeaderEditing())
 
