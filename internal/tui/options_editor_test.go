@@ -36,7 +36,7 @@ func optTypeText(t *testing.T, m tui.Model, text string) tui.Model {
 func openOptionsEditor(t *testing.T, req *domain.Request) tui.Model {
 	t.Helper()
 	m := newModel(defaultConfig()).WithActiveRequest(req).WithFocus(tui.RequestPane)
-	return callUpdate(t, m, optKey('o'))
+	return callUpdate(t, m, optKey('O'))
 }
 
 func TestOptionsEditor_OpensWithStoredValues(t *testing.T) {
@@ -208,7 +208,7 @@ func TestOptionsEditor_HidesProxyPasswordUnlessEditing(t *testing.T) {
 	m := newModel(defaultConfig())
 	m = callUpdate(t, m, tea.WindowSizeMsg{Width: 160, Height: 50})
 	m = m.WithActiveRequest(req).WithFocus(tui.RequestPane)
-	m = callUpdate(t, m, optKey('o'))
+	m = callUpdate(t, m, optKey('O'))
 
 	view := m.View()
 	assert.Contains(t, view, "xxxxx")

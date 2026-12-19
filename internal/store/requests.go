@@ -26,25 +26,14 @@ func parseStoredOptions(requestID, raw string) (domain.RequestOptions, error) {
 // Returns nil, ErrNotFound if no request exists.
 func (s *Store) GetRequest(ctx context.Context, id string) (*domain.Request, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, collection_id, name, method, url, headers, auth_type, auth_config, body,
-		        sort_order, enabled, created_at, updated_at, options
-		 FROM requests WHERE id = ?`, id)
+		`SELECT `+requestColumns+` FROM requests WHERE id = ?`, id)
 
-	r := &domain.Request{}
-	var body sql.NullString
-	var options string
-	err := row.Scan(&r.ID, &r.CollectionID, &r.Name, &r.Method, &r.URL,
-		&r.Headers, &r.AuthType, &r.AuthConfig, &body, &r.SortOrder, &r.Enabled,
-		&r.CreatedAt, &r.UpdatedAt, &options)
+	r, err := scanRequest(row)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("store: get request %q: %w", id, ErrNotFound)
 		}
 		return nil, fmt.Errorf("store: get request %q: %w", id, err)
-	}
-	r.Body = body.String
-	if r.Options, err = parseStoredOptions(r.ID, options); err != nil {
-		return nil, err
 	}
 	return r, nil
 }
@@ -66,8 +55,7 @@ func (s *Store) ListRequests(ctx context.Context, collectionID string) ([]*domai
 	}
 
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, collection_id, name, method, url, headers, auth_type, auth_config, body,
-		        sort_order, enabled, created_at, updated_at, options
+		`SELECT `+requestColumns+`
 		 FROM requests
 		 WHERE collection_id = ?
 		 ORDER BY sort_order ASC, created_at ASC, id ASC`, collectionID)
@@ -78,17 +66,9 @@ func (s *Store) ListRequests(ctx context.Context, collectionID string) ([]*domai
 
 	var result []*domain.Request
 	for rows.Next() {
-		r := &domain.Request{}
-		var body sql.NullString
-		var options string
-		if err := rows.Scan(&r.ID, &r.CollectionID, &r.Name, &r.Method, &r.URL,
-			&r.Headers, &r.AuthType, &r.AuthConfig, &body, &r.SortOrder, &r.Enabled,
-			&r.CreatedAt, &r.UpdatedAt, &options); err != nil {
+		r, err := scanRequest(rows)
+		if err != nil {
 			return nil, fmt.Errorf("store: list requests scan: %w", err)
-		}
-		r.Body = body.String
-		if r.Options, err = parseStoredOptions(r.ID, options); err != nil {
-			return nil, err
 		}
 		result = append(result, r)
 	}
@@ -107,6 +87,9 @@ func (s *Store) ListRequests(ctx context.Context, collectionID string) ([]*domai
 // Returns ErrCollectionRequired if CollectionID is empty.
 // Returns ErrCollectionNotFound if the collection does not exist.
 func (s *Store) SaveRequest(ctx context.Context, req *domain.Request) error {
+	if err := domain.ValidMethod(req.Method); err != nil {
+		return fmt.Errorf("store: save request %q: %w", req.Name, err)
+	}
 	if req.CollectionID == "" {
 		return fmt.Errorf("store: save request: %w", ErrCollectionRequired)
 	}
@@ -135,6 +118,10 @@ func (s *Store) SaveRequest(ctx context.Context, req *domain.Request) error {
 	if authConfig == "" {
 		authConfig = "{}"
 	}
+	bodyType, err := domain.NormalizeBodyType(req.BodyType)
+	if err != nil {
+		return fmt.Errorf("store: save request: %w", err)
+	}
 	if err := req.Options.Validate(); err != nil {
 		return fmt.Errorf("store: save request %q: %w", req.ID, err)
 	}
@@ -144,8 +131,9 @@ func (s *Store) SaveRequest(ctx context.Context, req *domain.Request) error {
 	}
 	_, err = s.db.ExecContext(
 		ctx,
-		`INSERT INTO requests (id, collection_id, name, method, url, headers, auth_type, auth_config, body, sort_order, enabled, options)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO requests (id, collection_id, name, method, url, headers, auth_type, auth_config, body, body_type, params, sort_order, enabled, extractions, assertions,
+		 pre_script, post_script, options)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET
 		   collection_id=excluded.collection_id,
 		   name=excluded.name,
@@ -155,8 +143,14 @@ func (s *Store) SaveRequest(ctx context.Context, req *domain.Request) error {
 		   auth_type=excluded.auth_type,
 		   auth_config=excluded.auth_config,
 		   body=excluded.body,
+		   body_type=excluded.body_type,
+		   params=excluded.params,
 		   sort_order=excluded.sort_order,
 		   enabled=excluded.enabled,
+		   extractions=excluded.extractions,
+		   assertions=excluded.assertions,
+		   pre_script=excluded.pre_script,
+		   post_script=excluded.post_script,
 		   options=excluded.options,
 		   updated_at=CURRENT_TIMESTAMP`,
 		req.ID,
@@ -168,8 +162,14 @@ func (s *Store) SaveRequest(ctx context.Context, req *domain.Request) error {
 		req.AuthType,
 		authConfig,
 		req.Body,
+		bodyType,
+		requestParamsColumn(req.Params),
 		req.SortOrder,
-		req.Enabled,
+		!req.Disabled,
+		storedExtractions(req.Extractions),
+		storedAssertions(req.Assertions),
+		req.PreScript,
+		req.PostScript,
 		optionsJSON,
 	)
 	if err != nil {
@@ -204,4 +204,54 @@ func (s *Store) DeleteRequest(ctx context.Context, id string) error {
 		return fmt.Errorf("store: delete request %q: %w", id, ErrNotFound)
 	}
 	return nil
+}
+
+// requestColumns lists the request columns in the order scanRequest reads them.
+const requestColumns = `id, collection_id, name, method, url, headers, auth_type, auth_config, body, body_type, params,
+		        sort_order, COALESCE(enabled, 1) = 0, created_at, updated_at, extractions, assertions,
+		        pre_script, post_script, options`
+
+// scanRequest reads one row selected with requestColumns.
+func scanRequest(row rowScanner) (*domain.Request, error) {
+	r := &domain.Request{}
+	var body sql.NullString
+	var options string
+	if err := row.Scan(
+		&r.ID, &r.CollectionID, &r.Name, &r.Method, &r.URL, &r.Headers,
+		&r.AuthType, &r.AuthConfig, &body, &r.BodyType, &r.Params,
+		&r.SortOrder, &r.Disabled, &r.CreatedAt, &r.UpdatedAt,
+		&r.Extractions, &r.Assertions, &r.PreScript, &r.PostScript, &options,
+	); err != nil {
+		return nil, err
+	}
+	var err error
+	if r.Options, err = parseStoredOptions(r.ID, options); err != nil {
+		return nil, err
+	}
+	r.Body = body.String
+	return r, nil
+}
+
+// storedExtractions normalizes an empty rule list to the column default.
+func storedExtractions(raw string) string {
+	if raw == "" {
+		return "[]"
+	}
+	return raw
+}
+
+// requestParamsColumn stores blank request params as an empty JSON object.
+func requestParamsColumn(params string) string {
+	if params == "" {
+		return "{}"
+	}
+	return params
+}
+
+// storedAssertions normalizes an empty assertion list to the column default.
+func storedAssertions(raw string) string {
+	if raw == "" {
+		return "[]"
+	}
+	return raw
 }

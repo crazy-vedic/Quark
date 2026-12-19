@@ -2,6 +2,7 @@ package curl_test
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -243,3 +244,66 @@ func TestExportRequest_DefaultRequestHasNoOptionFlags(t *testing.T) {
 }
 
 func intPtrForExport(v int) *int { return &v }
+
+func TestExportRequest_BodyTypes(t *testing.T) {
+	t.Parallel()
+
+	form := &domain.Request{
+		Method:   "POST",
+		URL:      "https://example.test/token",
+		Body:     "grant_type=client+credentials&token={{tok}}",
+		BodyType: domain.BodyTypeFormURLEncoded,
+	}
+	got, err := curl.ExportRequest(form)
+	require.NoError(t, err)
+	assert.Contains(t, got, `-H 'Content-Type: application/x-www-form-urlencoded'`)
+	assert.Contains(t, got, `--data-raw 'grant_type=client+credentials&token={{tok}}'`)
+
+	none := &domain.Request{
+		Method:   "POST",
+		URL:      "https://example.test/",
+		Body:     "stale",
+		BodyType: domain.BodyTypeNone,
+	}
+	got, err = curl.ExportRequest(none)
+	require.NoError(t, err)
+	assert.NotContains(t, got, "--data-raw")
+	assert.NotContains(t, got, "Content-Type")
+
+	jsonBody := &domain.Request{
+		Method:   "POST",
+		URL:      "https://example.test/",
+		Headers:  `{"Content-Type":["application/vnd.api+json"]}`,
+		Body:     `{"a":1}`,
+		BodyType: domain.BodyTypeJSON,
+	}
+	got, err = curl.ExportRequest(jsonBody)
+	require.NoError(t, err)
+	assert.Contains(t, got, `application/vnd.api+json`)
+	assert.NotContains(t, got, "Content-Type: application/json")
+
+	_, err = curl.ExportRequest(&domain.Request{URL: "https://example.test/", BodyType: "xml"})
+	assert.ErrorContains(t, err, `unsupported body type "xml"`)
+}
+
+func TestExportRequest_FileRefsAndEscapes(t *testing.T) {
+	base := t.TempDir()
+	got, err := curl.ExportRequest(&domain.Request{
+		Method:  "POST",
+		URL:     "https://example.test/notify",
+		Headers: `{"X-User":"@@alice","X-Token":"@token.txt"}`,
+		Body:    "@payload.json",
+	}, curl.WithFileBaseDir(base))
+	require.NoError(t, err)
+	require.Contains(t, got, `-H 'X-User: @alice'`)
+	require.Contains(t, got, `-H 'X-Token: '"$(cat '`+filepath.Join(base, "token.txt")+`')"`)
+	require.Contains(t, got, `--data-binary '@`+filepath.Join(base, "payload.json")+`'`)
+
+	literal, err := curl.ExportRequest(&domain.Request{
+		Method: "POST",
+		URL:    "https://example.test/notify",
+		Body:   "@@channel deploy done",
+	})
+	require.NoError(t, err)
+	require.Contains(t, literal, `--data-raw '@channel deploy done'`)
+}

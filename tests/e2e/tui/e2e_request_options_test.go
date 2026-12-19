@@ -75,7 +75,7 @@ func TestE2E_OptionsEditor_TimeoutAppliesToRequest(t *testing.T) {
 	req := &domain.Request{Name: "slow", Method: http.MethodGet, URL: slow.URL}
 	m := optionsModel(t, req, transportExecutor(t))
 
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'o'}})
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'O'}})
 	assert.Equal(t, tui.OptionsField, m.ActiveField())
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
 	m = optionKeys(t, m, "50ms")
@@ -145,7 +145,7 @@ func TestE2E_OptionsEditor_RedirectSettings(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			req := &domain.Request{Name: "start", Method: http.MethodGet, URL: srv.URL + "/start"}
 			m := optionsModel(t, req, transportExecutor(t))
-			m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'o'}})
+			m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'O'}})
 			m = tc.keys(t, m)
 			m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter}) // save
 
@@ -171,7 +171,7 @@ func TestE2E_OptionsEditor_ProxyCarriesRequest(t *testing.T) {
 
 	req := &domain.Request{Name: "proxied", Method: http.MethodGet, URL: "http://origin.example.test/data"}
 	m := optionsModel(t, req, transportExecutor(t))
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'o'}})
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'O'}})
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
@@ -202,7 +202,7 @@ func TestE2E_OptionsEditor_SkipTLSVerifyIsPerRequest(t *testing.T) {
 	assert.Nil(t, m.Response(), "a self-signed certificate must be rejected by default")
 	assert.Error(t, m.Err())
 
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'o'}})
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'O'}})
 	for i := 0; i < 4; i++ {
 		m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
 	}
@@ -233,7 +233,7 @@ func TestE2E_OptionsEditor_RejectsBadValuesAndCancels(t *testing.T) {
 		t.Run(b.name, func(t *testing.T) {
 			req := &domain.Request{Name: "plain", Method: http.MethodGet, URL: "http://example.test/plain"}
 			m := optionsModel(t, req, transportExecutor(t))
-			m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'o'}})
+			m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'O'}})
 			for i := 0; i < b.row; i++ {
 				m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
 			}

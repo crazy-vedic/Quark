@@ -70,14 +70,20 @@ func (m Model) useTheme(t theme.Theme) Model {
 
 func (m *Model) styleInputs() {
 	inputs := []*textinput.Model{
-		&m.urlInput, &m.searchInput, &m.viewerFind, &m.importName,
+		&m.urlInput, &m.methodInput, &m.searchInput, &m.viewerFind,
+		&m.viewerFilter.input, &m.importName,
 		&m.postmanPath,
 		&m.promptInput, &m.scheduleInput, &m.clientCertHost, &m.clientCertFile,
 		&m.clientCertType, &m.clientCertKeyFile, &m.clientCertCAFile,
 		&m.clientCertPassword, &m.headerKeyInput, &m.headerValueInput,
 		&m.authEditor.tokenInput, &m.authEditor.usernameInput,
 		&m.authEditor.passwordInput, &m.authEditor.apiKeyNameInput,
-		&m.authEditor.apiKeyValueInput, &m.envEditor.editKey, &m.envEditor.editVal,
+		&m.authEditor.apiKeyValueInput, &m.authEditor.authURLInput,
+		&m.authEditor.tokenURLInput, &m.authEditor.clientIDInput,
+		&m.authEditor.clientSecretInput, &m.authEditor.scopeInput,
+		&m.envEditor.editKey, &m.envEditor.editVal,
+		&m.extract.varInput, &m.extract.srcInput, &m.assert.input,
+		&m.ws.input,
 		&m.optionsEditor.timeoutInput, &m.optionsEditor.maxRedirectsInput,
 		&m.optionsEditor.proxyInput,
 	}

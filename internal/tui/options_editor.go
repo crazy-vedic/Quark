@@ -297,7 +297,7 @@ func (m Model) handleOptionsFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.optionsEditor.editing {
 		return m.handleOptionsFieldEdit(msg)
 	}
-	action, ok := m.resolver.Resolve(10, 0, msg)
+	action, ok := m.resolver.Resolve(keybindings.ModeOptions, 0, msg)
 	if !ok {
 		return m, nil
 	}

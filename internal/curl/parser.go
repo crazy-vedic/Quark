@@ -546,7 +546,8 @@ func parseCommand(command string) (*ImportResult, error) {
 			contentType,
 		)
 	} else {
-		result.Body = strings.Join(bodyParts, "&")
+		// A stored "@..." body is a file reference; curl sends it as literal text.
+		result.Body = domain.EscapeFileRef(strings.Join(bodyParts, "&"))
 		if result.Body != "" {
 			contentType := "application/x-www-form-urlencoded"
 			if bodyMode == "json" {
@@ -597,6 +598,9 @@ func parseCommand(command string) (*ImportResult, error) {
 	if err := validateRequest(result); err != nil {
 		return nil, err
 	}
+	if result.Body != "" && isURLEncodedContentType(result.Headers.Get("Content-Type")) {
+		result.BodyType = domain.BodyTypeFormURLEncoded
+	}
 	return result, nil
 }
 
@@ -614,6 +618,11 @@ func parseMaxTime(value string) (int, error) {
 }
 
 func boolPtr(v bool) *bool { return &v }
+
+func isURLEncodedContentType(contentType string) bool {
+	mediaType, _, _ := strings.Cut(contentType, ";")
+	return strings.EqualFold(strings.TrimSpace(mediaType), "application/x-www-form-urlencoded")
+}
 
 func shellWords(command string) ([]string, error) {
 	command = strings.TrimSpace(normalizeContinuations(command))
@@ -803,7 +812,8 @@ func applyHeader(result *ImportResult, suppressed map[string]bool, value string)
 		return nil
 	}
 	delete(suppressed, strings.ToLower(key))
-	result.Headers.Add(key, strings.TrimSpace(headerValue))
+	// A stored "@..." header value is a file reference; curl sends it as literal text.
+	result.Headers.Add(key, domain.EscapeFileRef(strings.TrimSpace(headerValue)))
 	classifyHeader(key, result)
 	return nil
 }

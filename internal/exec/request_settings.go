@@ -94,6 +94,7 @@ func (e *Executor) clientFor(
 	}
 	client := &http.Client{
 		Transport:     rt,
+		Jar:           e.client.Jar,
 		CheckRedirect: redirectPolicy(s.follow, s.maxRedirects),
 	}
 	return client, release, nil

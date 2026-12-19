@@ -107,6 +107,7 @@ func newImportCurlCmd(
 				Headers:      string(headersJSON),
 				Body:         result.Body,
 				Options:      result.Options,
+				BodyType:     result.BodyType,
 			}
 			if err := w.SaveRequest(cmd.Context(), req); err != nil {
 				return fmt.Errorf("import curl: save: %w", err)

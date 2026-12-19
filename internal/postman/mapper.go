@@ -152,6 +152,7 @@ func mapRequest(
 
 	// Body
 	body := ""
+	bodyType := domain.BodyTypeRaw
 	switch req.Body.Mode {
 	case "raw":
 		body = req.Body.Raw
@@ -164,6 +165,7 @@ func mapRequest(
 		}
 	case "urlencoded":
 		body = encodeURLEncodedBody(req.Body.URLEncoded)
+		bodyType = domain.BodyTypeFormURLEncoded
 		if _, ok := headersMap["Content-Type"]; !ok {
 			headersMap["Content-Type"] = "application/x-www-form-urlencoded"
 		}
@@ -183,6 +185,13 @@ func mapRequest(
 		)
 	}
 
+	// A stored "@..." value is a file reference (see domain.ParseFileRef);
+	// Postman sends it as literal text, so escape it to keep that meaning.
+	for key, value := range headersMap {
+		headersMap[key] = domain.EscapeFileRef(value)
+	}
+	body = domain.EscapeFileRef(body)
+
 	headersJSON := "{}"
 	if len(headersMap) > 0 {
 		b, _ := json.Marshal(headersMap)
@@ -196,6 +205,7 @@ func mapRequest(
 		URL:       requestURL,
 		Headers:   headersJSON,
 		Body:      body,
+		BodyType:  bodyType,
 		SortOrder: sortOrder,
 	}, warnings
 }
