@@ -291,7 +291,11 @@ func (r *run) writeCollectionFile(ctx context.Context, path string) (CollectionR
 		}
 		logger.Logf("merge target found id=%s name=%s", col.ID, col.Name)
 	} else {
-		col = &domain.Collection{Name: name}
+		col = &domain.Collection{
+			Name:       name,
+			AuthType:   parsed.AuthType,
+			AuthConfig: parsed.AuthConfig,
+		}
 		if err := tx.SaveCollection(ctx, col); err != nil {
 			logger.Logf("save collection failed name=%s err=%v", name, err)
 			return failed, fmt.Errorf("save collection: %w", err)
@@ -303,6 +307,10 @@ func (r *run) writeCollectionFile(ctx context.Context, path string) (CollectionR
 		groups = []postman.RequestGroup{{Requests: parsed.Requests}}
 	}
 	collectionsByPath := map[string]*domain.Collection{"": col}
+	folderAuth := make(map[string]postman.RequestGroup, len(groups))
+	for _, group := range groups {
+		folderAuth[group.Path] = group
+	}
 	for _, group := range groups {
 		if group.Path == "" {
 			continue
@@ -330,7 +338,13 @@ func (r *run) writeCollectionFile(ctx context.Context, path string) (CollectionR
 				}
 			}
 			if child == nil {
-				child = &domain.Collection{Name: part, ParentID: parent.ID}
+				folder := folderAuth[pathSoFar]
+				child = &domain.Collection{
+					Name:       part,
+					ParentID:   parent.ID,
+					AuthType:   folder.AuthType,
+					AuthConfig: folder.AuthConfig,
+				}
 				if err := tx.SaveCollection(ctx, child); err != nil {
 					return failed, fmt.Errorf("save nested collection %q: %w", pathSoFar, err)
 				}

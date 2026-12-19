@@ -24,15 +24,16 @@ func DefaultKeybindings() Keybindings {
 		JumpMode:      "g",
 
 		// Sidebar
-		SidebarDown:          "j",
-		SidebarUp:            "k",
-		SidebarExpand:        "l",
-		SidebarCollapse:      "h",
-		SidebarAdd:           "A",
-		SidebarDelete:        "D",
-		SidebarRename:        "r",
-		SidebarAddRequest:    "a",
-		SidebarImportPostman: "I",
+		SidebarDown:               "j",
+		SidebarUp:                 "k",
+		SidebarExpand:             "l",
+		SidebarCollapse:           "h",
+		SidebarAdd:                "A",
+		SidebarDelete:             "D",
+		SidebarRename:             "r",
+		SidebarAddRequest:         "a",
+		SidebarImportPostman:      "I",
+		SidebarCollectionSettings: "o",
 
 		// Request pane
 		EditURL:          "u",

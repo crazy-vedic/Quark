@@ -53,6 +53,10 @@ func NewRunCmd(st RunStore, e *exec.Executor) *cobra.Command {
 					if err != nil {
 						return fmt.Errorf("run: %w", err)
 					}
+					found, err = exec.ApplyCollectionDefaults(ctx, st, found)
+					if err != nil {
+						return fmt.Errorf("run: collection defaults: %w", err)
+					}
 					colEnv, globalEnv, err := resolveRunEnvironments(
 						ctx,
 						st,
@@ -123,6 +127,10 @@ func NewRunCmd(st RunStore, e *exec.Executor) *cobra.Command {
 				return fmt.Errorf("run: %w", err)
 			}
 
+			found, err = exec.ApplyCollectionDefaults(ctx, st, found)
+			if err != nil {
+				return fmt.Errorf("run: collection defaults: %w", err)
+			}
 			colEnv, globalEnv, err := resolveRunEnvironments(ctx, st, collectionID, envName)
 			if err != nil {
 				return fmt.Errorf("run: resolve environments: %w", err)

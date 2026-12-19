@@ -84,6 +84,7 @@ ConfigDir       string
 | Extraction editor | `X` (request pane) | Esc | Edit extraction rules |
 | Assertion editor | `A` (request pane) | Esc | Edit response assertions |
 | Script editor | `J` (request pane) | Esc | Edit pre-request and post-response scripts (Tab switches, Ctrl+S saves) |
+| Collection settings | `o` (sidebar) | Esc | Edit a collection's default auth and headers; `s` saves |
 
 Exact keys are configurable — see keybindings section.
 

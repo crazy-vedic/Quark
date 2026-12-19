@@ -58,6 +58,7 @@ const (
 	wsMode
 	overdueRunsMode
 	jumpMode
+	collectionSettingsMode
 )
 
 // promptType identifies which collection prompt is active.
@@ -231,6 +232,8 @@ type Model struct {
 	reader          store.RequestReader
 	writer          store.RequestWriter
 	colWriter       store.CollectionWriter // for add/rename/delete collections
+	collDefaults    store.CollectionDefaultsWriter
+	collSettings    collectionSettings
 	executionReader store.ExecutionReader
 	executor        RequestExecutor // narrow interface; *exec.Executor satisfies this
 	searcher        RequestSearcher // narrow interface; *search.Searcher satisfies this
@@ -514,7 +517,10 @@ type Deps struct {
 	// GOOS is the platform whose key labels, default bindings and example
 	// paths the TUI shows (a runtime.GOOS value). Empty means the host
 	// platform. Tests set it to exercise other platforms.
-	GOOS string
+	// CollectionDefaults saves a collection's inherited auth and headers from
+	// the collection settings modal.
+	CollectionDefaults store.CollectionDefaultsWriter
+	GOOS               string
 	// Ctx is the root context for all background operations. If nil,
 	// context.Background() is used. Pass main.go's signal-aware context
 	// so TUI goroutines are cancelled when the process receives SIGINT/SIGTERM.
@@ -630,6 +636,7 @@ func New(deps Deps) Model {
 
 	m := Model{
 		lister:          deps.Lister,
+		collDefaults:    deps.CollectionDefaults,
 		reader:          deps.Reader,
 		writer:          deps.Writer,
 		colWriter:       deps.ColWriter,
@@ -1381,6 +1388,10 @@ func interpolateScheduledRequest(
 	}
 	_ = activeEnvStore // Resolution reads every hierarchy level directly from envReader.
 	_ = activeEnv
+	req, err := exec.ApplyCollectionDefaults(ctx, envReader, req)
+	if err != nil {
+		return nil, fmt.Errorf("collection defaults: %w", err)
+	}
 	colEnv, globalEnv, err := exec.ResolveEnvVars(ctx, envReader, req.CollectionID)
 	if err != nil {
 		return nil, fmt.Errorf("resolve environments: %w", err)

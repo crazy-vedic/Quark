@@ -110,7 +110,7 @@ type AuthConfig struct {
 }
 ```
 
-Auth types: `AuthTypeNone`, `AuthTypeBearer`, `AuthTypeBasic`, `AuthTypeAPIKey`,
+Auth types: `AuthTypeNone`, `AuthTypeBearer`, `AuthTypeBasic`, `AuthTypeAPIKey`, `AuthTypeInherit`,
 `AuthTypeOAuth2ClientCredentials`, `AuthTypeOAuth2AuthorizationCode`.
 
 Helpers: `NormalizeAuthType`, `ParseAuthConfig`, `MustAuthConfigJSON`.
@@ -165,6 +165,7 @@ Config directory and backup files use restrictive permissions (`0700` dir, `0600
 | 15 | `add_request_assertions` | `assertions` column on requests |
 | 16 | `add_request_scripts` | `pre_script`, `post_script` columns on requests |
 | 17 | `add_request_body_type` | `body_type` column on requests |
+| 18 | `collection_auth_headers` | `auth_type`, `auth_config`, `headers` on collections |
 
 Migrations are idempotent and applied in transactions. To add schema changes: append a new `migration{version: N+1, ...}` entry. Table rebuilds (v8, v10) need `PRAGMA foreign_keys = OFF` outside the transaction so dropping the old table does not cascade.
 
