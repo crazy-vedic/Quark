@@ -23,7 +23,7 @@ var groups = []struct {
 	{"Global", []string{
 		"quit", "help", ActionSearch,
 		ActionFocusSidebar, ActionFocusRequest, ActionFocusResponse,
-		"pane_next", "pane_prev", ActionClientCerts, ActionImportCurl,
+		"pane_next", "pane_prev", ActionClientCerts, ActionImportCurl, ActionJumpMode,
 	}},
 	{"Client Certificates", []string{
 		"cert_down", "cert_up", "cert_add", "cert_edit", "cert_delete", "cert_close",
@@ -51,28 +51,36 @@ var groups = []struct {
 			ActionEditURL,
 			ActionMethodNext,
 			ActionMethodPrev,
+			ActionEditMethod,
 			ActionSendRequest,
 			ActionScheduleRun,
+			ActionDuplicateRequest,
+			ActionToggleRequest,
 			ActionExportCurl,
 			ActionEditBody,
 			ActionEditHeaders,
+			ActionEditParams,
+			ActionEditPath,
 			ActionDeleteRequest,
 			"edit_auth",
+			ActionEditCookies,
+			ActionClearCookies,
 		},
 	},
 	{"Body Editor", []string{
-		"body_save", "body_newline", "body_cancel",
+		"body_save", "body_newline", "body_cancel", ActionBodyExternalEditor,
 	}},
 	{"Header Editor", []string{
 		"header_down", "header_up", "header_add", "header_delete",
 		"header_edit", "header_save", "header_cancel", "header_switch_field",
+		"param_toggle",
 	}},
 	{"Auth Editor", []string{
 		"auth_down", "auth_up", "auth_edit", "auth_save",
 		"auth_cancel", "auth_option_next", "auth_option_prev",
 	}},
 	{"Response", []string{
-		"response_down", "response_up", "response_retry",
+		"response_down", "response_up", "response_retry", "response_mark", "response_diff",
 		"tab_body", "tab_headers", "tab_raw", "tab_next", "tab_prev",
 	}},
 	{"Search", []string{

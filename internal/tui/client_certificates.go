@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/crazy-vedic/quark/internal/config"
+	"github.com/crazy-vedic/quark/internal/keybindings"
 )
 
 const (
@@ -44,7 +45,7 @@ func (m Model) closeClientCertModal() Model {
 }
 
 func (m Model) handleClientCertKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	action, ok := m.resolver.Resolve(9, 0, msg)
+	action, ok := m.resolver.Resolve(keybindings.ModeCertificate, keybindings.PaneSidebar, msg)
 	if !ok {
 		if m.clientCertEditing {
 			return m.updateClientCertInput(msg)
@@ -88,6 +89,19 @@ func (m Model) handleClientCertKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// clientCertPlaceholders returns the example paths for the certificate, key
+// and CA fields, written in the path style of goos (a runtime.GOOS value).
+func clientCertPlaceholders(goos string) (file, key, ca string) {
+	if goos == "windows" {
+		return `C:\path\client.p12 or client.pem`,
+			`C:\path\client-key.pem (PEM)`,
+			`C:\path\ca.pem (optional)`
+	}
+	return "/path/to/client.p12 or client.pem",
+		"/path/to/client-key.pem (PEM)",
+		"/path/to/ca.pem (optional)"
+}
+
 func (m Model) beginClientCertEdit(index int) Model {
 	m.clientCertEditing = true
 	m.clientCertField = clientCertHostField
@@ -98,14 +112,15 @@ func (m Model) beginClientCertEdit(index int) Model {
 	m.clientCertType = textinput.New()
 	m.clientCertType.Placeholder = "P12 or PEM"
 	m.clientCertType.CharLimit = 8
+	certFileHint, certKeyHint, certCAHint := clientCertPlaceholders(m.goos)
 	m.clientCertFile = textinput.New()
-	m.clientCertFile.Placeholder = "C:\\path\\client.p12 or client.pem"
+	m.clientCertFile.Placeholder = certFileHint
 	m.clientCertFile.CharLimit = 2048
 	m.clientCertKeyFile = textinput.New()
-	m.clientCertKeyFile.Placeholder = "C:\\path\\client-key.pem (PEM)"
+	m.clientCertKeyFile.Placeholder = certKeyHint
 	m.clientCertKeyFile.CharLimit = 2048
 	m.clientCertCAFile = textinput.New()
-	m.clientCertCAFile.Placeholder = "C:\\path\\ca.pem (optional)"
+	m.clientCertCAFile.Placeholder = certCAHint
 	m.clientCertCAFile.CharLimit = 2048
 	m.clientCertPassword = textinput.New()
 	m.clientCertPassword.EchoMode = textinput.EchoPassword
@@ -297,9 +312,11 @@ func (m Model) viewClientCertModal() string {
 		m.styles.mutedStyle.Render("Certificates are selected by request hostname.") + "\n\n",
 	)
 	if len(m.clientCerts) == 0 {
-		sb.WriteString(
-			m.styles.mutedStyle.Render("No certificates configured. Press a to add one.") + "\n",
-		)
+		empty := "No certificates configured."
+		if key := m.keyLabel(keybindings.ActionCertAdd); key != "" {
+			empty += " Press " + key + " to add one."
+		}
+		sb.WriteString(m.styles.mutedStyle.Render(empty) + "\n")
 	} else {
 		for i, cert := range m.clientCerts {
 			cursor := "  "

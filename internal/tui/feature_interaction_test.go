@@ -1,15 +1,20 @@
 package tui
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/crazy-vedic/quark/internal/config"
 	"github.com/crazy-vedic/quark/internal/domain"
+	"github.com/crazy-vedic/quark/internal/exec"
 )
 
 func TestRequestURLTabAcceptsLoadedURLSuggestion(t *testing.T) {
@@ -24,6 +29,35 @@ func TestRequestURLTabAcceptsLoadedURLSuggestion(t *testing.T) {
 	m = requireModel(t, updated)
 
 	require.Equal(t, "https://api.example.com/users", m.urlInput.Value())
+}
+
+// The Raw tab label for a streamed response is user-visible text. Whichever
+// path formats it first (render, scroll keys or the full-screen viewer), it
+// must contain a real arrow, not the mis-encoded bytes of one.
+func TestRawTabStreamedLabelIsValidText(t *testing.T) {
+	newStreamed := func() Model {
+		m := New(Deps{Config: config.Default(t.TempDir())})
+		m.response = &exec.ExecuteResult{StatusCode: 200, TempPath: "/tmp/quark-response-1.tmp"}
+		m.responseTab = rawTab
+		return m
+	}
+	const want = "[streamed → /tmp/quark-response-1.tmp]"
+
+	m := newStreamed()
+	got := stripANSI(m.formatResponseTextContent())
+	require.Contains(t, got, want)
+	require.NotContains(t, got, "â")
+
+	m = newStreamed()
+	require.Contains(t, stripANSI(m.viewResponsePane(100, 20)), want)
+
+	// Format through the update-path helper before any render: the render
+	// must not show a different label.
+	m = newStreamed()
+	m.setResponseTextContent()
+	pane := stripANSI(m.viewResponsePane(100, 20))
+	require.Contains(t, pane, want)
+	require.NotContains(t, pane, "â")
 }
 
 func TestHeaderEditTabCompletesNameAndValue(t *testing.T) {
@@ -306,4 +340,59 @@ func TestFinishBodyEdit_EmptyBodyRemains(t *testing.T) {
 
 	require.Equal(t, "", m.activeRequest.Body)
 	require.Equal(t, "Body updated", m.statusSuccess)
+}
+
+func TestSplitEditorCommand_Backslashes(t *testing.T) {
+	for _, command := range []string{
+		`C:\tools\vim.exe -n`,
+		`"C:\tools\vim.exe" -n`,
+	} {
+		words, err := splitEditorCommand("windows", command)
+		require.NoError(t, err)
+		assert.Equal(t, []string{`C:\tools\vim.exe`, "-n"}, words, command)
+	}
+	words, err := splitEditorCommand("linux", `/opt/My\ Editor/edit -n`)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/opt/My Editor/edit", "-n"}, words)
+}
+
+func TestExternalEditorDone_NormalizesText(t *testing.T) {
+	tooMany := strings.Repeat("l\n", bodyEditorMaxLines+5)
+	for name, tc := range map[string]struct {
+		before, edited, want string
+		kept                 bool
+	}{
+		"CRLF":                    {"a", "a\r\nb", "a\nb", false},
+		"added final newline":     {"a", "b\n", "b", false},
+		"existing final newline":  {"a\n", "b\n", "b\n", false},
+		"more lines than allowed": {"a", tooMany, "a", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := New(Deps{Config: config.Default(t.TempDir())})
+			m.activeRequest = &domain.Request{ID: "r", Method: "POST"}
+			m.activeField = bodyField
+			m.bodyTextarea.SetValue(tc.before)
+			path := filepath.Join(t.TempDir(), "body.txt")
+			require.NoError(t, os.WriteFile(path, []byte(tc.edited), 0o600))
+
+			m = m.handleExternalEditorDone(externalEditorDoneMsg{requestID: "r", path: path})
+
+			assert.Equal(t, tc.want, m.bodyTextarea.Value())
+			_, err := os.Stat(path)
+			assert.Equal(t, tc.kept, err == nil, "temp file kept")
+		})
+	}
+}
+
+func TestOpenBodyInExternalEditor_RefusesCutOffBody(t *testing.T) {
+	m := New(Deps{Config: config.Default(t.TempDir())})
+	m.activeRequest = &domain.Request{
+		ID: "r", Method: "POST", Body: strings.Repeat("l\n", bodyEditorMaxLines+5),
+	}
+	m = m.beginBodyEdit()
+
+	m, cmd := m.openBodyInExternalEditor()
+
+	assert.Nil(t, cmd)
+	assert.Contains(t, m.statusErr, "too many lines")
 }
