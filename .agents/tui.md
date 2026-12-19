@@ -76,6 +76,7 @@ ConfigDir       string
 | Schedule | schedule key | Esc | View/manage scheduled runs |
 | Overdue runs | startup, when runs are overdue | Enter / Esc | Run, skip, or defer runs that were due before launch |
 | Auth editor | auth key | Esc | Configure request auth |
+| Cookie editor | cookies key (`K`) | Esc | Edit the request's Cookie header as name/value rows (header editor in cookie mode) |
 | WebSocket | send a `ws://`/`wss://` request | Esc (closes the session) | Message log, send text, scroll (`internal/tui/websocket.go`) |
 
 Exact keys are configurable — see keybindings section.

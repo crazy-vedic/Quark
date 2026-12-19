@@ -40,7 +40,7 @@ func paramsEditorModel(t *testing.T, req *domain.Request) (tui.Model, *store.Sto
 
 func runeKey(r rune) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}} }
 
-func typeText(t *testing.T, m tui.Model, s string) tui.Model {
+func typeParamField(t *testing.T, m tui.Model, s string) tui.Model {
 	t.Helper()
 	for _, r := range s {
 		m = callUpdate(t, m, runeKey(r))
@@ -76,10 +76,10 @@ func TestParamsEditor_EditsQueryAndKeepsURLInSync(t *testing.T) {
 	// Add a row; Tab switches to the value without header suggestions.
 	m = callUpdate(t, m, runeKey('a'))
 	require.True(t, m.HeaderEditing())
-	m = typeText(t, m, "Acc")
+	m = typeParamField(t, m, "Acc")
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
 	assert.Equal(t, "Acc", m.HeaderKeyValue())
-	m = typeText(t, m, "x y")
+	m = typeParamField(t, m, "x y")
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 	assert.Equal(t, "https://api.test/items?a=1&debug=1&Acc=x%20y#top", m.URLValue())
 
@@ -152,7 +152,7 @@ func TestParamsEditor_EditExistingRowKeepsDisabledState(t *testing.T) {
 	require.True(t, m.HeaderEditing())
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
-	m = typeText(t, m, "y")
+	m = typeParamField(t, m, "y")
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 	pairs := m.HeaderPairs()
 	require.Len(t, pairs, 1)

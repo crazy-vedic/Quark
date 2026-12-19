@@ -62,6 +62,8 @@ var groups = []struct {
 			ActionEditParams,
 			ActionDeleteRequest,
 			"edit_auth",
+			ActionEditCookies,
+			ActionClearCookies,
 		},
 	},
 	{"Body Editor", []string{

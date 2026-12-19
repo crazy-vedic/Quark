@@ -161,6 +161,7 @@ retry_after_failure = "1h"         # Retry interval on failure (default 1h)
 json_on_save = false               # Disable JSON auto-formatting (default: enabled)
 
 [http]
+cookie_jar = true                  # Keep response cookies for the TUI session (default: false)
 max_download = "1GB"               # Largest response body to accept (bytes or KB/MB/GB; 0 = no limit)
 ```
 
@@ -270,6 +271,14 @@ A `text/event-stream` response is printed one event per line as it arrives,
 and runs until the server closes the stream or you press Ctrl+C (the summary
 still prints). In the TUI the events appear in the response pane as they
 arrive, and Esc stops the stream. Other content types are handled as before.
+
+### Cookies
+
+A request's cookies are its `Cookie` header, edited as name/value rows. Press `K` in the request pane to open the cookie editor: `a` adds a row, `e` edits it, `d` deletes it, `Enter` saves and `Esc` cancels. Saving replaces only the `Cookie` header, so other headers are unchanged. Cookies are saved with the request, so `quark run` sends them too.
+
+Cookies that a response sets are listed above its raw headers in the Headers tab, with their domain, path, expiry and flags.
+
+Set `cookie_jar = true` in the `[http]` table to keep cookies from responses and send them on later requests in the same TUI session. The jar lives only in memory: quitting Quark discards it, and nothing is written to disk. Press `X` in the request pane to clear it. The jar is off by default, so requests behave as before unless you enable it. `quark run` is a single process per invocation, so the jar only applies to the requests of one invocation.
 
 ### Query parameters
 

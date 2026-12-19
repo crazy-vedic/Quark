@@ -17,6 +17,8 @@ const (
 	ActionEditParams         = "edit_params"
 	ActionTogglePair         = "toggle_pair"
 	ActionEditAuth           = "edit_auth"
+	ActionEditCookies        = "edit_cookies"
+	ActionClearCookies       = "clear_cookies"
 	ActionDeleteRequest      = "delete_request"
 	ActionDuplicateRequest   = "duplicate_request"
 	ActionScheduleRun        = "schedule_run"
