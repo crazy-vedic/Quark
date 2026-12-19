@@ -47,6 +47,7 @@ Loaded with merge semantics: only explicitly-set TOML fields override defaults (
 | `follow_redirects` | `true` | Follow HTTP redirects |
 | `max_redirects` | `10` | Max redirect hops |
 | `max_download` | `"1GB"` | Max response body size; bytes or `KB`/`MB`/`GB` (1024 multiples, `config.ByteSize`). `0` = unlimited |
+| `cookie_jar` | `false` | Keep response cookies in memory for the TUI session and send them on later requests. Never written to disk |
 
 #### `[backup]`
 

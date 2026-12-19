@@ -43,6 +43,8 @@ func DefaultKeybindings() Keybindings {
 		DuplicateRequest: "c",
 		ExportCurl:       "x",
 		EditAuth:         "a",
+		EditCookies:      "K",
+		ClearCookies:     "X",
 		ScheduleRun:      "S",
 		ToggleRequest:    "T",
 		EnvOpen:          "e",

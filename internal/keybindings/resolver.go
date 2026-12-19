@@ -40,6 +40,8 @@ type Keybindings struct {
 	DuplicateRequest string `toml:"duplicate_request"`
 	ExportCurl       string `toml:"export_curl"`
 	EditAuth         string `toml:"edit_auth"`
+	EditCookies      string `toml:"edit_cookies"`
+	ClearCookies     string `toml:"clear_cookies"`
 	ScheduleRun      string `toml:"schedule_run"`
 	ToggleRequest    string `toml:"toggle_request"`
 	EnvOpen          string `toml:"env_open"`
@@ -255,6 +257,8 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.RequestDelete:    ActionDeleteRequest,
 		binds.ExportCurl:       ActionExportCurl,
 		binds.EditAuth:         ActionEditAuth,
+		binds.EditCookies:      ActionEditCookies,
+		binds.ClearCookies:     ActionClearCookies,
 		binds.ScheduleRun:      ActionScheduleRun,
 		binds.DuplicateRequest: ActionDuplicateRequest,
 		binds.ToggleRequest:    ActionToggleRequest,
@@ -543,6 +547,7 @@ func Validate(binds Keybindings) map[string][]string {
 			{binds.EditBody, ActionEditBody}, {binds.EditHeaders, ActionEditHeaders},
 			{binds.RequestDelete, ActionDeleteRequest},
 			{binds.EditAuth, ActionEditAuth}, {binds.ScheduleRun, ActionScheduleRun},
+			{binds.EditCookies, ActionEditCookies}, {binds.ClearCookies, ActionClearCookies},
 			{binds.ExportCurl, ActionExportCurl},
 			{binds.DuplicateRequest, ActionDuplicateRequest},
 			{binds.ToggleRequest, ActionToggleRequest}},

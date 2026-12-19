@@ -15,6 +15,8 @@ const (
 	ActionBodyExternalEditor = "body_external_editor"
 	ActionEditHeaders        = "edit_headers"
 	ActionEditAuth           = "edit_auth"
+	ActionEditCookies        = "edit_cookies"
+	ActionClearCookies       = "clear_cookies"
 	ActionDeleteRequest      = "delete_request"
 	ActionDuplicateRequest   = "duplicate_request"
 	ActionScheduleRun        = "schedule_run"
