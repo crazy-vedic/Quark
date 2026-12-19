@@ -1096,3 +1096,164 @@ func TestExecutor_RequestAuth_APIKeyQueryKeepsExistingQuery(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "z=1&a=2&filter=a%20b,c&api+key=s%26cret", rawQuery)
 }
+
+func quarkTempFiles(t *testing.T) []string {
+	t.Helper()
+	matches, err := filepath.Glob(filepath.Join(os.TempDir(), "quark-response-*.tmp"))
+	require.NoError(t, err)
+	return matches
+}
+
+func TestExecutor_LargeResponse_OverMaxDownloadFailsAndRemovesFile(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	bigBody := strings.Repeat("z", 600*1024)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+		fmt.Fprint(w, bigBody)
+	}))
+	defer srv.Close()
+
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+
+	writer := &recordingExecutionWriter{}
+	e := newTestExecutor(transport,
+		exec.WithMaxResponseSize(64*1024),
+		exec.WithMaxDownload(256*1024),
+		exec.WithExecutionWriter(writer),
+	)
+	result, err := e.Execute(context.Background(), newTestRequest("GET", srv.URL, ""))
+
+	require.Error(t, err)
+	assert.Nil(t, result)
+	assert.ErrorIs(t, err, exec.ErrDownloadTooLarge)
+	assert.Contains(t, err.Error(), "http.max_download")
+	assert.Empty(t, quarkTempFiles(t), "partial download must be removed")
+	require.Len(t, writer.executions, 1)
+	assert.Contains(t, writer.executions[0].Error, "max_download")
+}
+
+func TestExecutor_SmallResponse_OverMaxDownloadFails(t *testing.T) {
+	// A limit below the in-memory threshold still applies.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, strings.Repeat("a", 2048))
+	}))
+	defer srv.Close()
+
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+
+	e := newTestExecutor(transport, exec.WithMaxDownload(1024))
+	_, err := e.Execute(context.Background(), newTestRequest("GET", srv.URL, ""))
+
+	require.ErrorIs(t, err, exec.ErrDownloadTooLarge)
+}
+
+func TestExecutor_ResponseAtMaxDownloadSucceeds(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	body := strings.Repeat("b", 128*1024)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, body)
+	}))
+	defer srv.Close()
+
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+
+	e := newTestExecutor(transport,
+		exec.WithMaxResponseSize(16*1024),
+		exec.WithMaxDownload(int64(len(body))),
+	)
+	result, err := e.Execute(context.Background(), newTestRequest("GET", srv.URL, ""))
+
+	require.NoError(t, err)
+	defer func() { _ = result.Cleanup() }()
+	assert.Equal(t, int64(len(body)), result.Size)
+	assert.NotEmpty(t, result.TempPath)
+}
+
+func TestExecutor_MaxDownloadZeroIsUnlimited(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	body := strings.Repeat("c", 300*1024)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, body)
+	}))
+	defer srv.Close()
+
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+
+	e := newTestExecutor(transport,
+		exec.WithMaxResponseSize(16*1024),
+		exec.WithMaxDownload(0),
+	)
+	result, err := e.Execute(context.Background(), newTestRequest("GET", srv.URL, ""))
+
+	require.NoError(t, err)
+	defer func() { _ = result.Cleanup() }()
+	assert.Equal(t, int64(len(body)), result.Size)
+}
+
+func TestExecutor_EscapedAtSendsLiteralText(t *testing.T) {
+	var receivedBody, receivedHeader string
+	transport := roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		receivedBody = string(body)
+		receivedHeader = r.Header.Get("X-User")
+		return &http.Response{
+			StatusCode: 200,
+			Status:     "200 OK",
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader("ok")),
+			Request:    r,
+		}, nil
+	})
+
+	req := &domain.Request{
+		Method:  http.MethodPost,
+		URL:     "https://example.test/notify",
+		Body:    "@@channel deploy done",
+		Headers: `{"X-User":"@@alice"}`,
+	}
+	_, err := newTestExecutor(transport).Execute(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, "@channel deploy done", receivedBody)
+	assert.Equal(t, "@alice", receivedHeader)
+	assert.Equal(t, "@@channel deploy done", req.Body, "the stored form keeps the escape")
+}
+
+func TestExecutor_RelativeFileRefsResolveFromBaseDir(t *testing.T) {
+	base := t.TempDir()
+	require.NoError(t,
+		os.WriteFile(filepath.Join(base, "payload.json"), []byte(`{"from":"base"}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(base, "token.txt"), []byte("base-token"), 0o600))
+
+	var receivedBody, receivedHeader string
+	transport := roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		receivedBody = string(body)
+		receivedHeader = r.Header.Get("X-Token")
+		return &http.Response{
+			StatusCode: 200,
+			Status:     "200 OK",
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader("ok")),
+			Request:    r,
+		}, nil
+	})
+
+	req := &domain.Request{
+		Method:  http.MethodPost,
+		URL:     "https://example.test/upload",
+		Body:    "@payload.json",
+		Headers: `{"X-Token":"@token.txt"}`,
+	}
+	_, err := newTestExecutor(transport, exec.WithFileBaseDir(base)).
+		Execute(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, `{"from":"base"}`, receivedBody)
+	assert.Equal(t, "base-token", receivedHeader)
+	assert.Equal(t, "@payload.json", req.Body, "the saved request keeps the relative reference")
+}

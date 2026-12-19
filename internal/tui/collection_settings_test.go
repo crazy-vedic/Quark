@@ -39,8 +39,8 @@ func collectionSettingsModel(
 ) Model {
 	t.Helper()
 	m := New(Deps{CollectionDefaults: writer, Config: config.Default(t.TempDir())})
-	m.collections = []*domain.Collection{col}
-	m.colCursor = 0
+	m.sidebar.collections = []*domain.Collection{col}
+	m.sidebar.colCursor = 0
 	return m.openCollectionSettings()
 }
 

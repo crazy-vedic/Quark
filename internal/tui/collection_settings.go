@@ -78,7 +78,7 @@ func parseCollectionHeaders(raw string) (http.Header, error) {
 
 // openCollectionSettings opens the settings modal for the selected collection.
 func (m Model) openCollectionSettings() Model {
-	col := m.selectedCollection()
+	col := m.sidebar.selectedCollection()
 	if col == nil {
 		return m.status("error", "Select a collection first")
 	}
@@ -318,7 +318,7 @@ func (m Model) saveCollectionSettings() (tea.Model, tea.Cmd) {
 		m.collSettings.err = err.Error()
 		return m, nil
 	}
-	for _, c := range m.collections {
+	for _, c := range m.sidebar.collections {
 		if c.ID == s.colID {
 			c.AuthType = defaults.AuthType
 			c.AuthConfig = defaults.AuthConfig

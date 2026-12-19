@@ -24,24 +24,6 @@ func keyPress(t *testing.T, m tui.Model, key tea.KeyType) tui.Model {
 	return callUpdate(t, m, tea.KeyMsg{Type: key})
 }
 
-func runePress(t *testing.T, m tui.Model, s string) tui.Model {
-	for _, r := range s {
-		m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-	}
-	return m
-}
-
-// sendRequest sends req from the request pane with Alt+Enter and
-// returns the model with the response, or with the error shown instead.
-func sendRequest(t *testing.T, m tui.Model, req *domain.Request) tui.Model {
-	m = m.WithFocus(tui.RequestPane).
-		WithActiveRequest(req).
-		WithMethod(req.Method).
-		WithURLValue(req.URL)
-	model, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
-	return executeCmdUpdate(t, model, cmd)
-}
-
 // seedCollection saves a collection and returns its store.
 func seedCollection(t *testing.T, cols ...*domain.Collection) *store.Store {
 	t.Helper()
@@ -57,7 +39,7 @@ func startSettings(t *testing.T, st *store.Store, collections ...*domain.Collect
 	m := newE2EModel(t, st, exec.New(transport))
 	m = resize(t, m, 130, 42)
 	m = callUpdate(t, m, tui.CollectionsLoadedMsg(collections))
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'o'}})
 	assertViewContains(t, m, "Collection settings:")
 	return m
 }
@@ -261,7 +243,7 @@ func TestE2E_CollectionSettings_NeedsASelectedCollection(t *testing.T) {
 	m := newE2EModel(t, st, exec.New(transport))
 	m = resize(t, m, 130, 42)
 	m = callUpdate(t, m, tui.CollectionsLoadedMsg(nil))
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'o'}})
 	assertViewContains(t, m, "Select a collection first")
 	assertViewNotContains(t, m, "Collection settings:")
 }
