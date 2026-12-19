@@ -71,7 +71,7 @@ Shell completion available for `--collection` via `CompleteCollectionIDs`.
 quark run <Collection/Request> [-o <file>] [-i] [--env <name>] [--var key=value]
 ```
 
-Executes a saved request by path (collection name / request name). Uses `exec.Executor.Execute`. Prints status (stderr), body (or temp file path for large bodies). `-o` writes the body to a file, `-i` prints status and headers on stdout before the body, `--env` picks an environment for one run without changing the active one (`resolveRunEnvironments` in `run.go`).
+Executes a saved request by path (collection name / request name). Uses `exec.Executor.ExecuteStream`. A `text/event-stream` response prints one `data` payload per line as events arrive (not with `-o` or `-i`); Ctrl+C ends the stream. Prints status (stderr), body (or temp file path for large bodies). `-o` writes the body to a file, `-i` prints status and headers on stdout before the body, `--env` picks an environment for one run without changing the active one (`resolveRunEnvironments` in `run.go`).
 
 ### `quark history`
 
