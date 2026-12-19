@@ -9,6 +9,8 @@ import (
 type options struct {
 	timeout           time.Duration
 	maxResponseSize   int
+	historyBodyLimit  int
+	maxDownload       int64
 	logger            *slog.Logger
 	preRequestHooks   []PreRequestHook
 	postResponseHooks []PostResponseHook
@@ -17,15 +19,20 @@ type options struct {
 	followRedirects   bool
 	maxRedirects      int
 	cookieJar         http.CookieJar
+	fileBaseDir       string
+	openBrowser       func(target string) error
 }
 
 func defaultOptions() options {
 	return options{
-		timeout:         30 * time.Second,
-		maxResponseSize: 10 << 20, // 10 MiB
-		logger:          slog.Default(),
-		followRedirects: true,
-		maxRedirects:    10,
+		timeout:          30 * time.Second,
+		maxResponseSize:  10 << 20, // 10 MiB
+		maxDownload:      1 << 30,  // 1 GiB
+		historyBodyLimit: DefaultHistoryBodyLimit,
+		logger:           slog.Default(),
+		followRedirects:  true,
+		maxRedirects:     10,
+		openBrowser:      openSystemBrowser,
 	}
 }
 
@@ -63,6 +70,28 @@ func (o maxRespSizeOption) apply(opts *options) { opts.maxResponseSize = int(o) 
 // WithMaxResponseSize sets the in-memory threshold (bytes). Responses larger
 // than this are streamed to a temp file and ExecuteResult.TempPath is set.
 func WithMaxResponseSize(n int) maxRespSizeOption { return maxRespSizeOption(n) }
+
+// DefaultHistoryBodyLimit is the largest response body prefix, in bytes, that
+// is stored in execution history. Larger bodies are cut and marked truncated.
+const DefaultHistoryBodyLimit = 1 << 20 // 1 MiB
+
+type historyBodyLimitOption int
+
+func (o historyBodyLimitOption) apply(opts *options) { opts.historyBodyLimit = int(o) }
+
+// WithHistoryBodyLimit sets how many bytes of each response body are stored in
+// execution history. Zero or less stores whole bodies.
+func WithHistoryBodyLimit(n int) historyBodyLimitOption { return historyBodyLimitOption(n) }
+
+type maxDownloadOption int64
+
+func (o maxDownloadOption) apply(opts *options) { opts.maxDownload = int64(o) }
+
+// WithMaxDownload caps the total response body size in bytes, including
+// bodies streamed to a temp file. A larger response fails with
+// ErrDownloadTooLarge and its partial file is removed. Zero or a negative
+// value means no limit.
+func WithMaxDownload(n int64) maxDownloadOption { return maxDownloadOption(n) }
 
 type loggerOption struct{ l *slog.Logger }
 
@@ -117,3 +146,22 @@ func (o cookieJarOption) apply(opts *options) { opts.cookieJar = o.jar }
 // jar (the default) disables cookie handling; Set-Cookie headers are still
 // returned in the result.
 func WithCookieJar(jar http.CookieJar) cookieJarOption { return cookieJarOption{jar} }
+
+type fileBaseDirOption string
+
+func (o fileBaseDirOption) apply(opts *options) { opts.fileBaseDir = string(o) }
+
+// WithFileBaseDir sets the directory that relative @file references in
+// request bodies and header values are resolved against. Without it they
+// resolve against the process working directory.
+func WithFileBaseDir(dir string) fileBaseDirOption { return fileBaseDirOption(dir) }
+
+type browserOpenerOption struct{ open func(target string) error }
+
+func (o browserOpenerOption) apply(opts *options) { opts.openBrowser = o.open }
+
+// WithBrowserOpener replaces how OAuth 2.0 sign-in opens the authorization URL.
+// The default starts the system browser. Tests pass a fake browser.
+func WithBrowserOpener(open func(target string) error) browserOpenerOption {
+	return browserOpenerOption{open}
+}

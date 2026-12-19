@@ -61,7 +61,7 @@ func TestCookies_EditorShowsCookieRowsOnly(t *testing.T) {
 	req := cookieTestRequest(`{"Accept":["application/json"],"Cookie":["sid=abc; theme=dark"]}`)
 	m := newModel(defaultConfig()).WithActiveRequest(req).WithFocus(tui.RequestPane)
 
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'K'}})
 
 	assert.True(t, m.CookieEditing())
 	assert.Equal(t, tui.HeadersField, m.ActiveField())
@@ -77,7 +77,7 @@ func TestCookies_SaveRewritesCookieHeaderAndKeepsOthers(t *testing.T) {
 	req := cookieTestRequest(`{"Accept":["application/json"],"Cookie":["sid=abc"]}`)
 	m := newModel(defaultConfig()).WithActiveRequest(req).WithFocus(tui.RequestPane)
 
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'K'}})
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
 	m = typeText(t, m, "x")
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
@@ -97,7 +97,7 @@ func TestCookies_RemovingAllRowsRemovesCookieHeader(t *testing.T) {
 	req := cookieTestRequest(`{"Accept":["application/json"],"Cookie":["sid=abc"]}`)
 	m := newModel(defaultConfig()).WithActiveRequest(req).WithFocus(tui.RequestPane)
 
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'K'}})
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 
@@ -111,7 +111,7 @@ func TestCookies_CancelLeavesRequestUnchanged(t *testing.T) {
 	req := cookieTestRequest(stored)
 	m := newModel(defaultConfig()).WithActiveRequest(req).WithFocus(tui.RequestPane)
 
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'K'}})
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
 
@@ -124,7 +124,7 @@ func TestCookies_HeaderEditorAfterCookieEditIsNotCookieMode(t *testing.T) {
 	req := cookieTestRequest(`{"Cookie":["sid=abc"]}`)
 	m := newModel(defaultConfig()).WithActiveRequest(req).WithFocus(tui.RequestPane)
 
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'K'}})
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}})
 
@@ -136,7 +136,7 @@ func TestCookies_RefusesInvalidStoredHeaders(t *testing.T) {
 	req := cookieTestRequest(`not json`)
 	m := newModel(defaultConfig()).WithActiveRequest(req).WithFocus(tui.RequestPane)
 
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'K'}})
 
 	assert.False(t, m.CookieEditing())
 	assert.Equal(t, tui.NoneField, m.ActiveField())

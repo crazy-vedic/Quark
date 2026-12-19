@@ -26,6 +26,7 @@ type pasteTarget struct {
 	auth       int // -1 when not editing; else the auth field cursor
 	env        int // -1 when not editing; else 2*var + 1 if the value input has focus
 	viewerFind bool
+	viewerJQ   bool
 	help       bool
 	prompt     promptType
 	clientCert bool
@@ -53,7 +54,9 @@ type namedWidget struct {
 // below, because each widget uses one bit of the uint32 mask.
 var textWidgets = [...]namedWidget{
 	{"urlInput", func(m *Model) TextWidget { return &m.urlInput }},
+	{"methodInput", func(m *Model) TextWidget { return &m.methodInput }},
 	{"viewerFind", func(m *Model) TextWidget { return &m.viewerFind }},
+	{"viewerFilter.input", func(m *Model) TextWidget { return &m.viewerFilter.input }},
 	{"searchInput", func(m *Model) TextWidget { return &m.searchInput }},
 	{"importInput", func(m *Model) TextWidget { return &m.importInput }},
 	{"importName", func(m *Model) TextWidget { return &m.importName }},
@@ -78,6 +81,13 @@ var textWidgets = [...]namedWidget{
 	{"authEditor.apiKeyValueInput", func(m *Model) TextWidget {
 		return &m.authEditor.apiKeyValueInput
 	}},
+	{"authEditor.authURLInput", func(m *Model) TextWidget { return &m.authEditor.authURLInput }},
+	{"authEditor.tokenURLInput", func(m *Model) TextWidget { return &m.authEditor.tokenURLInput }},
+	{"authEditor.clientIDInput", func(m *Model) TextWidget { return &m.authEditor.clientIDInput }},
+	{"authEditor.clientSecretInput", func(m *Model) TextWidget {
+		return &m.authEditor.clientSecretInput
+	}},
+	{"authEditor.scopeInput", func(m *Model) TextWidget { return &m.authEditor.scopeInput }},
 	{"envEditor.editKey", func(m *Model) TextWidget { return &m.envEditor.editKey }},
 	{"envEditor.editVal", func(m *Model) TextWidget { return &m.envEditor.editVal }},
 }
@@ -107,6 +117,7 @@ func (m Model) pasteTargetOf() pasteTarget {
 		auth:       -1,
 		env:        -1,
 		viewerFind: m.viewerFindOpen,
+		viewerJQ:   m.viewerFilter.open,
 		help:       m.helpSearch,
 		prompt:     m.promptMode,
 		clientCert: m.clientCertEditing,
