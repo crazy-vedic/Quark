@@ -60,6 +60,7 @@ var helpActionLabels = map[string]string{
 	keybindings.ActionEditBody:           "edit body",
 	keybindings.ActionEditHeaders:        "edit headers",
 	keybindings.ActionEditParams:         "edit query params",
+	keybindings.ActionEditPath:           "edit path params",
 	"edit_auth":                          "edit auth",
 	keybindings.ActionEditCookies:        "edit cookies",
 	keybindings.ActionClearCookies:       "clear session cookies",
@@ -524,11 +525,27 @@ func (m Model) viewHeadersPreview(w int) string {
 	return preview.String()
 }
 
+// pairFieldPreviewActive reports whether the request pane shows the headers,
+// query params or path params preview.
+func (m Model) pairFieldPreviewActive() bool {
+	if m.activeRequest == nil {
+		return false
+	}
+	switch m.activeField {
+	case headersField, paramsField, pathField:
+		return true
+	}
+	return false
+}
+
 // viewPairFieldPreview renders the headers or query params preview, whichever
 // pair field is active.
 func (m Model) viewPairFieldPreview(w int) string {
-	if m.activeField == paramsField {
+	switch m.activeField {
+	case paramsField:
 		return m.viewParamsPreview(w)
+	case pathField:
+		return m.viewPathPreview(w)
 	}
 	return m.viewHeadersPreview(w)
 }
@@ -677,7 +694,7 @@ func (m Model) viewRequestPane(w, h int) string {
 	case m.activeField == extractField && m.activeRequest != nil:
 		// Rendered after the chrome is measured, like the auth editor.
 		content = ""
-	case m.activeRequest != nil && (m.activeField == headersField || m.activeField == paramsField):
+	case m.pairFieldPreviewActive():
 		content = m.viewPairFieldPreview(w)
 	case m.activeRequest != nil:
 		// The read-only preview is formatted lazily by requestText below.

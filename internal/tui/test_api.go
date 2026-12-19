@@ -126,6 +126,7 @@ const (
 	AuthField    = authField
 	ExtractField = extractField
 	ParamsField  = paramsField
+	PathField    = pathField
 )
 
 func (m Model) WithDebugLog(f *os.File) Model { m.debugLog = f; return m }

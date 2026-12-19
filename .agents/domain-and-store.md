@@ -15,6 +15,7 @@ type Request struct {
     AuthType                 string
     AuthConfig               string  // JSON AuthConfig
     Body                     string
+    Params                   string  // JSON RequestParams: disabled query params and path values (see request_params.go)
     SortOrder                int
     Disabled                 bool   // zero value = enabled; run, schedule and TUI-scheduled runs refuse disabled requests
     CreatedAt, UpdatedAt     time.Time

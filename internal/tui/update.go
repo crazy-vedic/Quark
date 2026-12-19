@@ -1001,7 +1001,11 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 		if m.activeRequest == nil {
 			return m.status("error", "Select a request first"), nil
 		}
-		command, err := curl.ExportRequest(m.activeRequest, curl.WithFileBaseDir(m.configDir))
+		prepared, err := exec.ApplyPathParams(m.activeRequest)
+		if err != nil {
+			return m.status("error", "Export curl: "+err.Error()), nil
+		}
+		command, err := curl.ExportRequest(prepared, curl.WithFileBaseDir(m.configDir))
 		if err != nil {
 			return m.status("error", "Export curl: "+err.Error()), nil
 		}
@@ -1026,6 +1030,8 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 		return m.beginCookiesEdit(), nil
 	case keybindings.ActionClearCookies:
 		return m.clearSessionCookies(), nil
+	case keybindings.ActionEditPath:
+		return m.beginPathEdit(), nil
 	}
 	return m, nil
 }
@@ -1215,6 +1221,8 @@ func (m Model) handleRequestKey(_ string, msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleExtractFieldKey(msg)
 	case paramsField:
 		return m.handleParamsFieldKey(msg)
+	case pathField:
+		return m.handlePathFieldKey(msg)
 	}
 
 	// Alt+Enter (macOS cmd+enter) sends request.
@@ -1576,6 +1584,7 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Edit request body", Action: keybindings.ActionEditBody},
 	{Title: "Edit request headers", Action: keybindings.ActionEditHeaders},
 	{Title: "Edit query parameters", Action: keybindings.ActionEditParams},
+	{Title: "Edit path parameters", Action: keybindings.ActionEditPath},
 	{Title: "Edit request authorization", Action: keybindings.ActionEditAuth},
 	{Title: "Edit request extraction rules", Action: keybindings.ActionEditExtract},
 	{Title: "Edit request cookies", Action: keybindings.ActionEditCookies},
@@ -1699,6 +1708,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 		keybindings.ActionEditBody,
 		keybindings.ActionEditHeaders,
 		keybindings.ActionEditParams,
+		keybindings.ActionEditPath,
 		keybindings.ActionMethodNext,
 		keybindings.ActionMethodPrev,
 		keybindings.ActionEditMethod,
@@ -2631,6 +2641,10 @@ func (m Model) handleHeaderFieldEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.ctrlCNoSelection(), nil
 	}
 
+	if msg.Type == tea.KeyTab && m.activeField == pathField {
+		// The placeholder name is fixed: only the value can be edited.
+		return m, nil
+	}
 	if msg.Type == tea.KeyTab && m.activeField == paramsField {
 		// Query params have no name/value suggestions: Tab only switches field.
 		if m.headerKeyInput.Focused() {

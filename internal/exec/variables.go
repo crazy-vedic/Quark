@@ -170,6 +170,13 @@ func InterpolateRequestWithOverrides(
 	if req == nil {
 		return nil, errors.New("interpolate: nil request")
 	}
+	// Path placeholders go first so that their values can use {{variables}}.
+	withPath, err := ApplyPathParams(req)
+	if err != nil {
+		return nil, fmt.Errorf("interpolate: %w", err)
+	}
+	req = withPath
+
 	resolve := newPlaceholderResolver(positionals, named, colEnv, globalEnv)
 	out, err := interpolateFields(req, resolve)
 	if err != nil && errors.Is(err, ErrUnresolvedVariable) &&
