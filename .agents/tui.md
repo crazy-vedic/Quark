@@ -79,6 +79,7 @@ ConfigDir       string
 | Auth editor | auth key | Esc | Configure request auth |
 | Cookie editor | cookies key (`K`) | Esc | Edit the request's Cookie header as name/value rows (header editor in cookie mode) |
 | WebSocket | send a `ws://`/`wss://` request | Esc (closes the session) | Message log, send text, scroll (`internal/tui/websocket.go`) |
+| Extraction editor | `V` (request pane) | Esc | Edit extraction rules |
 
 Exact keys are configurable — see keybindings section.
 

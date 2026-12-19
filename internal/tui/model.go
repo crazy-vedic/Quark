@@ -97,6 +97,7 @@ const (
 	authField
 	paramsField // query params; shares the header pair editor state
 	methodField
+	extractField
 	pathField // URL path placeholder values; shares the header pair editor state
 )
 
@@ -388,6 +389,7 @@ type Model struct {
 	headerKeyInput   textinput.Model
 	headerValueInput textinput.Model
 	authEditor       authEditor
+	extract          extractEditor
 
 	// --- Text selection state (keyboard and mouse) ---
 	urlSelection          textedit.Selection // selection in URL input
@@ -602,6 +604,7 @@ func New(deps Deps) Model {
 	bodyTA.Placeholder = "Enter request body..."
 	bodyTA.SetHeight(5)
 
+	extractVarInput, extractSrcInput := newExtractInputs()
 	headerKeyInput := textinput.New()
 	headerKeyInput.Placeholder = "Header key"
 	headerKeyInput.CharLimit = 128
@@ -620,29 +623,33 @@ func New(deps Deps) Model {
 	}
 
 	m := Model{
-		lister:                deps.Lister,
-		reader:                deps.Reader,
-		writer:                deps.Writer,
-		colWriter:             deps.ColWriter,
-		executionReader:       deps.ExecutionReader,
-		executor:              deps.Executor,
-		searcher:              deps.Searcher,
-		importer:              deps.Importer,
-		postmanImporter:       deps.PostmanImporter,
-		cfg:                   deps.Config,
-		goos:                  goos,
-		ctx:                   rootCtx,
-		method:                deps.Config.UI.DefaultMethod,
-		urlInput:              urlInput,
-		methodInput:           methodInput,
-		searchInput:           searchInput,
-		viewerFind:            viewerFind,
-		viewerFilter:          viewerFilterState{input: viewerFilterInput},
-		importName:            importName,
-		postmanPath:           postmanPath,
-		importInput:           importTA,
-		promptInput:           promptInput,
-		bodyTextarea:          bodyTA,
+		lister:          deps.Lister,
+		reader:          deps.Reader,
+		writer:          deps.Writer,
+		colWriter:       deps.ColWriter,
+		executionReader: deps.ExecutionReader,
+		executor:        deps.Executor,
+		searcher:        deps.Searcher,
+		importer:        deps.Importer,
+		postmanImporter: deps.PostmanImporter,
+		cfg:             deps.Config,
+		goos:            goos,
+		ctx:             rootCtx,
+		method:          deps.Config.UI.DefaultMethod,
+		urlInput:        urlInput,
+		methodInput:     methodInput,
+		searchInput:     searchInput,
+		viewerFind:      viewerFind,
+		viewerFilter:    viewerFilterState{input: viewerFilterInput},
+		importName:      importName,
+		postmanPath:     postmanPath,
+		importInput:     importTA,
+		promptInput:     promptInput,
+		bodyTextarea:    bodyTA,
+		extract: extractEditor{
+			varInput: extractVarInput,
+			srcInput: extractSrcInput,
+		},
 		requestText:           scrollableText{cache: &scrollableTextCache{}},
 		responseText:          scrollableText{cache: &scrollableTextCache{}},
 		viewerText:            scrollableText{cache: &scrollableTextCache{}},
@@ -1485,6 +1492,8 @@ func (m Model) activePaneRequest() *domain.Request {
 		r.AuthType = base.AuthType
 		r.AuthConfig = base.AuthConfig
 		r.Body = base.Body
+		// Without the rules the response is never extracted when sent from the TUI.
+		r.Extractions = base.Extractions
 		r.Params = base.Params
 		r.Disabled = base.Disabled
 	}

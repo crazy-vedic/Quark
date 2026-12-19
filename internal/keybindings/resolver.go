@@ -42,6 +42,7 @@ type Keybindings struct {
 	DuplicateRequest string `toml:"duplicate_request"`
 	ExportCurl       string `toml:"export_curl"`
 	EditAuth         string `toml:"edit_auth"`
+	EditExtract      string `toml:"edit_extract"`
 	EditCookies      string `toml:"edit_cookies"`
 	ClearCookies     string `toml:"clear_cookies"`
 	ScheduleRun      string `toml:"schedule_run"`
@@ -100,6 +101,16 @@ type Keybindings struct {
 	AuthCancel     string `toml:"auth_cancel"`
 	AuthOptionNext string `toml:"auth_option_next"`
 	AuthOptionPrev string `toml:"auth_option_prev"`
+
+	// Extraction editor
+	ExtractDown        string `toml:"extract_down"`
+	ExtractUp          string `toml:"extract_up"`
+	ExtractAdd         string `toml:"extract_add"`
+	ExtractDelete      string `toml:"extract_delete"`
+	ExtractEdit        string `toml:"extract_edit"`
+	ExtractSave        string `toml:"extract_save"`
+	ExtractCancel      string `toml:"extract_cancel"`
+	ExtractSwitchField string `toml:"extract_switch_field"`
 
 	// Response pane
 	ResponseDown  string `toml:"response_down"`
@@ -190,6 +201,7 @@ type Resolver struct {
 	env         map[string]string
 	collection  map[string]string
 	auth        map[string]string
+	extract     map[string]string
 	certificate map[string]string
 
 	// binds is the configuration the maps were built from. Hints read it through
@@ -262,6 +274,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.RequestDelete:    ActionDeleteRequest,
 		binds.ExportCurl:       ActionExportCurl,
 		binds.EditAuth:         ActionEditAuth,
+		binds.EditExtract:      ActionEditExtract,
 		binds.EditCookies:      ActionEditCookies,
 		binds.ClearCookies:     ActionClearCookies,
 		binds.ScheduleRun:      ActionScheduleRun,
@@ -383,6 +396,23 @@ func NewResolver(binds Keybindings) *Resolver {
 	addAlias(auth, "right", "option_next")
 	addAlias(auth, "enter", "save")
 
+	// Extraction editor
+	extract := map[string]string{
+		binds.ExtractDown:        ActionNavigateDown,
+		binds.ExtractUp:          ActionNavigateUp,
+		binds.ExtractAdd:         "add_rule",
+		binds.ExtractDelete:      "delete_rule",
+		binds.ExtractEdit:        "edit_rule",
+		binds.ExtractSave:        "save",
+		binds.ExtractCancel:      ActionCancel,
+		binds.ExtractSwitchField: "switch_field",
+	}
+	addAlias(extract, "down", ActionNavigateDown)
+	addAlias(extract, "up", ActionNavigateUp)
+	addAlias(extract, "enter", "save")
+	addAlias(extract, "tab", "switch_field")
+	addAlias(extract, "ctrl+s", "save")
+
 	certificate := map[string]string{
 		binds.CertDown: "navigate_down", binds.CertUp: "navigate_up",
 		binds.CertAdd: "add", binds.CertEdit: "edit", binds.CertDelete: "delete",
@@ -407,6 +437,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		env:         env,
 		collection:  collection,
 		auth:        auth,
+		extract:     extract,
 		certificate: certificate,
 	}
 }
@@ -427,7 +458,7 @@ func (r *Resolver) Resolve(mode Mode, pane Pane, msg tea.KeyMsg) (string, bool) 
 	key := msg.String()
 
 	// Validate mode.
-	if mode < ModeNormal || mode > ModeCertificate {
+	if mode < ModeNormal || mode > ModeExtract {
 		return "", false
 	}
 
@@ -506,6 +537,10 @@ func (r *Resolver) lookupOverlay(mode Mode, key string) (string, bool) {
 		if action, ok := r.certificate[key]; ok {
 			return action, true
 		}
+	case ModeExtract:
+		if action, ok := r.extract[key]; ok {
+			return action, true
+		}
 	}
 	return "", false
 }
@@ -554,6 +589,7 @@ func Validate(binds Keybindings) map[string][]string {
 			{binds.EditParams, ActionEditParams}, {binds.EditPath, ActionEditPath},
 			{binds.RequestDelete, ActionDeleteRequest},
 			{binds.EditAuth, ActionEditAuth}, {binds.ScheduleRun, ActionScheduleRun},
+			{binds.EditExtract, ActionEditExtract},
 			{binds.EditCookies, ActionEditCookies}, {binds.ClearCookies, ActionClearCookies},
 			{binds.ExportCurl, ActionExportCurl},
 			{binds.DuplicateRequest, ActionDuplicateRequest},
@@ -594,6 +630,11 @@ func Validate(binds Keybindings) map[string][]string {
 			{binds.AuthEdit, "auth_edit"}, {binds.AuthSave, "auth_save"},
 			{binds.AuthCancel, "auth_cancel"}, {binds.AuthOptionNext, "auth_option_next"},
 			{binds.AuthOptionPrev, "auth_option_prev"}},
+		{{binds.ExtractDown, "extract_down"}, {binds.ExtractUp, "extract_up"},
+			{binds.ExtractAdd, "extract_add"}, {binds.ExtractDelete, "extract_delete"},
+			{binds.ExtractEdit, "extract_edit"}, {binds.ExtractSave, "extract_save"},
+			{binds.ExtractCancel, "extract_cancel"},
+			{binds.ExtractSwitchField, "extract_switch_field"}},
 		{{binds.CertDown, "cert_down"}, {binds.CertUp, "cert_up"},
 			{binds.CertAdd, "cert_add"}, {binds.CertEdit, "cert_edit"},
 			{binds.CertDelete, "cert_delete"}, {binds.CertClose, "cert_close"},

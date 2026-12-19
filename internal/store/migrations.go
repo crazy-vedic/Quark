@@ -230,6 +230,13 @@ UPDATE executions SET response_size = length(CAST(response_body AS BLOB));
 ALTER TABLE requests ADD COLUMN params TEXT NOT NULL DEFAULT '{}';
 `,
 	},
+	{
+		version: 14,
+		name:    "add_request_extractions",
+		upSQL: `
+ALTER TABLE requests ADD COLUMN extractions TEXT NOT NULL DEFAULT '[]';
+`,
+	},
 }
 
 // migrate runs all pending migrations in order.

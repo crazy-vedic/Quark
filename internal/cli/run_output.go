@@ -65,6 +65,7 @@ func printRunOutput(
 	if verbose && !result.Timing.IsZero() {
 		fmt.Fprintf(cmd.ErrOrStderr(), "Phases: %s\n", result.Timing.Compact())
 	}
+	printExtractions(cmd.ErrOrStderr(), result.Extracted)
 	if opts.include {
 		printResponseHeaderLines(cmd.OutOrStdout(), result)
 	}
@@ -126,6 +127,23 @@ func printRunOutput(
 		return err
 	}
 	return writeResponseBody(out, result.Body, contentType, terminal)
+}
+
+// printExtractions reports each extraction rule: the variable and the
+// environment it was written to, or why it was not written. Values are not
+// printed because they are often credentials.
+func printExtractions(w io.Writer, outcomes []exec.ExtractionOutcome) {
+	for _, o := range outcomes {
+		name := safeText(w, o.Variable)
+		switch {
+		case o.Err == nil:
+			fmt.Fprintf(w, "Extracted: %s -> %s\n", name, safeText(w, o.Environment))
+		case errors.Is(o.Err, exec.ErrExtractionSkipped):
+			fmt.Fprintf(w, "Extract skipped: %s (%s)\n", name, safeText(w, o.Err.Error()))
+		default:
+			fmt.Fprintf(w, "Extract failed: %s: %s\n", name, safeText(w, o.Err.Error()))
+		}
+	}
 }
 
 // printResponseHeaderLines writes the status and headers for -i, followed by a

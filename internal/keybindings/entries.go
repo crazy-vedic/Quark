@@ -62,7 +62,7 @@ var groups = []struct {
 			ActionEditParams,
 			ActionEditPath,
 			ActionDeleteRequest,
-			"edit_auth",
+			"edit_auth", ActionEditExtract,
 			ActionEditCookies,
 			ActionClearCookies,
 		},
@@ -74,6 +74,10 @@ var groups = []struct {
 		"header_down", "header_up", "header_add", "header_delete",
 		"header_edit", "header_save", "header_cancel", "header_switch_field",
 		"param_toggle",
+	}},
+	{"Extraction Editor", []string{
+		"extract_down", "extract_up", "extract_add", "extract_delete",
+		"extract_edit", "extract_save", "extract_cancel", "extract_switch_field",
 	}},
 	{"Auth Editor", []string{
 		"auth_down", "auth_up", "auth_edit", "auth_save",

@@ -692,6 +692,9 @@ func (m Model) viewRequestPane(w, h int) string {
 		// Render after measuring the request pane so the auth editor can keep
 		// its selected row inside the available content viewport.
 		content = ""
+	case m.activeField == extractField && m.activeRequest != nil:
+		// Rendered after the chrome is measured, like the auth editor.
+		content = ""
 	case m.pairFieldPreviewActive():
 		content = m.viewPairFieldPreview(w)
 	case m.activeRequest != nil:
@@ -747,6 +750,7 @@ func (m Model) viewRequestPane(w, h int) string {
 			{Label: "headers", Actions: []string{keybindings.ActionEditHeaders}},
 			{Label: "env", Actions: []string{keybindings.ActionEnvOpen}},
 			{Label: "cycle env", Actions: []string{"env_prev", "env_next"}},
+			{Label: "extract", Actions: []string{keybindings.ActionEditExtract}},
 		})
 	default:
 		hintsPlain = m.renderHints([]hintItem{
@@ -786,29 +790,32 @@ func (m Model) viewRequestPane(w, h int) string {
 		renderedContent = m.requestText.View(innerWidth, contentLines, timingSpan)
 	case m.activeField == authField && m.activeRequest != nil:
 		renderedContent = m.viewAuthEditor(contentLines, innerWidth)
+	case m.activeField == extractField && m.activeRequest != nil:
+		renderedContent = m.viewExtractEditor(contentLines, innerWidth)
 	default:
 		renderedContent = limitLines(content, innerWidth, contentLines)
 	}
-	paddingLines := contentLines - visualRows(renderedContent, innerWidth)
-	if paddingLines < 0 {
-		paddingLines = 0
-	}
-
 	var sb strings.Builder
 	sb.WriteString(chromeTop)
 	sb.WriteString("\n")
-	if renderedContent != "" {
-		sb.WriteString(renderedContent)
-		if !strings.HasSuffix(renderedContent, "\n") {
-			sb.WriteString("\n")
-		}
-	}
-	if paddingLines > 0 {
-		sb.WriteString(strings.Repeat("\n", paddingLines))
-	}
+	writeBodyRows(&sb, renderedContent, contentLines-visualRows(renderedContent, innerWidth))
 	sb.WriteString(sepAndHints)
 
 	return border.Width(w).Height(h).MaxHeight(h + 2).Render(clipToRows(sb.String(), innerWidth, h))
+}
+
+// writeBodyRows writes content followed by newline padding so the pane keeps
+// its height. A negative padding is treated as none.
+func writeBodyRows(sb *strings.Builder, content string, padding int) {
+	if content != "" {
+		sb.WriteString(content)
+		if !strings.HasSuffix(content, "\n") {
+			sb.WriteString("\n")
+		}
+	}
+	if padding > 0 {
+		sb.WriteString(strings.Repeat("\n", padding))
+	}
 }
 
 func (m Model) requestBodyPreviewContent(parent ...*timing.Span) string {
