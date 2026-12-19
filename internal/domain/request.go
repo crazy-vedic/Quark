@@ -18,7 +18,8 @@ type Request struct {
 	URL          string
 	Headers      string // JSON object: {"Key": "Value"}
 	AuthType     string
-	AuthConfig   string // JSON object keyed by auth type needs
+	AuthConfig   string         // JSON object keyed by auth type needs
+	Options      RequestOptions // per-request timeout, redirects, proxy, TLS verification
 	Body         string
 	BodyType     string // one of the BodyType constants; "" means raw
 	Extractions  string // JSON array of Extraction; "" or "[]" means none

@@ -27,7 +27,8 @@ type requestSnapshot struct {
 	AuthConfig string `json:"auth_config,omitempty"`
 	Body       string `json:"body"`
 	// BodyType says how Body is sent; a snapshot without it replays as raw.
-	BodyType string `json:"body_type,omitempty"`
+	BodyType string                 `json:"body_type,omitempty"`
+	Options  *domain.RequestOptions `json:"options,omitempty"`
 }
 
 func (e *Executor) recordExecution(
@@ -60,6 +61,12 @@ func buildExecution(
 	startedAt, completedAt time.Time,
 	bodyLimit int,
 ) (*domain.Execution, error) {
+	// Record the options only when set, so history for default requests keeps
+	// its existing shape. The snapshot shows what was sent.
+	var options *domain.RequestOptions
+	if !req.Options.IsZero() {
+		options = &req.Options
+	}
 	snapshotBytes, err := json.Marshal(requestSnapshot{
 		Method:     req.Method,
 		URL:        req.URL,
@@ -68,6 +75,7 @@ func buildExecution(
 		AuthConfig: req.AuthConfig,
 		Body:       req.Body,
 		BodyType:   req.BodyType,
+		Options:    options,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("marshal request snapshot: %w", err)

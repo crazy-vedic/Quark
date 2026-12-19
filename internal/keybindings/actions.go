@@ -22,6 +22,7 @@ const (
 	ActionEditExtract        = "edit_extract"
 	ActionEditAssert         = "edit_assert"
 	ActionEditScripts        = "edit_scripts"
+	ActionEditOptions        = "edit_options"
 	ActionEditCookies        = "edit_cookies"
 	ActionClearCookies       = "clear_cookies"
 	ActionDeleteRequest      = "delete_request"

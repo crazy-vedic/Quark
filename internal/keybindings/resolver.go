@@ -48,6 +48,7 @@ type Keybindings struct {
 	EditExtract      string `toml:"edit_extract"`
 	EditAssert       string `toml:"edit_assert"`
 	EditScripts      string `toml:"edit_scripts"`
+	EditOptions      string `toml:"edit_options"`
 	EditCookies      string `toml:"edit_cookies"`
 	ClearCookies     string `toml:"clear_cookies"`
 	ScheduleRun      string `toml:"schedule_run"`
@@ -130,6 +131,15 @@ type Keybindings struct {
 	ScriptSave   string `toml:"script_save"`
 	ScriptCancel string `toml:"script_cancel"`
 	ScriptSwitch string `toml:"script_switch"`
+
+	// Options editor
+	OptionsDown       string `toml:"options_down"`
+	OptionsUp         string `toml:"options_up"`
+	OptionsEdit       string `toml:"options_edit"`
+	OptionsSave       string `toml:"options_save"`
+	OptionsCancel     string `toml:"options_cancel"`
+	OptionsOptionNext string `toml:"options_option_next"`
+	OptionsOptionPrev string `toml:"options_option_prev"`
 
 	// Response pane
 	ResponseDown  string `toml:"response_down"`
@@ -223,6 +233,7 @@ type Resolver struct {
 	extract     map[string]string
 	assert      map[string]string
 	script      map[string]string
+	options     map[string]string
 	certificate map[string]string
 
 	// binds is the configuration the maps were built from. Hints read it through
@@ -300,6 +311,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.EditExtract:      ActionEditExtract,
 		binds.EditAssert:       ActionEditAssert,
 		binds.EditScripts:      ActionEditScripts,
+		binds.EditOptions:      ActionEditOptions,
 		binds.EditCookies:      ActionEditCookies,
 		binds.ClearCookies:     ActionClearCookies,
 		binds.ScheduleRun:      ActionScheduleRun,
@@ -460,6 +472,21 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.ScriptSwitch: "switch_phase",
 	}
 
+	options := map[string]string{
+		binds.OptionsDown:       ActionNavigateDown,
+		binds.OptionsUp:         ActionNavigateUp,
+		binds.OptionsEdit:       "edit",
+		binds.OptionsSave:       "save",
+		binds.OptionsCancel:     ActionCancel,
+		binds.OptionsOptionNext: "option_next",
+		binds.OptionsOptionPrev: "option_prev",
+	}
+	addAlias(options, "down", ActionNavigateDown)
+	addAlias(options, "up", ActionNavigateUp)
+	addAlias(options, "left", "option_prev")
+	addAlias(options, "right", "option_next")
+	addAlias(options, "enter", "save")
+
 	certificate := map[string]string{
 		binds.CertDown: "navigate_down", binds.CertUp: "navigate_up",
 		binds.CertAdd: "add", binds.CertEdit: "edit", binds.CertDelete: "delete",
@@ -487,6 +514,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		extract:     extract,
 		assert:      assert,
 		script:      script,
+		options:     options,
 		certificate: certificate,
 	}
 }
@@ -507,7 +535,7 @@ func (r *Resolver) Resolve(mode Mode, pane Pane, msg tea.KeyMsg) (string, bool) 
 	key := msg.String()
 
 	// Validate mode.
-	if mode < ModeNormal || mode > ModeScript {
+	if mode < ModeNormal || mode > ModeOptions {
 		return "", false
 	}
 
@@ -598,6 +626,10 @@ func (r *Resolver) lookupOverlay(mode Mode, key string) (string, bool) {
 		if action, ok := r.script[key]; ok {
 			return action, true
 		}
+	case ModeOptions:
+		if action, ok := r.options[key]; ok {
+			return action, true
+		}
 	}
 	return "", false
 }
@@ -649,7 +681,7 @@ func Validate(binds Keybindings) map[string][]string {
 			{binds.RequestDelete, ActionDeleteRequest},
 			{binds.EditAuth, ActionEditAuth}, {binds.ScheduleRun, ActionScheduleRun},
 			{binds.EditExtract, ActionEditExtract}, {binds.EditAssert, ActionEditAssert},
-			{binds.EditScripts, ActionEditScripts},
+			{binds.EditScripts, ActionEditScripts}, {binds.EditOptions, ActionEditOptions},
 			{binds.EditCookies, ActionEditCookies}, {binds.ClearCookies, ActionClearCookies},
 			{binds.ExportCurl, ActionExportCurl},
 			{binds.DuplicateRequest, ActionDuplicateRequest},
@@ -690,6 +722,11 @@ func Validate(binds Keybindings) map[string][]string {
 			{binds.AuthEdit, "auth_edit"}, {binds.AuthSave, "auth_save"},
 			{binds.AuthCancel, "auth_cancel"}, {binds.AuthOptionNext, "auth_option_next"},
 			{binds.AuthOptionPrev, "auth_option_prev"}},
+		{{binds.OptionsDown, "options_down"}, {binds.OptionsUp, "options_up"},
+			{binds.OptionsEdit, "options_edit"}, {binds.OptionsSave, "options_save"},
+			{binds.OptionsCancel, "options_cancel"},
+			{binds.OptionsOptionNext, "options_option_next"},
+			{binds.OptionsOptionPrev, "options_option_prev"}},
 		{{binds.ScriptSave, "script_save"}, {binds.ScriptCancel, "script_cancel"},
 			{binds.ScriptSwitch, "script_switch"}},
 		{{binds.AssertDown, "assert_down"}, {binds.AssertUp, "assert_up"},

@@ -304,6 +304,20 @@ Press `Y` in the request pane to cycle the body type: `none` (no body is sent), 
 
 For a `multipart` body, a row whose value starts with `@` is a file part: `@/path/to/file.pdf` sends that file's contents, read when the request is sent (a missing file is an error before anything is sent). Write `@@` to send a text value that starts with `@`. Relative paths are relative to the directory Quark runs in. Files are limited to 10 MiB. `curl -F` and Postman form-data imports produce these parts.
 
+### Per-request Options
+
+Each request can override the global HTTP settings for itself. Press `o` in the request pane to edit:
+
+- **Timeout** — a duration such as `30s` or `1500ms`; empty uses `[http] timeout`
+- **Follow redirects** — default, follow, or do not follow
+- **Max redirects** — a whole number; empty uses `[http] max_redirects`
+- **Proxy** — `http`, `https`, `socks5` or `socks5h` URL; empty uses the environment proxy settings
+- **Skip TLS verify** — turns off certificate checks for this request only
+
+The options are saved with the request and applied by both the TUI and `quark run`. Empty rows keep the defaults. `Enter` saves, and an invalid row keeps the editor open with the reason shown.
+
+A cURL command imports `-k`/`--insecure`, `-L`/`--location`, `--max-redirs`, `-x`/`--proxy` and `-m`/`--max-time` into these options. "Copy as curl" writes them back out. Other requests are unaffected.
+
 ### Text Selection & Editing
 
 Edit URLs, request headers, bodies, and auth fields with familiar keyboard shortcuts:

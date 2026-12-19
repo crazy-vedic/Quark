@@ -77,11 +77,18 @@ func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) erro
 	if err != nil {
 		return fmt.Errorf("store: save request: %w", err)
 	}
+	if err := req.Options.Validate(); err != nil {
+		return fmt.Errorf("store: save request %q: %w", req.ID, err)
+	}
+	optionsJSON, err := req.Options.JSON()
+	if err != nil {
+		return fmt.Errorf("store: save request %q: encode options: %w", req.ID, err)
+	}
 	_, err = t.tx.ExecContext(
 		ctx,
 		`INSERT INTO requests (id, collection_id, name, method, url, headers, auth_type, auth_config, body, body_type, params, sort_order, enabled, extractions, assertions,
-		 pre_script, post_script)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 pre_script, post_script, options)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET
 		   name=excluded.name,
 		   method=excluded.method,
@@ -98,6 +105,7 @@ func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) erro
 		   assertions=excluded.assertions,
 		   pre_script=excluded.pre_script,
 		   post_script=excluded.post_script,
+		   options=excluded.options,
 		   updated_at=CURRENT_TIMESTAMP`,
 		req.ID,
 		req.CollectionID,
@@ -116,6 +124,7 @@ func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) erro
 		storedAssertions(req.Assertions),
 		req.PreScript,
 		req.PostScript,
+		optionsJSON,
 	)
 	if err != nil {
 		if isSQLiteUnique(err) {

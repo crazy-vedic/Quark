@@ -64,7 +64,7 @@ var groups = []struct {
 			ActionEditParams,
 			ActionEditPath,
 			ActionDeleteRequest,
-			"edit_auth", ActionEditExtract, ActionEditAssert, ActionEditScripts,
+			"edit_auth", ActionEditExtract, ActionEditAssert, ActionEditScripts, ActionEditOptions,
 			ActionEditCookies,
 			ActionClearCookies,
 		},
@@ -76,6 +76,10 @@ var groups = []struct {
 		"header_down", "header_up", "header_add", "header_delete",
 		"header_edit", "header_save", "header_cancel", "header_switch_field",
 		"param_toggle",
+	}},
+	{"Options Editor", []string{
+		"options_down", "options_up", "options_edit", "options_save",
+		"options_cancel", "options_option_next", "options_option_prev",
 	}},
 	{"Script Editor", []string{
 		"script_save", "script_cancel", "script_switch",

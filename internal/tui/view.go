@@ -65,6 +65,7 @@ var helpActionLabels = map[string]string{
 	keybindings.ActionBodyTypeNext:       "cycle body type",
 	keybindings.ActionEditAssert:         "edit assertions",
 	keybindings.ActionEditScripts:        "edit scripts",
+	keybindings.ActionEditOptions:        "edit options",
 	"edit_auth":                          "edit auth",
 	keybindings.ActionEditCookies:        "edit cookies",
 	keybindings.ActionClearCookies:       "clear session cookies",
@@ -120,6 +121,13 @@ var helpActionLabels = map[string]string{
 	"header_cancel":                      "cancel header edit",
 	"header_switch_field":                "switch field",
 	"param_toggle":                       "enable/disable query param",
+	"options_down":                       helpLabelMoveDown,
+	"options_up":                         helpLabelMoveUp,
+	"options_edit":                       "edit option row",
+	"options_save":                       "save options",
+	"options_cancel":                     "cancel options edit",
+	"options_option_next":                "next option",
+	"options_option_prev":                "prev option",
 	"auth_down":                          helpLabelMoveDown,
 	"auth_up":                            helpLabelMoveUp,
 	"auth_edit":                          "edit auth row",
@@ -761,7 +769,6 @@ func (m Model) viewRequestPane(w, h int) string {
 			{Label: "headers", Actions: []string{keybindings.ActionEditHeaders}},
 			{Label: "env", Actions: []string{keybindings.ActionEnvOpen}},
 			{Label: "cycle env", Actions: []string{"env_prev", "env_next"}},
-			{Label: "extract", Actions: []string{keybindings.ActionEditExtract}},
 		})
 	default:
 		hintsPlain = m.renderHints([]hintItem{
@@ -777,6 +784,8 @@ func (m Model) viewRequestPane(w, h int) string {
 			{Label: "auth", Actions: []string{"edit_auth"}},
 			{Label: "env", Actions: []string{keybindings.ActionEnvOpen}},
 			{Label: "cycle env", Actions: []string{"env_prev", "env_next"}},
+			{Label: "extract", Actions: []string{keybindings.ActionEditExtract}},
+			{Label: "options", Actions: []string{keybindings.ActionEditOptions}},
 		})
 	}
 	hints := m.styles.mutedStyle.Render(truncate(hintsPlain, innerWidth))
@@ -801,6 +810,8 @@ func (m Model) viewRequestPane(w, h int) string {
 		renderedContent = m.requestText.View(innerWidth, contentLines, timingSpan)
 	case m.activeField == authField && m.activeRequest != nil:
 		renderedContent = m.viewAuthEditor(contentLines, innerWidth)
+	case m.activeField == optionsField && m.activeRequest != nil:
+		renderedContent = m.viewOptionsEditor(contentLines, innerWidth)
 	default:
 		renderedContent = m.requestPaneListEditorOr(content, contentLines, innerWidth)
 	}
@@ -828,6 +839,18 @@ func writeBodyRows(sb *strings.Builder, content string, padding int) {
 }
 
 func (m Model) requestBodyPreviewContent(parent ...*timing.Span) string {
+	body := m.requestBodyPreviewBody(parent...)
+	if m.activeRequest == nil || m.activeRequest.Options.IsZero() {
+		return body
+	}
+	line := "  Options: " + m.activeRequest.Options.Summary()
+	if body == "" {
+		return line
+	}
+	return body + "\n\n" + line
+}
+
+func (m Model) requestBodyPreviewBody(parent ...*timing.Span) string {
 	timingSpan := m.timing.Track("tui.request_body_preview_content", timingParent(parent))
 	defer timingSpan.Done()
 	started := time.Now()
@@ -1100,7 +1123,8 @@ func (m Model) requestBodyPreviewSourceKey() string {
 	// invalidate the formatted preview cache. Keep the key bounded while making
 	// body/header edits visible on the next render.
 	shown := m.shownRequest()
-	source := shown.Body + "\x00" + shown.BodyType + "\x00" + shown.Headers
+	options, _ := shown.Options.JSON()
+	source := shown.Body + "\x00" + shown.BodyType + "\x00" + shown.Headers + "\x00" + options
 	if _, ok := m.pastRunRequest(); ok {
 		source += "\x00past:" + m.selectedExecution().ID
 	}
