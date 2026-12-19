@@ -74,7 +74,7 @@ func openWS(t *testing.T, m Model, ex *exec.Executor, url string) (Model, tea.Cm
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	m.wsDialCtx = ctx
-	msg := dispatchRequest(ctx, ex, &domain.Request{ID: "r1", Method: "GET", URL: url})
+	msg := dispatchRequest(ctx, ex, &domain.Request{ID: "r1", Method: "GET", URL: url}, 0)
 	require.IsType(t, wsOpenedMsg{}, msg)
 	tm, cmd := m.Update(msg)
 	opened := asModel(t, tm)
@@ -86,18 +86,9 @@ func openWS(t *testing.T, m Model, ex *exec.Executor, url string) (Model, tea.Cm
 	return opened, cmd
 }
 
-// asModel returns the Model behind tm, failing the test if it is some other
-// tea.Model.
-func asModel(t *testing.T, tm tea.Model) Model {
-	t.Helper()
-	m, ok := tm.(Model)
-	require.True(t, ok, "got %T", tm)
-	return m
-}
-
-// step runs cmd and applies its message, returning the model and the next
+// wsStep runs cmd and applies its message, returning the model and the next
 // command.
-func step(t *testing.T, m Model, cmd tea.Cmd) (Model, tea.Cmd) {
+func wsStep(t *testing.T, m Model, cmd tea.Cmd) (Model, tea.Cmd) {
 	t.Helper()
 	require.NotNil(t, cmd)
 	tm, next := m.Update(cmd())
@@ -135,7 +126,7 @@ func TestWebSocketSessionSendsReceivesAndCloses(t *testing.T) {
 	require.Equal(t, wsMode, m.mode)
 	assert.Equal(t, []string{"· connected: 101 Switching Protocols"}, logTexts(m))
 
-	m, cmd = step(t, m, cmd) // greeting
+	m, cmd = wsStep(t, m, cmd) // greeting
 	assert.Contains(t, logTexts(m), "← hello")
 
 	m = typeText(t, m, "ping")
@@ -145,21 +136,21 @@ func TestWebSocketSessionSendsReceivesAndCloses(t *testing.T) {
 	require.NotNil(t, sendCmd)
 	assert.Nil(t, sendCmd(), "a successful send reports nothing")
 
-	m, cmd = step(t, m, cmd) // echo
+	m, cmd = wsStep(t, m, cmd) // echo
 	assert.Contains(t, logTexts(m), "← echo: ping")
 
 	m = typeText(t, m, "bin")
 	m, sendCmd = key(t, m, tea.KeyEnter)
 	require.NotNil(t, sendCmd)
 	sendCmd()
-	m, cmd = step(t, m, cmd)
+	m, cmd = wsStep(t, m, cmd)
 	assert.Contains(t, logTexts(m), "← <binary, 3 bytes>")
 
 	m = typeText(t, m, "bye")
 	m, sendCmd = key(t, m, tea.KeyEnter)
 	require.NotNil(t, sendCmd)
 	sendCmd()
-	m, closeCmd := step(t, m, cmd) // the peer's close frame
+	m, closeCmd := wsStep(t, m, cmd) // the peer's close frame
 	assert.True(t, m.ws.closed)
 	assert.Equal(t, wsMode, m.mode, "the modal stays open after the server closes")
 	var closeLine string
@@ -198,13 +189,13 @@ func TestWebSocketNewSessionClosesTheOpenOne(t *testing.T) {
 	srv := wsEchoServer(t)
 	m, ex := wsTestModel(t)
 	m, cmd := openWS(t, m, ex, wsTestURL(srv))
-	m, _ = step(t, m, cmd)
+	m, _ = wsStep(t, m, cmd)
 	first := m.ws.session
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	m.wsDialCtx = ctx
-	msg := dispatchRequest(ctx, ex, &domain.Request{ID: "r2", Method: "GET", URL: wsTestURL(srv)})
+	msg := dispatchRequest(ctx, ex, &domain.Request{ID: "r2", Method: "GET", URL: wsTestURL(srv)}, 0)
 	require.IsType(t, wsOpenedMsg{}, msg)
 	tm, openCmd := m.Update(msg)
 	m = asModel(t, tm)
@@ -225,7 +216,7 @@ func TestWebSocketEscClosesLiveSession(t *testing.T) {
 	srv := wsEchoServer(t)
 	m, ex := wsTestModel(t)
 	m, cmd := openWS(t, m, ex, wsTestURL(srv))
-	m, _ = step(t, m, cmd) // greeting; the next read is pending
+	m, _ = wsStep(t, m, cmd) // greeting; the next read is pending
 
 	m, closeCmd := key(t, m, tea.KeyEsc)
 	assert.Equal(t, normalMode, m.mode)
@@ -249,7 +240,7 @@ func TestWebSocketOpenFailureReturnsToNormal(t *testing.T) {
 	m, ex := wsTestModel(t)
 	ctx := context.Background()
 	m.wsDialCtx = ctx
-	msg := dispatchRequest(ctx, ex, &domain.Request{ID: "r1", Method: "GET", URL: wsTestURL(srv)})
+	msg := dispatchRequest(ctx, ex, &domain.Request{ID: "r1", Method: "GET", URL: wsTestURL(srv)}, 0)
 	errMsg, ok := msg.(httpErrMsg)
 	require.True(t, ok, "got %T", msg)
 	assert.Error(t, errMsg.err)
@@ -267,7 +258,7 @@ func TestWebSocketStaleHandshakeIsClosed(t *testing.T) {
 	defer cancelCurrent()
 	m.wsDialCtx = current
 
-	msg := dispatchRequest(stale, ex, &domain.Request{ID: "r1", Method: "GET", URL: wsTestURL(srv)})
+	msg := dispatchRequest(stale, ex, &domain.Request{ID: "r1", Method: "GET", URL: wsTestURL(srv)}, 0)
 	require.IsType(t, wsOpenedMsg{}, msg)
 	tm, cmd := m.Update(msg)
 	assert.Equal(t, normalMode, asModel(t, tm).mode,
@@ -280,7 +271,7 @@ func TestWebSocketSendFailureIsLogged(t *testing.T) {
 	srv := wsEchoServer(t)
 	m, ex := wsTestModel(t)
 	m, cmd := openWS(t, m, ex, wsTestURL(srv))
-	m, _ = step(t, m, cmd)
+	m, _ = wsStep(t, m, cmd)
 
 	tm, _ := m.Update(wsSendFailedMsg{session: m.ws.session, err: errors.New("boom")})
 	m = asModel(t, tm)
@@ -294,7 +285,7 @@ func TestWebSocketIgnoresEventsFromOtherSessions(t *testing.T) {
 	srv := wsEchoServer(t)
 	m, ex := wsTestModel(t)
 	m, cmd := openWS(t, m, ex, wsTestURL(srv))
-	m, _ = step(t, m, cmd)
+	m, _ = wsStep(t, m, cmd)
 	before := len(m.ws.log)
 
 	tm, next := m.Update(wsEventMsg{session: nil, msg: exec.WSMessage{Data: []byte("x")}})
@@ -306,7 +297,7 @@ func TestWebSocketErrorEventMarksClosed(t *testing.T) {
 	srv := wsEchoServer(t)
 	m, ex := wsTestModel(t)
 	m, cmd := openWS(t, m, ex, wsTestURL(srv))
-	m, _ = step(t, m, cmd)
+	m, _ = wsStep(t, m, cmd)
 
 	tm, next := m.Update(wsEventMsg{
 		session: m.ws.session,
@@ -385,11 +376,11 @@ func (f httpOnlyExecutor) Execute(context.Context, *domain.Request) (*exec.Execu
 func TestDispatchRequestUsesHTTPForNonWebSocketURLs(t *testing.T) {
 	ctx := context.Background()
 	msg := dispatchRequest(ctx, httpOnlyExecutor{result: &exec.ExecuteResult{StatusCode: 200}},
-		&domain.Request{ID: "r1", URL: "https://example.test/"})
+		&domain.Request{ID: "r1", URL: "https://example.test/"}, 0)
 	require.IsType(t, httpResponseMsg{}, msg)
 
 	msg = dispatchRequest(ctx, httpOnlyExecutor{err: errors.New("nope")},
-		&domain.Request{ID: "r1", URL: "ws://example.test/"})
+		&domain.Request{ID: "r1", URL: "ws://example.test/"}, 0)
 	require.IsType(t, httpErrMsg{}, msg,
 		"an executor without WebSocket support gets the request as HTTP")
 }

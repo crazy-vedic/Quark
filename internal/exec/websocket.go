@@ -94,7 +94,7 @@ func (e *Executor) OpenWebSocket(ctx context.Context, req *domain.Request) (*WSS
 	// check accepts http(s) only, so hand it the equivalent HTTP URL.
 	handshake := *req
 	handshake.URL = httpEquivalentURL(req.URL)
-	httpReq, err := buildHTTPRequest(ctx, &handshake)
+	httpReq, err := buildHTTPRequest(ctx, &handshake, e.fileBaseDir)
 	if err != nil {
 		wrapped := fmt.Errorf("exec: build request: %w", err)
 		record(req, nil, wrapped)

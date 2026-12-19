@@ -91,8 +91,13 @@ func (s *wsState) add(dir, text string, at time.Time) {
 }
 
 // dispatchRequest runs req. A ws or wss URL opens a WebSocket session;
-// anything else is executed as an HTTP request.
-func dispatchRequest(ctx context.Context, executor RequestExecutor, req *domain.Request) tea.Msg {
+// anything else is executed as an HTTP request (see executeRequest).
+func dispatchRequest(
+	ctx context.Context,
+	executor RequestExecutor,
+	req *domain.Request,
+	seq int,
+) tea.Msg {
 	if opener, ok := executor.(WebSocketOpener); ok && exec.IsWebSocketURL(req.URL) {
 		session, err := opener.OpenWebSocket(ctx, req)
 		if err != nil {
@@ -100,11 +105,7 @@ func dispatchRequest(ctx context.Context, executor RequestExecutor, req *domain.
 		}
 		return wsOpenedMsg{ctx: ctx, requestID: req.ID, url: req.URL, session: session}
 	}
-	result, err := executor.Execute(ctx, req)
-	if err != nil {
-		return httpErrMsg{requestID: req.ID, err: err}
-	}
-	return httpResponseMsg{requestID: req.ID, result: result}
+	return executeRequest(ctx, executor, req, seq)
 }
 
 func waitWSCmd(session *exec.WSSession) tea.Cmd {

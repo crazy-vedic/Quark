@@ -58,6 +58,9 @@ func (t *Transaction) DeleteCollection(ctx context.Context, id string) error {
 
 // SaveRequest inserts or updates a request within the transaction.
 func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) error {
+	if err := domain.ValidMethod(req.Method); err != nil {
+		return fmt.Errorf("store: save request %q: %w", req.Name, err)
+	}
 	if req.ID == "" {
 		req.ID = uuid.New().String()
 	}
@@ -95,7 +98,7 @@ func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) erro
 		authConfig,
 		req.Body,
 		req.SortOrder,
-		req.Enabled,
+		!req.Disabled,
 	)
 	if err != nil {
 		if isSQLiteUnique(err) {

@@ -267,7 +267,7 @@ func (m Model) handleResponseClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 
 	if idx, ok := m.responseHistoryHitAt(msg.X, msg.Y, layout); ok {
 		m.execCursor = idx
-		return m, nil
+		return m, m.loadSelectedExecutionBodyCmd()
 	}
 	return m, nil
 }
@@ -357,7 +357,7 @@ func (m Model) responseTextRect(layout normalLayout) layoutRect {
 // responseHistoryHitAt returns the execution index under (x,y) when the history
 // popup is visible on the right side of the response pane.
 func (m Model) responseHistoryHitAt(x, y int, layout normalLayout) (int, bool) {
-	if !m.viewingHistoricalExecution() {
+	if !m.executionHistoryPopupVisible() {
 		return 0, false
 	}
 	content := layout.responseContentRect()
@@ -411,6 +411,15 @@ func (m Model) handleRequestClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	chrome := m.requestPaneChromeRects(layout)
 
 	m.focus = requestPane
+
+	// While the method is being typed, clicks on the badge keep the input open
+	// and clicks anywhere else cancel the edit, as Esc does.
+	if m.activeField == methodField {
+		if chrome.methodBadge.contains(msg.X, msg.Y) {
+			return m, nil
+		}
+		m = m.cancelActiveFieldEdit()
+	}
 
 	switch {
 	case chrome.sendButton.contains(msg.X, msg.Y):

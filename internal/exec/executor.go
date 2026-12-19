@@ -26,11 +26,16 @@ type Executor struct {
 	client            *http.Client // constructed once in New(); transport is shared
 	timeout           time.Duration
 	maxResponseSize   int
+	historyBodyLimit  int
+	maxDownload       int64
 	logger            *slog.Logger
 	preRequestHooks   []PreRequestHook
 	postResponseHooks []PostResponseHook
 	variableResolver  VariableResolver
 	executionWriter   ExecutionWriter
+	fileBaseDir       string
+	tokens            *oauth2Cache
+	openBrowser       func(target string) error
 }
 
 // New constructs an Executor with the given transport and options.
@@ -51,11 +56,16 @@ func New(transport http.RoundTripper, opts ...Option) *Executor {
 		client:            client,
 		timeout:           o.timeout,
 		maxResponseSize:   o.maxResponseSize,
+		historyBodyLimit:  o.historyBodyLimit,
+		maxDownload:       o.maxDownload,
 		logger:            o.logger,
 		preRequestHooks:   o.preRequestHooks,
 		postResponseHooks: o.postResponseHooks,
 		variableResolver:  o.variableResolver,
 		executionWriter:   o.executionWriter,
+		fileBaseDir:       o.fileBaseDir,
+		tokens:            newOAuth2Cache(),
+		openBrowser:       o.openBrowser,
 	}
 }
 
@@ -70,6 +80,20 @@ func New(transport http.RoundTripper, opts ...Option) *Executor {
 //  4. Post-response hooks fire in registration order. Hook errors are logged via
 //     slog.Warn; the next hook still fires regardless.
 func (e *Executor) Execute(ctx context.Context, req *domain.Request) (*ExecuteResult, error) {
+	return e.ExecuteStream(ctx, req, StreamHandler{})
+}
+
+// ExecuteStream is Execute with incremental reading of text/event-stream
+// responses: h receives the response headers and then each event as it
+// arrives. Once such a response has started, the per-request timeout no
+// longer applies (the stream may stay open indefinitely); cancel ctx to stop
+// it, which ends the stream normally and returns what was received. Other
+// responses are read exactly as Execute reads them.
+func (e *Executor) ExecuteStream(
+	ctx context.Context,
+	req *domain.Request,
+	h StreamHandler,
+) (*ExecuteResult, error) {
 	startedAt := time.Now()
 	record := func(snapshot *domain.Request, result *ExecuteResult, execErr error) {
 		e.recordExecution(ctx, snapshot, result, execErr, startedAt, time.Now())
@@ -83,7 +107,7 @@ func (e *Executor) Execute(ctx context.Context, req *domain.Request) (*ExecuteRe
 	}
 	req = prepared
 
-	httpReq, err := buildHTTPRequest(ctx, req)
+	httpReq, err := buildHTTPRequest(ctx, req, e.fileBaseDir)
 	if err != nil {
 		// BUG-003: buildHTTPRequest already wraps ErrInvalidURL; don't double-wrap.
 		// errors.Is(err, ErrInvalidURL) still works via chain.
@@ -92,15 +116,36 @@ func (e *Executor) Execute(ctx context.Context, req *domain.Request) (*ExecuteRe
 		return nil, wrapped
 	}
 
+	// OAuth 2.0 fetches or refreshes a token before the request timeout starts,
+	// since a browser sign-in can outlast it.
+	if err := e.applyOAuth2Auth(ctx, httpReq, req); err != nil {
+		wrapped := fmt.Errorf("exec: %w", err)
+		record(req, nil, wrapped)
+		return nil, wrapped
+	}
+
 	// Apply per-request timeout on top of any deadline already in ctx.
 	// A zero or negative timeout means "no timeout": WithTimeout(ctx, 0)
 	// would be expired before the request is sent.
 	timeoutCtx, cancel := ctx, context.CancelFunc(func() {})
-	if e.timeout > 0 {
+	stopTimeout := func() {}
+	if e.timeout > 0 && h.enabled() {
+		// A timer instead of a deadline, so it can be stopped once an
+		// event stream starts. The cause tells a timeout from a cancel.
+		causeCtx, cancelCause := context.WithCancelCause(ctx)
+		timer := time.AfterFunc(e.timeout, func() { cancelCause(context.DeadlineExceeded) })
+		timeoutCtx = causeCtx
+		cancel = func() {
+			timer.Stop()
+			cancelCause(context.Canceled)
+		}
+		stopTimeout = func() { timer.Stop() }
+	} else if e.timeout > 0 {
 		timeoutCtx, cancel = context.WithTimeout(ctx, e.timeout)
 	}
 	defer cancel()
-	httpReq = httpReq.WithContext(timeoutCtx)
+	trace := &timingRecorder{}
+	httpReq = httpReq.WithContext(trace.withTrace(timeoutCtx))
 
 	// 3. HTTP dispatch.
 	start := time.Now()
@@ -109,19 +154,32 @@ func (e *Executor) Execute(ctx context.Context, req *domain.Request) (*ExecuteRe
 
 	if err != nil {
 		classified := e.classifyError(err)
+		if timedOut(timeoutCtx, ctx) {
+			classified = fmt.Errorf("exec: %w: %w", ErrTimeout, err)
+		}
 		record(req, nil, classified)
 		return nil, classified
 	}
 	defer resp.Body.Close()
 
-	result, err := e.readResponse(resp, elapsed)
+	var result *ExecuteResult
+	if h.enabled() && IsEventStream(resp.Header.Get("Content-Type")) {
+		stopTimeout()
+		result, err = e.readEventStream(resp, elapsed, h, func() bool { return ctx.Err() != nil })
+	} else {
+		result, err = e.readResponse(resp, elapsed)
+	}
 	if err != nil {
+		if h.enabled() && timedOut(timeoutCtx, ctx) {
+			err = fmt.Errorf("exec: %w: %w", ErrTimeout, err)
+		}
 		record(req, nil, err)
 		return nil, err
 	}
 	// client.Do returns when the headers arrive; the body is read above.
 	// Report the whole exchange, not just the time to first byte.
 	result.Duration = time.Since(start)
+	result.Timing = trace.finish()
 
 	// 4. Post-response hook chain. Errors are warnings — next hook still fires.
 	for _, h := range e.postResponseHooks {
@@ -163,7 +221,12 @@ func (e *Executor) prepare(ctx context.Context, req *domain.Request) (*domain.Re
 }
 
 // buildHTTPRequest constructs a *http.Request from a domain.Request.
-func buildHTTPRequest(ctx context.Context, req *domain.Request) (*http.Request, error) {
+// Relative @file references are resolved against fileBaseDir.
+func buildHTTPRequest(
+	ctx context.Context,
+	req *domain.Request,
+	fileBaseDir string,
+) (*http.Request, error) {
 	// Validate scheme before handing to http.Client — reject file://, gopher://, etc.
 	parsed, err := url.Parse(req.URL)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
@@ -190,7 +253,7 @@ func buildHTTPRequest(ctx context.Context, req *domain.Request) (*http.Request, 
 		}
 		for key, values := range parsedHeaders {
 			for _, value := range values {
-				value, err := resolveHeaderFile(value)
+				value, err := resolveHeaderFile(value, fileBaseDir)
 				if err != nil {
 					return nil, fmt.Errorf("exec: header %q: %w", key, err)
 				}
@@ -199,7 +262,7 @@ func buildHTTPRequest(ctx context.Context, req *domain.Request) (*http.Request, 
 		}
 	}
 
-	body, err := requestBodyValue(req.Body)
+	body, err := requestBodyValue(req.Body, fileBaseDir)
 	if err != nil {
 		return nil, err
 	}
@@ -231,34 +294,36 @@ func buildHTTPRequest(ctx context.Context, req *domain.Request) (*http.Request, 
 
 const maxRequestFileSize = 10 << 20
 
-// requestBodyReader expands the exact @path form used by the Body editor.
-// Keeping the reference in domain.Request means saved requests remain small
-// and continue to follow changes to the referenced file.
-func requestBodyValue(body string) (string, error) {
-	if body == "" {
-		return "", nil
+// requestBodyValue expands the exact @path form used by the Body editor and
+// unescapes a literal "@@..." body (see domain.ParseFileRef). Keeping the
+// reference in domain.Request means saved requests remain small and continue
+// to follow changes to the referenced file.
+func requestBodyValue(body, fileBaseDir string) (string, error) {
+	path, isFile, literal := domain.ParseFileRef(body)
+	if !isFile {
+		// The body is sent exactly as stored. Re-formatting or validating it
+		// here would change the bytes on the wire and block deliberately
+		// malformed payloads. Pretty-printing is an editor concern (see the
+		// TUI save path).
+		return literal, nil
 	}
-	if strings.HasPrefix(body, "@") && len(body) > 1 {
-		path := strings.TrimPrefix(body, "@")
-		data, err := readRequestFile(path)
-		if err != nil {
-			return "", fmt.Errorf("exec: read body file %q: %w", path, err)
-		}
-		body = string(data)
+	resolved := domain.ResolveFileRefPath(fileBaseDir, path)
+	data, err := readRequestFile(resolved)
+	if err != nil {
+		return "", fmt.Errorf("exec: read body file %q: %w", resolved, err)
 	}
-	// The body is sent exactly as stored. Re-formatting or validating it here
-	// would change the bytes on the wire and block deliberately malformed
-	// payloads. Pretty-printing is an editor concern (see the TUI save path).
-	return body, nil
+	return string(data), nil
 }
 
-func resolveHeaderFile(value string) (string, error) {
-	if !strings.HasPrefix(value, "@") || len(value) == 1 {
-		return value, nil
+func resolveHeaderFile(value, fileBaseDir string) (string, error) {
+	path, isFile, literal := domain.ParseFileRef(value)
+	if !isFile {
+		return literal, nil
 	}
-	data, err := readRequestFile(strings.TrimPrefix(value, "@"))
+	resolved := domain.ResolveFileRefPath(fileBaseDir, path)
+	data, err := readRequestFile(resolved)
 	if err != nil {
-		return "", fmt.Errorf("read file %q: %w", strings.TrimPrefix(value, "@"), err)
+		return "", fmt.Errorf("read file %q: %w", resolved, err)
 	}
 	return string(data), nil
 }
@@ -326,6 +391,22 @@ func applySpecialRequestHeaders(req *http.Request) error {
 	return nil
 }
 
+// newScratchFile creates the temp file that holds a response body over the
+// in-memory threshold. It is 0600 because bodies may contain sensitive data
+// (tokens, PII), and the mode is restricted before any content is written.
+func newScratchFile() (*os.File, error) {
+	f, err := os.CreateTemp("", "quark-response-*.tmp")
+	if err != nil {
+		return nil, fmt.Errorf("exec: create temp file: %w", err)
+	}
+	if err := os.Chmod(f.Name(), 0o600); err != nil {
+		_ = f.Close()
+		_ = os.Remove(f.Name())
+		return nil, fmt.Errorf("exec: chmod temp file: %w", err)
+	}
+	return f, nil
+}
+
 // readResponse reads the response body, streaming to /tmp if over threshold.
 func (e *Executor) readResponse(
 	resp *http.Response,
@@ -345,40 +426,84 @@ func (e *Executor) readResponse(
 	}
 
 	result.Size = int64(len(body))
+	if e.maxDownload > 0 && result.Size > e.maxDownload {
+		return nil, e.downloadTooLarge()
+	}
 
 	if int(lr.N) == 0 {
 		// Body exceeded threshold — write to temp file (lr.N == 0 because we
 		// set it to maxResponseSize+1 and it was fully consumed).
-		f, err := os.CreateTemp("", "quark-response-*.tmp")
+		path, size, err := e.streamToTempFile(body, resp.Body)
 		if err != nil {
-			return nil, fmt.Errorf("exec: create temp file: %w", err)
+			return nil, err
 		}
-		// 0600: response bodies may contain sensitive data (tokens, PII).
-		// Restrict immediately after creation before writing any content.
-		if err := os.Chmod(f.Name(), 0o600); err != nil {
-			_ = f.Close()
-			_ = os.Remove(f.Name())
-			return nil, fmt.Errorf("exec: chmod temp file: %w", err)
-		}
-		defer f.Close()
-
-		// Write what we already read + remainder.
-		n1, err := f.Write(body)
-		if err != nil {
-			return nil, fmt.Errorf("exec: write temp: %w", err)
-		}
-		n2, err := io.Copy(f, resp.Body)
-		if err != nil {
-			return nil, fmt.Errorf("exec: copy temp: %w", err)
-		}
-		result.Size = int64(n1) + n2
-		result.TempPath = f.Name()
+		result.Size = size
+		result.TempPath = path
 		result.Body = nil
 	} else {
 		result.Body = body
 	}
 
 	return result, nil
+}
+
+// streamToTempFile writes head followed by the rest of rest into a new temp
+// file and returns its path and total size. At most e.maxDownload bytes are
+// accepted in total; on that or any other failure the partial file is
+// removed so an oversized or broken download does not stay on disk.
+func (e *Executor) streamToTempFile(
+	head []byte,
+	rest io.Reader,
+) (path string, size int64, err error) {
+	f, err := newScratchFile()
+	if err != nil {
+		return "", 0, err
+	}
+	name := f.Name()
+	defer func() {
+		closeErr := f.Close()
+		if err == nil && closeErr != nil {
+			err = fmt.Errorf("exec: close temp file: %w", closeErr)
+		}
+		if err != nil {
+			_ = os.Remove(name)
+			path, size = "", 0
+		}
+	}()
+	// Write what we already read + remainder.
+	n1, err := f.Write(head)
+	if err != nil {
+		return "", 0, fmt.Errorf("exec: write temp: %w", err)
+	}
+	src := rest
+	if e.maxDownload > 0 {
+		// Read one byte past the limit so an exact-size body is accepted
+		// and a larger one is detected without reading it all.
+		src = io.LimitReader(rest, e.maxDownload-int64(n1)+1)
+	}
+	n2, err := io.Copy(f, src)
+	if err != nil {
+		return "", 0, fmt.Errorf("exec: copy temp: %w", err)
+	}
+	size = int64(n1) + n2
+	if e.maxDownload > 0 && size > e.maxDownload {
+		return "", 0, e.downloadTooLarge()
+	}
+	return name, size, nil
+}
+
+func (e *Executor) downloadTooLarge() error {
+	return fmt.Errorf("exec: %w (limit %d bytes); raise or disable it in config.toml",
+		ErrDownloadTooLarge, e.maxDownload)
+}
+
+// timedOut reports whether timeoutCtx was ended by the stoppable stream
+// timer rather than by the caller's parent context.
+func timedOut(timeoutCtx, parent context.Context) bool {
+	cause := context.Cause(timeoutCtx)
+	return parent.Err() == nil && cause != nil &&
+		errors.Is(cause, context.DeadlineExceeded) &&
+		!errors.Is(timeoutCtx.Err(), context.DeadlineExceeded)
 }
 
 // classifyError maps network/context errors to Quark sentinel errors.

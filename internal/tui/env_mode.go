@@ -258,7 +258,7 @@ func (m Model) handleEnvKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	// Resolver lookup: when wired, the resolver is the single source of truth.
-	if action, ok := m.resolver.Resolve(6, 0, msg); ok {
+	if action, ok := m.resolver.Resolve(keybindings.ModeEnv, keybindings.PaneSidebar, msg); ok {
 		return m.dispatchEnvAction(action)
 	}
 	// Key didn't map to any action — intentional no-op.
@@ -798,6 +798,7 @@ func dispatchWithEnvCmd(
 	envReader EnvironmentHierarchyReader,
 	activeEnv map[string]string,
 	req *domain.Request,
+	seq int,
 ) tea.Cmd {
 	return func() tea.Msg {
 		if envReader != nil {
@@ -814,7 +815,7 @@ func dispatchWithEnvCmd(
 			}
 			req = interpolated
 		}
-		return dispatchRequest(ctx, executor, req)
+		return dispatchRequest(ctx, executor, req, seq)
 	}
 }
 
