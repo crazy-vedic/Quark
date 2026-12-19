@@ -25,15 +25,17 @@ func jumpFixtureWith(t *testing.T, m Model) Model {
 	t.Helper()
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = requireModel(t, updated)
-	m.collections = []*domain.Collection{{ID: "col-1", Name: "Alpha"}, {ID: "col-2", Name: "Beta"}}
-	m.collectionRequests = map[string][]*domain.Request{
+	m.sidebar.collections = []*domain.Collection{
+		{ID: "col-1", Name: "Alpha"}, {ID: "col-2", Name: "Beta"},
+	}
+	m.sidebar.collectionRequests = map[string][]*domain.Request{
 		"col-1": {{
 			ID: "r1", CollectionID: "col-1", Name: "List", Method: "GET",
 			URL: "https://example.com",
 		}},
 	}
-	m.expanded["col-1"] = true
-	m.activeRequest = m.collectionRequests["col-1"][0]
+	m.sidebar.expanded["col-1"] = true
+	m.activeRequest = m.sidebar.collectionRequests["col-1"][0]
 	m.response = &exec.ExecuteResult{StatusCode: 200, Status: "200 OK", Body: []byte(`{"a":1}`)}
 	return m
 }

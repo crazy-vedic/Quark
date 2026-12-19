@@ -217,10 +217,10 @@ func (m Model) finishAuthEdit() Model {
 // `quark run` and scheduled runs.
 func (m Model) toggleRequestEnabled() (Model, tea.Cmd) {
 	var req *domain.Request
-	if m.focus == sidebarPane && m.reqCursor >= 0 {
+	if m.focus == sidebarPane && m.sidebar.reqCursor >= 0 {
 		colID := m.activeCollectionID()
-		if requests := m.collectionRequests[colID]; m.reqCursor < len(requests) {
-			req = requests[m.reqCursor]
+		if requests := m.sidebar.collectionRequests[colID]; m.sidebar.reqCursor < len(requests) {
+			req = requests[m.sidebar.reqCursor]
 		}
 	} else {
 		req = m.activeRequest
@@ -247,10 +247,10 @@ func (m Model) toggleRequestEnabled() (Model, tea.Cmd) {
 // selectedStoredRequest returns the saved request the user is acting on: the
 // sidebar selection when the sidebar has focus, otherwise the active request.
 func (m Model) selectedStoredRequest() *domain.Request {
-	if m.focus == sidebarPane && m.reqCursor >= 0 {
+	if m.focus == sidebarPane && m.sidebar.reqCursor >= 0 {
 		colID := m.activeCollectionID()
-		if requests := m.collectionRequests[colID]; m.reqCursor < len(requests) {
-			return requests[m.reqCursor]
+		if requests := m.sidebar.collectionRequests[colID]; m.sidebar.reqCursor < len(requests) {
+			return requests[m.sidebar.reqCursor]
 		}
 		return nil
 	}
@@ -267,7 +267,7 @@ func (m Model) duplicateRequest(src *domain.Request) (Model, tea.Cmd) {
 		return m.status("error", "Cannot save: no store is open"), nil
 	}
 	taken := make(map[string]bool)
-	for _, r := range m.collectionRequests[src.CollectionID] {
+	for _, r := range m.sidebar.collectionRequests[src.CollectionID] {
 		if r != nil {
 			taken[r.Name] = true
 		}
