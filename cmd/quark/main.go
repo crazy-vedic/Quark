@@ -164,6 +164,9 @@ func runWithArgs(args []string) error {
 			exec.WithMaxDownload(cfg.MaxDownload()),
 			exec.WithExecutionWriter(st),
 			exec.WithFileBaseDir(configDir),
+			exec.WithPostResponseHooks([]exec.PostResponseHook{
+				exec.NewExtractionHook(st),
+			}),
 		}
 		if cfg.HTTP.CookieJar {
 			executorOpts = append(executorOpts, exec.WithCookieJar(exec.NewSessionJar()))

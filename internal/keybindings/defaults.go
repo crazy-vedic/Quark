@@ -45,6 +45,7 @@ func DefaultKeybindings() Keybindings {
 		DuplicateRequest: "c",
 		ExportCurl:       "x",
 		EditAuth:         "a",
+		EditExtract:      "V",
 		EditCookies:      "K",
 		ClearCookies:     "X",
 		ScheduleRun:      "S",
@@ -103,6 +104,16 @@ func DefaultKeybindings() Keybindings {
 		AuthCancel:     "esc",
 		AuthOptionNext: KeyRight,
 		AuthOptionPrev: KeyLeft,
+
+		// Extraction editor
+		ExtractDown:        "j",
+		ExtractUp:          "k",
+		ExtractAdd:         "a",
+		ExtractDelete:      "d",
+		ExtractEdit:        "e",
+		ExtractSave:        KeyEnter,
+		ExtractCancel:      "esc",
+		ExtractSwitchField: "ctrl+e",
 
 		// Response pane
 		ResponseDown:  "j",

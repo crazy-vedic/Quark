@@ -673,6 +673,15 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, cmd
 	}
+	if m.activeField == extractField && m.extract.editing {
+		var cmd tea.Cmd
+		if m.extract.varInput.Focused() {
+			m.extract.varInput, cmd = m.extract.varInput.Update(msg)
+		} else {
+			m.extract.srcInput, cmd = m.extract.srcInput.Update(msg)
+		}
+		return m, cmd
+	}
 	if m.pairEditorActive() && m.headerEditing {
 		var cmd tea.Cmd
 		if m.headerKeyInput.Focused() {
@@ -710,6 +719,10 @@ func (m Model) handleEsc() Model {
 		m.cancel()
 		m.cancel = nil
 		m.loading = false
+	}
+	// Esc closes one open rule row and keeps the rule list.
+	if m.activeField == extractField && m.extract.editing {
+		return m.cancelExtractRuleEdit()
 	}
 	// Blur active inline field and revert changes.
 	return m.cancelActiveFieldEdit()
@@ -1009,6 +1022,8 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 		return m.beginAuthEdit(), nil
 	case keybindings.ActionEditHeaders:
 		return m.beginHeadersEdit(), nil
+	case keybindings.ActionEditExtract:
+		return m.beginExtractEdit(), nil
 	case keybindings.ActionEditParams:
 		return m.beginParamsEdit(), nil
 	case keybindings.ActionEditCookies:
@@ -1202,6 +1217,8 @@ func (m Model) handleRequestKey(_ string, msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleAuthFieldKey(msg)
 	case headersField:
 		return m.handleHeadersFieldKey(msg)
+	case extractField:
+		return m.handleExtractFieldKey(msg)
 	case paramsField:
 		return m.handleParamsFieldKey(msg)
 	case pathField:
@@ -1569,6 +1586,7 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Edit query parameters", Action: keybindings.ActionEditParams},
 	{Title: "Edit path parameters", Action: keybindings.ActionEditPath},
 	{Title: "Edit request authorization", Action: keybindings.ActionEditAuth},
+	{Title: "Edit request extraction rules", Action: keybindings.ActionEditExtract},
 	{Title: "Edit request cookies", Action: keybindings.ActionEditCookies},
 	{Title: "Clear session cookies", Action: keybindings.ActionClearCookies},
 	{Title: "Next HTTP method", Action: keybindings.ActionMethodNext},
@@ -1695,6 +1713,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 		keybindings.ActionMethodPrev,
 		keybindings.ActionEditMethod,
 		keybindings.ActionEditAuth,
+		keybindings.ActionEditExtract,
 		keybindings.ActionEditCookies,
 		keybindings.ActionClearCookies:
 		m.focus = requestPane
@@ -2371,6 +2390,11 @@ func (m Model) handleHTTPResponse(msg httpResponseMsg) (tea.Model, tea.Cmd) {
 	m.response = msg.result
 	m.responseTab = bodyTab
 	m.focus = responsePane
+	if msg.result != nil {
+		if kind, text := extractionStatus(msg.result.Extracted); text != "" {
+			m = m.status(kind, text)
+		}
+	}
 	if msg.requestID == "" {
 		return m, nil
 	}

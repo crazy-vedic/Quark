@@ -32,6 +32,9 @@ type ExecuteResult struct {
 	TempPath string // non-empty if body > streaming threshold; call Cleanup() when done
 	Duration time.Duration
 	Size     int64
+	// Extracted holds one outcome per extraction rule, filled by
+	// ExtractionHook. Empty when the request has no rules.
+	Extracted []ExtractionOutcome
 	// Timing breaks Duration into DNS, connect, TLS, TTFB and download
 	// phases. Zero when the transport fires no httptrace hooks.
 	Timing Timing

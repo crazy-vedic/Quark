@@ -75,8 +75,8 @@ func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) erro
 	}
 	_, err := t.tx.ExecContext(
 		ctx,
-		`INSERT INTO requests (id, collection_id, name, method, url, headers, auth_type, auth_config, body, params, sort_order, enabled)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO requests (id, collection_id, name, method, url, headers, auth_type, auth_config, body, params, sort_order, enabled, extractions)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET
 		   name=excluded.name,
 		   method=excluded.method,
@@ -88,6 +88,7 @@ func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) erro
 		   params=excluded.params,
 		   sort_order=excluded.sort_order,
 		   enabled=excluded.enabled,
+		   extractions=excluded.extractions,
 		   updated_at=CURRENT_TIMESTAMP`,
 		req.ID,
 		req.CollectionID,
@@ -101,6 +102,7 @@ func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) erro
 		requestParamsColumn(req.Params),
 		req.SortOrder,
 		!req.Disabled,
+		storedExtractions(req.Extractions),
 	)
 	if err != nil {
 		if isSQLiteUnique(err) {

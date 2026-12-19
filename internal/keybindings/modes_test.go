@@ -19,6 +19,7 @@ func TestModeConstants_KeepResolverOrder(t *testing.T) {
 	assert.Equal(t, Mode(7), ModeCollectionPrompt)
 	assert.Equal(t, Mode(8), ModeAuth)
 	assert.Equal(t, Mode(9), ModeCertificate)
+	assert.Equal(t, Mode(10), ModeExtract)
 	assert.Equal(t, Pane(0), PaneSidebar)
 	assert.Equal(t, Pane(1), PaneRequest)
 	assert.Equal(t, Pane(2), PaneResponse)
@@ -27,7 +28,7 @@ func TestModeConstants_KeepResolverOrder(t *testing.T) {
 func TestResolve_UnknownModeDoesNotResolve(t *testing.T) {
 	r := NewResolver(DefaultKeybindings())
 	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}}
-	_, ok := r.Resolve(ModeCertificate+1, PaneSidebar, msg)
+	_, ok := r.Resolve(ModeExtract+1, PaneSidebar, msg)
 	assert.False(t, ok)
 	_, ok = r.Resolve(Mode(-1), PaneSidebar, msg)
 	assert.False(t, ok)
