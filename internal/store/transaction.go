@@ -73,10 +73,15 @@ func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) erro
 	if authConfig == "" {
 		authConfig = "{}"
 	}
-	_, err := t.tx.ExecContext(
+	bodyType, err := domain.NormalizeBodyType(req.BodyType)
+	if err != nil {
+		return fmt.Errorf("store: save request: %w", err)
+	}
+	_, err = t.tx.ExecContext(
 		ctx,
-		`INSERT INTO requests (id, collection_id, name, method, url, headers, auth_type, auth_config, body, params, sort_order, enabled, extractions, assertions, pre_script, post_script)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO requests (id, collection_id, name, method, url, headers, auth_type, auth_config, body, body_type, params, sort_order, enabled, extractions, assertions,
+		 pre_script, post_script)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET
 		   name=excluded.name,
 		   method=excluded.method,
@@ -85,6 +90,7 @@ func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) erro
 		   auth_type=excluded.auth_type,
 		   auth_config=excluded.auth_config,
 		   body=excluded.body,
+		   body_type=excluded.body_type,
 		   params=excluded.params,
 		   sort_order=excluded.sort_order,
 		   enabled=excluded.enabled,
@@ -102,6 +108,7 @@ func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) erro
 		req.AuthType,
 		authConfig,
 		req.Body,
+		bodyType,
 		requestParamsColumn(req.Params),
 		req.SortOrder,
 		!req.Disabled,

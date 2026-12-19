@@ -168,6 +168,7 @@ func mapRequest(
 
 	// Body
 	body := ""
+	bodyType := domain.BodyTypeRaw
 	switch req.Body.Mode {
 	case "raw":
 		body = req.Body.Raw
@@ -180,6 +181,7 @@ func mapRequest(
 		}
 	case "urlencoded":
 		body = encodeURLEncodedBody(req.Body.URLEncoded)
+		bodyType = domain.BodyTypeFormURLEncoded
 		if _, ok := headersMap["Content-Type"]; !ok {
 			headersMap["Content-Type"] = "application/x-www-form-urlencoded"
 		}
@@ -220,6 +222,7 @@ func mapRequest(
 		Headers:   headersJSON,
 		Body:      body,
 		AuthType:  authType,
+		BodyType:  bodyType,
 		SortOrder: sortOrder,
 	}, warnings
 }

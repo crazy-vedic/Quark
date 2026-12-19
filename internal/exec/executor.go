@@ -285,7 +285,7 @@ func buildHTTPRequest(
 		}
 	}
 
-	body, err := requestBodyValue(req.Body, fileBaseDir)
+	body, err := requestBodyForSend(req, fileBaseDir)
 	if err != nil {
 		return nil, err
 	}
@@ -304,6 +304,15 @@ func buildHTTPRequest(
 		}
 	}
 
+	if body != "" {
+		if ct := domain.DefaultBodyContentType(
+			bodyTypeOf(req),
+		); ct != "" &&
+			httpReq.Header.Get("Content-Type") == "" {
+			httpReq.Header.Set("Content-Type", ct)
+		}
+	}
+
 	if err := applySpecialRequestHeaders(httpReq); err != nil {
 		return nil, err
 	}
@@ -316,6 +325,33 @@ func buildHTTPRequest(
 }
 
 const maxRequestFileSize = 10 << 20
+
+// bodyTypeOf returns the request's body type. A type that does not parse is
+// reported by requestBodyForSend, so it is treated as raw here.
+func bodyTypeOf(req *domain.Request) domain.BodyType {
+	bodyType, err := domain.NormalizeBodyType(req.BodyType)
+	if err != nil {
+		return domain.BodyTypeRaw
+	}
+	return bodyType
+}
+
+// requestBodyForSend returns the bytes to send for req's body type.
+func requestBodyForSend(req *domain.Request, fileBaseDir string) (string, error) {
+	bodyType, err := domain.NormalizeBodyType(req.BodyType)
+	if err != nil {
+		return "", fmt.Errorf("exec: %w", err)
+	}
+	switch bodyType {
+	case domain.BodyTypeNone:
+		return "", nil
+	case domain.BodyTypeFormURLEncoded:
+		// Stored already encoded; variables were escaped on interpolation.
+		return req.Body, nil
+	default:
+		return requestBodyValue(req.Body, fileBaseDir)
+	}
+}
 
 // requestBodyValue expands the exact @path form used by the Body editor and
 // unescapes a literal "@@..." body (see domain.ParseFileRef). Keeping the

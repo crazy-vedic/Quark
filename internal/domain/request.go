@@ -20,6 +20,7 @@ type Request struct {
 	AuthType     string
 	AuthConfig   string // JSON object keyed by auth type needs
 	Body         string
+	BodyType     string // one of the BodyType constants; "" means raw
 	Extractions  string // JSON array of Extraction; "" or "[]" means none
 	Params       string // JSON RequestParams: editor state the URL cannot hold
 	Assertions   string // JSON array of Assertion; "" or "[]" means none

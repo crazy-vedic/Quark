@@ -15,6 +15,7 @@ type Request struct {
     AuthType                 string
     AuthConfig               string  // JSON AuthConfig
     Body                     string
+    BodyType                 string  // none, raw, json, form-urlencoded (domain/body_type.go); "" means raw
     Params                   string  // JSON RequestParams: disabled query params and path values (see request_params.go)
     SortOrder                int
     Disabled                 bool   // zero value = enabled; run, schedule and TUI-scheduled runs refuse disabled requests
@@ -160,6 +161,11 @@ Config directory and backup files use restrictive permissions (`0700` dir, `0600
 | 10 | `drop_request_method_check` | rebuilds `requests` without the method `CHECK` |
 | 12 | `execution_body_size` | `response_size`, `response_body_truncated` on executions |
 | 13 | `add_request_params` | `params` column on requests |
+| 14 | `add_request_extractions` | `extractions` column on requests |
+| 15 | `add_request_assertions` | `assertions` column on requests |
+| 16 | `add_request_scripts` | `pre_script`, `post_script` columns on requests |
+| 17 | `add_request_body_type` | `body_type` column on requests |
+| 18 | `collection_auth_headers` | `auth_type`, `auth_config`, `headers` on collections |
 
 Migrations are idempotent and applied in transactions. To add schema changes: append a new `migration{version: N+1, ...}` entry. Table rebuilds (v8, v10) need `PRAGMA foreign_keys = OFF` outside the transaction so dropping the old table does not cascade.
 

@@ -42,6 +42,9 @@ func (m Model) beginBodyEdit() Model {
 	if m.activeRequest == nil {
 		return m.status("error", "Select a request first")
 	}
+	if requestBodyType(m.activeRequest) == domain.BodyTypeFormURLEncoded {
+		return m.beginBodyFormEdit()
+	}
 	m.preEditBody = m.activeRequest.Body
 	m.bodyTextarea.SetValue(m.activeRequest.Body)
 	m.bodyTextarea.Focus()
@@ -142,7 +145,7 @@ func (m Model) cancelActiveFieldEdit() Model {
 	case assertField:
 		m.activeField = noneField
 		m.assert = assertEditor{}
-	case headersField, paramsField, pathField:
+	case headersField, paramsField, pathField, bodyFormField:
 		if m.activeField == paramsField {
 			m.urlInput.SetValue(m.preEditURL)
 		}

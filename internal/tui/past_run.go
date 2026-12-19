@@ -29,6 +29,7 @@ func snapshotRequest(ex *domain.Execution) (*domain.Request, error) {
 		AuthType:   snapshot.AuthType,
 		AuthConfig: snapshot.AuthConfig,
 		Body:       snapshot.Body,
+		BodyType:   snapshot.BodyType,
 	}, nil
 }
 

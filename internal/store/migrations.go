@@ -253,8 +253,15 @@ ALTER TABLE requests ADD COLUMN post_script TEXT NOT NULL DEFAULT '';
 `,
 	},
 	{
-		// Existing collections inherit: none of them sets auth or headers yet.
 		version: 17,
+		name:    "add_request_body_type",
+		upSQL: `
+ALTER TABLE requests ADD COLUMN body_type TEXT NOT NULL DEFAULT 'raw';
+`,
+	},
+	{
+		// Existing collections inherit: none of them sets auth or headers yet.
+		version: 18,
 		name:    "collection_auth_headers",
 		upSQL: `
 ALTER TABLE collections ADD COLUMN auth_type TEXT NOT NULL DEFAULT 'inherit';

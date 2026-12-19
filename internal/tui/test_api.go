@@ -119,16 +119,17 @@ func ForceLogVisualOverflowForTest(m Model, tallFrame string) {
 }
 
 const (
-	NoneField    = noneField
-	URLField     = urlField
-	BodyField    = bodyField
-	HeadersField = headersField
-	AuthField    = authField
-	ExtractField = extractField
-	ParamsField  = paramsField
-	PathField    = pathField
-	AssertField  = assertField
-	ScriptField  = scriptField
+	NoneField     = noneField
+	URLField      = urlField
+	BodyField     = bodyField
+	HeadersField  = headersField
+	AuthField     = authField
+	ExtractField  = extractField
+	ParamsField   = paramsField
+	PathField     = pathField
+	AssertField   = assertField
+	ScriptField   = scriptField
+	BodyFormField = bodyFormField
 )
 
 func (m Model) WithDebugLog(f *os.File) Model { m.debugLog = f; return m }

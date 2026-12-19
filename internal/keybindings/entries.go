@@ -58,6 +58,8 @@ var groups = []struct {
 			ActionToggleRequest,
 			ActionExportCurl,
 			ActionEditBody,
+			ActionBodyTypeNext,
+			ActionBodyTypeNext,
 			ActionEditHeaders,
 			ActionEditParams,
 			ActionEditPath,

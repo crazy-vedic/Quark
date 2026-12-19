@@ -2,6 +2,7 @@ package curl
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"sort"
 	"strings"
@@ -91,7 +92,16 @@ func ExportRequest(req *domain.Request, opts ...ExportOption) (string, error) {
 			return "", fmt.Errorf("unsupported authorization type %q", req.AuthType)
 		}
 	}
-	if req.Body != "" {
+	bodyType, err := domain.NormalizeBodyType(req.BodyType)
+	if err != nil {
+		return "", fmt.Errorf("export request body: %w", err)
+	}
+	// A body type of none sends no body, so none is exported.
+	if bodyType != domain.BodyTypeNone && req.Body != "" {
+		if ct := domain.DefaultBodyContentType(bodyType); ct != "" &&
+			!hasHeader(headers, "Content-Type") {
+			args = append(args, "-H", shellQuote("Content-Type: "+ct))
+		}
 		path, isFile, literal := domain.ParseFileRef(req.Body)
 		if isFile {
 			resolved := domain.ResolveFileRefPath(o.fileBaseDir, path)
@@ -106,4 +116,14 @@ func ExportRequest(req *domain.Request, opts ...ExportOption) (string, error) {
 
 func shellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", "'\\''") + "'"
+}
+
+// hasHeader reports whether headers has key, ignoring case.
+func hasHeader(headers http.Header, key string) bool {
+	for name := range headers {
+		if strings.EqualFold(name, key) {
+			return true
+		}
+	}
+	return false
 }

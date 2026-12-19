@@ -298,6 +298,10 @@ Press `p` in the request pane (or pick "Edit query parameters" in the command pa
 
 A URL path segment that starts with `:` and a name, such as `/users/:id`, is a path placeholder. Press `P` in the request pane (or pick "Edit path parameters" in the command palette) to set its value. The URL keeps the `:id` text; the value is filled in when the request is sent, and it is saved with the request. Values can use `{{variables}}`. A placeholder with no value is sent as written. Values are percent-encoded where needed, so a `/` in a value stays inside one segment.
 
+### Request body types
+
+Press `Y` in the request pane to cycle the body type: `none` (no body is sent), `raw` (sent as written), `json` (sent as written, with `Content-Type: application/json` unless the request sets one) and `form-urlencoded`. In a form body, press `b` to edit the fields as name/value rows. Names and values are encoded when saved, and `{{variables}}` in a value are escaped when the request is sent. Curl and Postman imports of urlencoded bodies set the form type.
+
 ### Text Selection & Editing
 
 Edit URLs, request headers, bodies, and auth fields with familiar keyboard shortcuts:
@@ -578,11 +582,25 @@ exits non-zero when any fails, so a saved request can gate a script or CI job.
 Failure messages never print response values, because they are often
 credentials.
 
+### Run a collection as tests
+
+`quark test <collection>` runs every request in a collection, in order: the
+collection's own requests by sort order, then each child collection depth
+first. Extraction rules and assertions apply, so a login request can feed a
+token to the requests after it. A request fails when an assertion fails or when
+it gets no response. The command exits non-zero if any request fails.
+
+```
+quark test API                          # text report
+quark test API --format junit > out.xml # JUnit XML for CI
+quark test API --format tap             # TAP version 13
+quark test API --bail                   # stop at the first failure
+```
 
 ### Scripts
 
 Each request can have a pre-request script (runs before it is sent) and a
-post-response script (runs after the response arrives). Press `P` in the request
+post-response script (runs after the response arrives). Press `J` in the request
 pane to edit them. `Tab` switches between the two, `Ctrl+S` saves and `Esc`
 discards. Scripts are JavaScript (ECMAScript) run by an embedded engine with no
 file, network or module access. A script that runs longer than 5 seconds is

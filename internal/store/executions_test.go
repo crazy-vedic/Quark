@@ -184,6 +184,7 @@ ALTER TABLE requests DROP COLUMN extractions;
 ALTER TABLE requests DROP COLUMN assertions;
 ALTER TABLE requests DROP COLUMN pre_script;
 ALTER TABLE requests DROP COLUMN post_script;
+ALTER TABLE requests DROP COLUMN body_type;
 ALTER TABLE collections DROP COLUMN auth_type;
 ALTER TABLE collections DROP COLUMN auth_config;
 ALTER TABLE collections DROP COLUMN headers;
