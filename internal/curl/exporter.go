@@ -96,13 +96,25 @@ func ExportRequest(req *domain.Request, opts ...ExportOption) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("export request body: %w", err)
 	}
-	// A body type of none sends no body, so none is exported.
-	if bodyType != domain.BodyTypeNone && req.Body != "" {
+	// A body type of none sends no body, so none is exported. A graphql body
+	// is exported as the payload that is sent.
+	body := req.Body
+	switch bodyType {
+	case domain.BodyTypeNone:
+		body = ""
+	case domain.BodyTypeGraphQL:
+		payload, err := domain.GraphQLRequestPayload(req.Body)
+		if err != nil {
+			return "", fmt.Errorf("export graphql body: %w", err)
+		}
+		body = payload
+	}
+	if body != "" {
 		if ct := domain.DefaultBodyContentType(bodyType); ct != "" &&
 			!hasHeader(headers, "Content-Type") {
 			args = append(args, "-H", shellQuote("Content-Type: "+ct))
 		}
-		path, isFile, literal := domain.ParseFileRef(req.Body)
+		path, isFile, literal := domain.ParseFileRef(body)
 		if isFile {
 			resolved := domain.ResolveFileRefPath(o.fileBaseDir, path)
 			args = append(args, "--data-binary", shellQuote("@"+resolved))

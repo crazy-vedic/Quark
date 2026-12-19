@@ -15,7 +15,7 @@ type Request struct {
     AuthType                 string
     AuthConfig               string  // JSON AuthConfig
     Body                     string
-    BodyType                 string  // none, raw, json, form-urlencoded (domain/body_type.go); "" means raw
+    BodyType                 string  // none, raw, json, form-urlencoded, graphql (domain/body_type.go); "" means raw
     Params                   string  // JSON RequestParams: disabled query params and path values (see request_params.go)
     SortOrder                int
     Disabled                 bool   // zero value = enabled; run, schedule and TUI-scheduled runs refuse disabled requests

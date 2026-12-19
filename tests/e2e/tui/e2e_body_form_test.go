@@ -73,6 +73,7 @@ func TestE2E_BodyType_CycleSavesEachType(t *testing.T) {
 		domain.BodyTypeRaw,
 		domain.BodyTypeJSON,
 		domain.BodyTypeFormURLEncoded,
+		domain.BodyTypeGraphQL,
 		domain.BodyTypeNone,
 	} {
 		var cmd tea.Cmd
