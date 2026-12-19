@@ -223,6 +223,13 @@ ALTER TABLE executions ADD COLUMN response_body_truncated INTEGER NOT NULL DEFAU
 UPDATE executions SET response_size = length(CAST(response_body AS BLOB));
 `,
 	},
+	{
+		version: 13,
+		name:    "add_request_params",
+		upSQL: `
+ALTER TABLE requests ADD COLUMN params TEXT NOT NULL DEFAULT '{}';
+`,
+	},
 }
 
 // migrate runs all pending migrations in order.

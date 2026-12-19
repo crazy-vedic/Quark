@@ -171,7 +171,7 @@ func (m Model) handleShiftClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		if m.requestPaneChromeRects(layout).urlLine.contains(msg.X, msg.Y) {
 			return m.handleURLLineClick(msg)
 		}
-	case headersField:
+	case headersField, paramsField:
 		if m.headerEditing {
 			return m.handleHeaderEditClick(msg)
 		}
@@ -431,7 +431,7 @@ func (m Model) handleRequestClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 
 	switch m.activeField {
-	case headersField:
+	case headersField, paramsField:
 		if m.headerEditing {
 			return m.handleHeaderEditClick(msg)
 		}

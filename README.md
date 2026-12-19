@@ -280,6 +280,10 @@ Cookies that a response sets are listed above its raw headers in the Headers tab
 
 Set `cookie_jar = true` in the `[http]` table to keep cookies from responses and send them on later requests in the same TUI session. The jar lives only in memory: quitting Quark discards it, and nothing is written to disk. Press `X` in the request pane to clear it. The jar is off by default, so requests behave as before unless you enable it. `quark run` is a single process per invocation, so the jar only applies to the requests of one invocation.
 
+### Query parameters
+
+Press `p` in the request pane (or pick "Edit query parameters" in the command palette) to edit the URL's query string as name/value rows. Adding, editing or deleting a row rewrites the URL bar at once, and the URL bar stays the source of truth for enabled params. Press `t` on a row to switch it off: it stays in the list and is saved with the request, but it is left out of the URL, so it is not sent. Press `Enter` to save or `Esc` to discard the changes.
+
 ### Text Selection & Editing
 
 Edit URLs, request headers, bodies, and auth fields with familiar keyboard shortcuts:

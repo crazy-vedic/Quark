@@ -473,6 +473,7 @@ func copyRequest(req *domain.Request) *domain.Request {
 		AuthType:     req.AuthType,
 		AuthConfig:   req.AuthConfig,
 		Body:         req.Body,
+		Params:       req.Params,
 		SortOrder:    req.SortOrder,
 		Disabled:     req.Disabled,
 		CreatedAt:    req.CreatedAt,

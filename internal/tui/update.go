@@ -673,7 +673,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, cmd
 	}
-	if m.activeField == headersField && m.headerEditing {
+	if m.pairEditorActive() && m.headerEditing {
 		var cmd tea.Cmd
 		if m.headerKeyInput.Focused() {
 			m.headerKeyInput, cmd = m.headerKeyInput.Update(msg)
@@ -1005,6 +1005,8 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 		return m.beginAuthEdit(), nil
 	case keybindings.ActionEditHeaders:
 		return m.beginHeadersEdit(), nil
+	case keybindings.ActionEditParams:
+		return m.beginParamsEdit(), nil
 	case keybindings.ActionEditCookies:
 		return m.beginCookiesEdit(), nil
 	case keybindings.ActionClearCookies:
@@ -1194,6 +1196,8 @@ func (m Model) handleRequestKey(_ string, msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleAuthFieldKey(msg)
 	case headersField:
 		return m.handleHeadersFieldKey(msg)
+	case paramsField:
+		return m.handleParamsFieldKey(msg)
 	}
 
 	// Alt+Enter (macOS cmd+enter) sends request.
@@ -1554,6 +1558,7 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Edit request URL", Action: keybindings.ActionEditURL},
 	{Title: "Edit request body", Action: keybindings.ActionEditBody},
 	{Title: "Edit request headers", Action: keybindings.ActionEditHeaders},
+	{Title: "Edit query parameters", Action: keybindings.ActionEditParams},
 	{Title: "Edit request authorization", Action: keybindings.ActionEditAuth},
 	{Title: "Edit request cookies", Action: keybindings.ActionEditCookies},
 	{Title: "Clear session cookies", Action: keybindings.ActionClearCookies},
@@ -1675,6 +1680,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 	case keybindings.ActionEditURL,
 		keybindings.ActionEditBody,
 		keybindings.ActionEditHeaders,
+		keybindings.ActionEditParams,
 		keybindings.ActionMethodNext,
 		keybindings.ActionMethodPrev,
 		keybindings.ActionEditMethod,
@@ -2601,6 +2607,17 @@ func (m Model) handleHeaderFieldEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.ctrlCNoSelection(), nil
 	}
 
+	if msg.Type == tea.KeyTab && m.activeField == paramsField {
+		// Query params have no name/value suggestions: Tab only switches field.
+		if m.headerKeyInput.Focused() {
+			m.headerKeyInput.Blur()
+			m.headerValueInput.Focus()
+		} else {
+			m.headerValueInput.Blur()
+			m.headerKeyInput.Focus()
+		}
+		return m, nil
+	}
 	if msg.Type == tea.KeyTab {
 		if m.headerKeyInput.Focused() {
 			suggestion := headerNameSuggestion(m.headerKeyInput.Value())

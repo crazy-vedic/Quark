@@ -20,6 +20,7 @@ type Request struct {
 	AuthType     string
 	AuthConfig   string // JSON object keyed by auth type needs
 	Body         string
+	Params       string // JSON RequestParams: editor state the URL cannot hold
 	SortOrder    int
 	// Disabled marks a request the user switched off. It stays in its
 	// collection, but `quark run`, scheduled runs and the TUI refuse to send
