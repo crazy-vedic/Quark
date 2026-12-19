@@ -166,6 +166,8 @@ func (m Model) View() string {
 			out = m.viewClientCertModal()
 		case postmanImportMode:
 			out = m.viewPostmanImportModal()
+		case wsMode:
+			out = m.viewWSModal()
 		case overdueRunsMode:
 			out = m.viewOverdueRunsModal()
 		case jumpMode:

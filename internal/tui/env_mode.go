@@ -815,7 +815,7 @@ func dispatchWithEnvCmd(
 			}
 			req = interpolated
 		}
-		return executeRequest(ctx, executor, req, seq)
+		return dispatchRequest(ctx, executor, req, seq)
 	}
 }
 

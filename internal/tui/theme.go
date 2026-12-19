@@ -82,6 +82,7 @@ func (m *Model) styleInputs() {
 		&m.authEditor.tokenURLInput, &m.authEditor.clientIDInput,
 		&m.authEditor.clientSecretInput, &m.authEditor.scopeInput,
 		&m.envEditor.editKey, &m.envEditor.editVal,
+		&m.ws.input,
 	}
 	for _, input := range inputs {
 		styleTextInput(input, m.theme)

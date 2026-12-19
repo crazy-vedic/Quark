@@ -55,6 +55,7 @@ const (
 	scheduleMode
 	clientCertMode
 	postmanImportMode
+	wsMode
 	overdueRunsMode
 	jumpMode
 )
@@ -312,6 +313,11 @@ type Model struct {
 	// --- In-flight request ---
 	cancel  context.CancelFunc
 	loading bool
+	// wsDialCtx is the context of the latest send. A WebSocket handshake that
+	// returns under another context was superseded and is closed.
+	wsDialCtx context.Context
+	// ws is the open WebSocket session shown in wsMode.
+	ws wsState
 	// streamSeq numbers dispatches so stream items from a replaced request
 	// are dropped. streaming is set while a text/event-stream response is
 	// being shown event by event; streamBody holds the events so far.
@@ -1079,7 +1085,7 @@ func dispatchCmd(
 	seq int,
 ) tea.Cmd {
 	return func() tea.Msg {
-		return executeRequest(ctx, executor, req, seq)
+		return dispatchRequest(ctx, executor, req, seq)
 	}
 }
 
@@ -1404,6 +1410,7 @@ func (m Model) startRequest(req *domain.Request) (Model, tea.Cmd) {
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.cancel = cancel
+	m.wsDialCtx = ctx
 	m.loading = true
 	m.streamSeq++
 	m = m.endStream()
@@ -1428,6 +1435,7 @@ func (m Model) startRawRequest(req *domain.Request) (Model, tea.Cmd) {
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.cancel = cancel
+	m.wsDialCtx = ctx
 	m.loading = true
 	m.streamSeq++
 	m = m.endStream()
