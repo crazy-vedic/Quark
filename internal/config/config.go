@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -377,6 +378,11 @@ func validMethod(s string) bool {
 	return true
 }
 
+// saveMu serializes the read-modify-write cycles below. The TUI runs some
+// saves in background commands, so two of them must not interleave and drop
+// each other's changes.
+var saveMu sync.Mutex
+
 // SaveLastRequestID persists the request opened most recently in the TUI,
 // preserving all other config.toml sections and values.
 func SaveLastRequestID(configDir, requestID string) error {
@@ -528,6 +534,8 @@ func (c *configChange) setArrayTable(entries [][]field, path ...string) {
 // (a layout the line editor does not handle, such as a table defined by dotted
 // keys), the whole document is re-encoded instead.
 func updateConfig(configDir string, change func(*configChange)) error {
+	saveMu.Lock()
+	defer saveMu.Unlock()
 	if err := os.MkdirAll(configDir, 0o700); err != nil {
 		return err
 	}
