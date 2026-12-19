@@ -20,6 +20,7 @@ const (
 	ModeExtract
 	ModeAssert
 	ModeScript
+	ModeOptions
 )
 
 // Pane selects the pane-specific table in ModeNormal.

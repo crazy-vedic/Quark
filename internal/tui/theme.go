@@ -84,6 +84,8 @@ func (m *Model) styleInputs() {
 		&m.envEditor.editKey, &m.envEditor.editVal,
 		&m.extract.varInput, &m.extract.srcInput, &m.assert.input,
 		&m.ws.input,
+		&m.optionsEditor.timeoutInput, &m.optionsEditor.maxRedirectsInput,
+		&m.optionsEditor.proxyInput,
 	}
 	for _, input := range inputs {
 		styleTextInput(input, m.theme)

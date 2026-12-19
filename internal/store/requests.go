@@ -11,6 +11,17 @@ import (
 	"github.com/crazy-vedic/quark/internal/domain"
 )
 
+// parseStoredOptions decodes a request's stored options. Invalid JSON is an
+// error rather than a silent fallback to defaults, because the request would
+// then be sent differently from how it was saved.
+func parseStoredOptions(requestID, raw string) (domain.RequestOptions, error) {
+	opts, err := domain.ParseRequestOptions(raw)
+	if err != nil {
+		return domain.RequestOptions{}, fmt.Errorf("store: request %q options: %w", requestID, err)
+	}
+	return opts, nil
+}
+
 // GetRequest returns the request with the given ID.
 // Returns nil, ErrNotFound if no request exists.
 func (s *Store) GetRequest(ctx context.Context, id string) (*domain.Request, error) {
@@ -111,11 +122,18 @@ func (s *Store) SaveRequest(ctx context.Context, req *domain.Request) error {
 	if err != nil {
 		return fmt.Errorf("store: save request: %w", err)
 	}
+	if err := req.Options.Validate(); err != nil {
+		return fmt.Errorf("store: save request %q: %w", req.ID, err)
+	}
+	optionsJSON, err := req.Options.JSON()
+	if err != nil {
+		return fmt.Errorf("store: save request %q: encode options: %w", req.ID, err)
+	}
 	_, err = s.db.ExecContext(
 		ctx,
 		`INSERT INTO requests (id, collection_id, name, method, url, headers, auth_type, auth_config, body, body_type, params, sort_order, enabled, extractions, assertions,
-		 pre_script, post_script)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 pre_script, post_script, options)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET
 		   collection_id=excluded.collection_id,
 		   name=excluded.name,
@@ -133,6 +151,7 @@ func (s *Store) SaveRequest(ctx context.Context, req *domain.Request) error {
 		   assertions=excluded.assertions,
 		   pre_script=excluded.pre_script,
 		   post_script=excluded.post_script,
+		   options=excluded.options,
 		   updated_at=CURRENT_TIMESTAMP`,
 		req.ID,
 		req.CollectionID,
@@ -151,6 +170,7 @@ func (s *Store) SaveRequest(ctx context.Context, req *domain.Request) error {
 		storedAssertions(req.Assertions),
 		req.PreScript,
 		req.PostScript,
+		optionsJSON,
 	)
 	if err != nil {
 		if isSQLiteUnique(err) {
@@ -189,18 +209,23 @@ func (s *Store) DeleteRequest(ctx context.Context, id string) error {
 // requestColumns lists the request columns in the order scanRequest reads them.
 const requestColumns = `id, collection_id, name, method, url, headers, auth_type, auth_config, body, body_type, params,
 		        sort_order, COALESCE(enabled, 1) = 0, created_at, updated_at, extractions, assertions,
-		        pre_script, post_script`
+		        pre_script, post_script, options`
 
 // scanRequest reads one row selected with requestColumns.
 func scanRequest(row rowScanner) (*domain.Request, error) {
 	r := &domain.Request{}
 	var body sql.NullString
+	var options string
 	if err := row.Scan(
 		&r.ID, &r.CollectionID, &r.Name, &r.Method, &r.URL, &r.Headers,
 		&r.AuthType, &r.AuthConfig, &body, &r.BodyType, &r.Params,
 		&r.SortOrder, &r.Disabled, &r.CreatedAt, &r.UpdatedAt,
-		&r.Extractions, &r.Assertions, &r.PreScript, &r.PostScript,
+		&r.Extractions, &r.Assertions, &r.PreScript, &r.PostScript, &options,
 	); err != nil {
+		return nil, err
+	}
+	var err error
+	if r.Options, err = parseStoredOptions(r.ID, options); err != nil {
 		return nil, err
 	}
 	r.Body = body.String

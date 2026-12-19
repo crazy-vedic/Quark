@@ -302,6 +302,20 @@ A URL path segment that starts with `:` and a name, such as `/users/:id`, is a p
 
 Press `Y` in the request pane to cycle the body type: `none` (no body is sent), `raw` (sent as written), `json` (sent as written, with `Content-Type: application/json` unless the request sets one), `form-urlencoded` and `graphql`. In a form body, press `b` to edit the fields as name/value rows. A GraphQL body is edited as text in `b`: the query, then a line `# --- variables ---` and the variables as a JSON object. It is sent as `{"query": ..., "variables": {...}}` with `Content-Type: application/json`; variables that are not a JSON object are an error before the send. Names and values are encoded when saved, and `{{variables}}` in a value are escaped when the request is sent. Curl and Postman imports of urlencoded bodies set the form type.
 
+### Per-request Options
+
+Each request can override the global HTTP settings for itself. Press `o` in the request pane to edit:
+
+- **Timeout** — a duration such as `30s` or `1500ms`; empty uses `[http] timeout`
+- **Follow redirects** — default, follow, or do not follow
+- **Max redirects** — a whole number; empty uses `[http] max_redirects`
+- **Proxy** — `http`, `https`, `socks5` or `socks5h` URL; empty uses the environment proxy settings
+- **Skip TLS verify** — turns off certificate checks for this request only
+
+The options are saved with the request and applied by both the TUI and `quark run`. Empty rows keep the defaults. `Enter` saves, and an invalid row keeps the editor open with the reason shown.
+
+A cURL command imports `-k`/`--insecure`, `-L`/`--location`, `--max-redirs`, `-x`/`--proxy` and `-m`/`--max-time` into these options. "Copy as curl" writes them back out. Other requests are unaffected.
+
 ### Text Selection & Editing
 
 Edit URLs, request headers, bodies, and auth fields with familiar keyboard shortcuts:

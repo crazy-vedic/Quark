@@ -1057,6 +1057,8 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 		return m.beginAssertEdit(), nil
 	case keybindings.ActionEditScripts:
 		return m.beginScriptEdit(), nil
+	case keybindings.ActionEditOptions:
+		return m.beginOptionsEdit(), nil
 	}
 	return m, nil
 }
@@ -1117,13 +1119,14 @@ func (m Model) handleResponseAction(action string, parent ...*timing.Span) (tea.
 }
 
 type executionRequestSnapshot struct {
-	Method     string `json:"method"`
-	URL        string `json:"url"`
-	Headers    string `json:"headers"`
-	AuthType   string `json:"auth_type,omitempty"`
-	AuthConfig string `json:"auth_config,omitempty"`
-	Body       string `json:"body"`
-	BodyType   string `json:"body_type,omitempty"`
+	Method     string                 `json:"method"`
+	URL        string                 `json:"url"`
+	Headers    string                 `json:"headers"`
+	AuthType   string                 `json:"auth_type,omitempty"`
+	AuthConfig string                 `json:"auth_config,omitempty"`
+	Body       string                 `json:"body"`
+	BodyType   string                 `json:"body_type,omitempty"`
+	Options    *domain.RequestOptions `json:"options,omitempty"`
 }
 
 func (m Model) retryableRawRequest() (*domain.Request, error) {
@@ -1234,6 +1237,8 @@ func (m Model) handleRequestKey(_ string, msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleBodyFieldKey(msg)
 	case authField:
 		return m.handleAuthFieldKey(msg)
+	case optionsField:
+		return m.handleOptionsFieldKey(msg)
 	case headersField:
 		return m.handleHeadersFieldKey(msg)
 	case extractField:
@@ -1617,6 +1622,7 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Clear session cookies", Action: keybindings.ActionClearCookies},
 	{Title: "Edit request assertions", Action: keybindings.ActionEditAssert},
 	{Title: "Edit request scripts", Action: keybindings.ActionEditScripts},
+	{Title: "Edit request options", Action: keybindings.ActionEditOptions},
 	{Title: "Next HTTP method", Action: keybindings.ActionMethodNext},
 	{Title: "Previous HTTP method", Action: keybindings.ActionMethodPrev},
 	{Title: "Type an HTTP method", Action: keybindings.ActionEditMethod},
@@ -1746,7 +1752,8 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 		keybindings.ActionEditCookies,
 		keybindings.ActionClearCookies,
 		keybindings.ActionEditAssert,
-		keybindings.ActionEditScripts:
+		keybindings.ActionEditScripts,
+		keybindings.ActionEditOptions:
 		m.focus = requestPane
 		return m.dispatchNormalAction(action)
 	case keybindings.ActionEnvOpen, keybindings.ActionEnvNext, keybindings.ActionEnvPrev:

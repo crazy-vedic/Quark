@@ -21,7 +21,7 @@ func snapshotRequest(ex *domain.Execution) (*domain.Request, error) {
 	if snapshot.Method == "" {
 		snapshot.Method = "GET"
 	}
-	return &domain.Request{
+	req := &domain.Request{
 		ID:         ex.RequestID,
 		Method:     snapshot.Method,
 		URL:        snapshot.URL,
@@ -30,7 +30,11 @@ func snapshotRequest(ex *domain.Execution) (*domain.Request, error) {
 		AuthConfig: snapshot.AuthConfig,
 		Body:       snapshot.Body,
 		BodyType:   snapshot.BodyType,
-	}, nil
+	}
+	if snapshot.Options != nil {
+		req.Options = *snapshot.Options
+	}
+	return req, nil
 }
 
 // pastRunRequest returns the request of the selected past run, when the

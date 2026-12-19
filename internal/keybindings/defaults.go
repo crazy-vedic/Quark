@@ -53,6 +53,7 @@ func DefaultKeybindings() Keybindings {
 		EditExtract:      "V",
 		EditAssert:       "A",
 		EditScripts:      "J",
+		EditOptions:      "O",
 		EditCookies:      "K",
 		ClearCookies:     "X",
 		ScheduleRun:      "S",
@@ -135,6 +136,15 @@ func DefaultKeybindings() Keybindings {
 		ScriptSave:   KeyCtrlS,
 		ScriptCancel: "esc",
 		ScriptSwitch: "tab",
+
+		// Options editor
+		OptionsDown:       "j",
+		OptionsUp:         "k",
+		OptionsEdit:       "e",
+		OptionsSave:       KeyEnter,
+		OptionsCancel:     "esc",
+		OptionsOptionNext: KeyRight,
+		OptionsOptionPrev: KeyLeft,
 
 		// Response pane
 		ResponseDown:  "j",

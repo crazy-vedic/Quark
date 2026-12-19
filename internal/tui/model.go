@@ -103,6 +103,7 @@ const (
 	assertField
 	scriptField
 	bodyFormField // form-urlencoded body rows; shares the header pair editor state
+	optionsField
 )
 
 // responseTabID identifies which tab is active in the response pane.
@@ -396,6 +397,7 @@ type Model struct {
 	headerKeyInput   textinput.Model
 	headerValueInput textinput.Model
 	authEditor       authEditor
+	optionsEditor    optionsEditor
 	extract          extractEditor
 	assert           assertEditor
 	scripts          scriptEditor
@@ -1516,6 +1518,7 @@ func (m Model) activePaneRequest() *domain.Request {
 		r.Headers = base.Headers
 		r.AuthType = base.AuthType
 		r.AuthConfig = base.AuthConfig
+		r.Options = base.Options
 		r.Body = base.Body
 		// Without the rules the response is never extracted when sent from the TUI.
 		r.Extractions = base.Extractions

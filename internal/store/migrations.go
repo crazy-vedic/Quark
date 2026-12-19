@@ -269,6 +269,13 @@ ALTER TABLE collections ADD COLUMN auth_config TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE collections ADD COLUMN headers TEXT NOT NULL DEFAULT '{}';
 `,
 	},
+	{
+		version: 19,
+		name:    "request_options",
+		upSQL: `
+ALTER TABLE requests ADD COLUMN options TEXT NOT NULL DEFAULT '{}';
+`,
+	},
 }
 
 // migrate runs all pending migrations in order.

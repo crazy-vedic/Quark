@@ -33,10 +33,15 @@ type Executor struct {
 	postResponseHooks []PostResponseHook
 	variableResolver  VariableResolver
 	executionWriter   ExecutionWriter
-	cookieJar         http.CookieJar
-	fileBaseDir       string
-	tokens            *oauth2Cache
-	openBrowser       func(target string) error
+	// transport and the redirect defaults let requests with their own options
+	// build a client that differs from the default one.
+	transport       http.RoundTripper
+	followRedirects bool
+	maxRedirects    int
+	cookieJar       http.CookieJar
+	fileBaseDir     string
+	tokens          *oauth2Cache
+	openBrowser     func(target string) error
 }
 
 // New constructs an Executor with the given transport and options.
@@ -46,12 +51,10 @@ func New(transport http.RoundTripper, opts ...Option) *Executor {
 	for _, opt := range opts {
 		opt.apply(&o)
 	}
-	client := &http.Client{Transport: transport, Jar: o.cookieJar}
-	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if !o.followRedirects || o.maxRedirects <= 0 || len(via) > o.maxRedirects {
-			return http.ErrUseLastResponse
-		}
-		return nil
+	client := &http.Client{
+		Transport:     transport,
+		Jar:           o.cookieJar,
+		CheckRedirect: redirectPolicy(o.followRedirects, o.maxRedirects),
 	}
 	return &Executor{
 		client:            client,
@@ -64,6 +67,9 @@ func New(transport http.RoundTripper, opts ...Option) *Executor {
 		postResponseHooks: o.postResponseHooks,
 		variableResolver:  o.variableResolver,
 		executionWriter:   o.executionWriter,
+		transport:         transport,
+		followRedirects:   o.followRedirects,
+		maxRedirects:      o.maxRedirects,
 		cookieJar:         o.cookieJar,
 		fileBaseDir:       o.fileBaseDir,
 		tokens:            newOAuth2Cache(),
@@ -139,6 +145,21 @@ func (e *Executor) ExecuteStream(
 		return nil, wrapped
 	}
 
+	// The request's own options (timeout, redirects, proxy, TLS) override the
+	// configured defaults for this request only.
+	settings, err := e.effectiveSettings(req.Options)
+	if err != nil {
+		wrapped := fmt.Errorf("exec: request options: %w", err)
+		record(req, nil, wrapped)
+		return nil, wrapped
+	}
+	client, releaseTransport, err := e.clientFor(settings, req.Options.TimeoutMS > 0)
+	if err != nil {
+		wrapped := fmt.Errorf("exec: request options: %w", err)
+		record(req, nil, wrapped)
+		return nil, wrapped
+	}
+	defer releaseTransport()
 	// OAuth 2.0 fetches or refreshes a token before the request timeout starts,
 	// since a browser sign-in can outlast it.
 	if err := e.applyOAuth2Auth(ctx, httpReq, req); err != nil {
@@ -152,19 +173,19 @@ func (e *Executor) ExecuteStream(
 	// would be expired before the request is sent.
 	timeoutCtx, cancel := ctx, context.CancelFunc(func() {})
 	stopTimeout := func() {}
-	if e.timeout > 0 && h.enabled() {
+	if settings.timeout > 0 && h.enabled() {
 		// A timer instead of a deadline, so it can be stopped once an
 		// event stream starts. The cause tells a timeout from a cancel.
 		causeCtx, cancelCause := context.WithCancelCause(ctx)
-		timer := time.AfterFunc(e.timeout, func() { cancelCause(context.DeadlineExceeded) })
+		timer := time.AfterFunc(settings.timeout, func() { cancelCause(context.DeadlineExceeded) })
 		timeoutCtx = causeCtx
 		cancel = func() {
 			timer.Stop()
 			cancelCause(context.Canceled)
 		}
 		stopTimeout = func() { timer.Stop() }
-	} else if e.timeout > 0 {
-		timeoutCtx, cancel = context.WithTimeout(ctx, e.timeout)
+	} else if settings.timeout > 0 {
+		timeoutCtx, cancel = context.WithTimeout(ctx, settings.timeout)
 	}
 	defer cancel()
 	trace := &timingRecorder{}
@@ -172,7 +193,7 @@ func (e *Executor) ExecuteStream(
 
 	// 3. HTTP dispatch.
 	start := time.Now()
-	resp, err := e.client.Do(httpReq)
+	resp, err := client.Do(httpReq)
 	elapsed := time.Since(start)
 
 	if err != nil {
