@@ -102,7 +102,8 @@ If `*Store` stops implementing any interface, **this file fails to compile**.
 | `store` | SQLite CRUD, migrations, backups, transactions | `domain` |
 | `exec` | HTTP dispatch, variable interpolation, auth, hooks, history | `domain` |
 | `tui` | Bubbletea Model/Update/View, editors, modes | `domain`, `exec`, `search`, `curl`, `keybindings`, `config`, `theme` |
-| `cli` | Thin cobra command handlers (no business logic) | `domain`, `store`, `exec`, `curl`, `postman`, `config` |
+| `cli` | Thin cobra command handlers (no business logic) | `domain`, `store`, `exec`, `curl`, `postman`, `postmanimport`, `config` |
+| `postmanimport` | Postman import orchestration (duplicates, merge, folders, variables, environments); returns a structured `Result` for the CLI and TUI to format | `domain`, `postman`, `store` |
 | `curl` | Parse cURL commands → structured request | `domain` |
 | `postman` | Parse Postman Collection v2.1, map auth/env | `domain` |
 | `search` | Fuzzy search over requests | `domain`, store interface |
@@ -116,8 +117,16 @@ If `*Store` stops implementing any interface, **this file fails to compile**.
 ## Exec Hooks
 
 `internal/exec` defines optional `PreRequestHook` / `PostResponseHook` interfaces and
-`WithPreRequestHooks` / `WithPostResponseHooks` options. Production `main.go` does not
-register any hooks today; the extension point remains for future wiring in the DI seam.
+`WithPreRequestHooks` / `WithPostResponseHooks` options. Production `main.go` registers
+`exec.NewExtractionHook(st)` as the post-response hook. It applies a request's extraction
+rules (`domain.Extraction`, stored as JSON in `requests.extractions`) into the active
+environment. The TUI and `quark run` share that executor, so both apply rules.
+`exec.NewAssertionHook()` evaluates a request's assertions (`requests.assertions`) and fills
+`ExecuteResult.Assertions`; `quark run` exits non-zero when one fails.
+
+`exec.NewScriptHook(st)` is both a pre-request and a post-response hook. It runs the request's
+scripts (`requests.pre_script`, `requests.post_script`) in goja, a pure-Go JavaScript engine.
+Console output goes to a `ScriptLog` carried in the context (`exec.WithScriptLog`).
 
 ## Transactions
 

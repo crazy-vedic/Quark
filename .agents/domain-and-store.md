@@ -9,20 +9,25 @@ The domain package has **zero internal dependencies** — only stdlib. All packa
 ```go
 type Request struct {
     ID, CollectionID, Name string
-    Method                   string  // GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS
+    Method                   string  // any HTTP token: GET, TRACE, PROPFIND, ...
     URL                      string
     Headers                  string  // JSON object
     AuthType                 string
     AuthConfig               string  // JSON AuthConfig
     Body                     string
     BodyType                 string  // none, raw, json, form-urlencoded (domain/body_type.go); "" means raw
+    Params                   string  // JSON RequestParams: disabled query params and path values (see request_params.go)
     SortOrder                int
-    Enabled                  bool
+    Disabled                 bool   // zero value = enabled; run, schedule and TUI-scheduled runs refuse disabled requests
     CreatedAt, UpdatedAt     time.Time
 }
 ```
 
 Unique constraint: `(collection_id, name)`.
+
+`domain.ValidMethod` checks that a method is a non-empty RFC 9110 token; `Store.SaveRequest` and
+`Transaction.SaveRequest` call it and return `domain.ErrInvalidMethod` otherwise. The database
+has no method constraint (v10 removed the v1 `CHECK(method IN (...))`).
 
 ### Collection (`collection.go`)
 
@@ -65,7 +70,10 @@ type Execution struct {
     RequestSnapshot  string  // full JSON snapshot of Request at run time
     StatusCode       int
     ResponseHeaders  string  // JSON
-    ResponseBody     string
+    ResponseBody     string  // at most exec.DefaultHistoryBodyLimit (1 MiB) bytes
+    ResponseSize     int64   // full body size in bytes
+    ResponseBodyTruncated bool // only a prefix of the body was stored
+    BodyOmitted      bool    // set by list queries, which skip bodies
     ResponseTimeMs   int
     StartedAt, CompletedAt time.Time
     Error            string
@@ -73,6 +81,8 @@ type Execution struct {
 ```
 
 **Not FK-linked to Request** — history survives request deletion. Indexed by `(request_id, completed_at DESC)`.
+
+`ListExecutionsByRequest(ctx, requestID, limit)` returns newest-first entries **without bodies** (`BodyOmitted` set; `limit <= 0` means no limit). `GetExecution(ctx, id)` returns one entry with its stored body. The TUI loads the newest body with the list and fetches others on demand.
 
 ### ScheduledRun (`scheduled_run.go`)
 
@@ -96,10 +106,12 @@ type AuthConfig struct {
     Username, Password string  // Basic
     Key, Value string  // API key
     In       string  // "header" or "query" for API key
+    AuthURL, TokenURL, ClientID, ClientSecret, Scope string  // OAuth 2.0
 }
 ```
 
-Auth types: `AuthTypeNone`, `AuthTypeBearer`, `AuthTypeBasic`, `AuthTypeAPIKey`.
+Auth types: `AuthTypeNone`, `AuthTypeBearer`, `AuthTypeBasic`, `AuthTypeAPIKey`,
+`AuthTypeOAuth2ClientCredentials`, `AuthTypeOAuth2AuthorizationCode`.
 
 Helpers: `NormalizeAuthType`, `ParseAuthConfig`, `MustAuthConfigJSON`.
 
@@ -140,12 +152,21 @@ Config directory and backup files use restrictive permissions (`0700` dir, `0600
 | 4 | `add_executions` | `executions` table |
 | 5 | `add_request_auth` | `auth_type`, `auth_config` columns on requests |
 | 6 | `add_scheduled_runs` | `scheduled_runs` table |
-| 7 | `repair_empty_request_ids` | repairs empty request ids |
+| 7 | `repair_empty_request_ids` | Repairs requests stored with an empty ID |
 | 8 | `nested_collections` | `parent_id` on collections |
-| 9 | `canonical_global_environment` | canonical global environment row |
-| 10 | `add_request_body_type` | `body_type` column on requests (may need renumbering at merge) |
+| 9 | `canonical_global_environment` | Merges legacy global environments |
+| 7 | `repair_empty_request_ids` | gives empty request IDs a random ID |
+| 8 | `nested_collections` | `parent_id` on collections (table rebuild) |
+| 9 | `canonical_global_environment` | single Global environment |
+| 10 | `drop_request_method_check` | rebuilds `requests` without the method `CHECK` |
+| 12 | `execution_body_size` | `response_size`, `response_body_truncated` on executions |
+| 13 | `add_request_params` | `params` column on requests |
+| 14 | `add_request_extractions` | `extractions` column on requests |
+| 15 | `add_request_assertions` | `assertions` column on requests |
+| 16 | `add_request_scripts` | `pre_script`, `post_script` columns on requests |
+| 17 | `add_request_body_type` | `body_type` column on requests |
 
-Migrations are idempotent and applied in transactions. To add schema changes: append a new `migration{version: 11, ...}` entry.
+Migrations are idempotent and applied in transactions. To add schema changes: append a new `migration{version: N+1, ...}` entry. Table rebuilds (v8, v10) need `PRAGMA foreign_keys = OFF` outside the transaction so dropping the old table does not cascade.
 
 ### Key Store Files
 

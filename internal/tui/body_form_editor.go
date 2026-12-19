@@ -81,7 +81,7 @@ func (m Model) viewBodyFormPreview(w int) string {
 	if len(m.headerPairs) == 0 {
 		preview.WriteString(m.styles.mutedStyle.Render(
 			"  No form fields. Press " + m.renderHintKeys(
-				[]string{"header_add"},
+				[]string{actionHeaderAdd},
 				false,
 			) + " to add.\n",
 		))
@@ -103,7 +103,7 @@ func (m Model) viewBodyFormPreview(w int) string {
 		preview.WriteString("\n")
 	}
 	preview.WriteString(m.styles.mutedStyle.Render(truncate(m.renderHints([]hintItem{
-		{Label: "add", Actions: []string{"header_add"}},
+		{Label: "add", Actions: []string{actionHeaderAdd}},
 		{Label: "edit", Actions: []string{"header_edit"}},
 		{Label: "delete", Actions: []string{"header_delete"}},
 		{Label: "save", Actions: []string{"header_save"}},

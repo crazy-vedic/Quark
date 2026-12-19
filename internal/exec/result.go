@@ -13,6 +13,7 @@ var (
 	ErrTimeout          = errors.New("request timed out")
 	ErrRequestCancelled = errors.New("request cancelled")
 	ErrInvalidURL       = errors.New("invalid URL")
+	ErrDownloadTooLarge = errors.New("response body exceeds http.max_download")
 )
 
 // ExecuteResult holds the outcome of a single HTTP dispatch.
@@ -31,6 +32,18 @@ type ExecuteResult struct {
 	TempPath string // non-empty if body > streaming threshold; call Cleanup() when done
 	Duration time.Duration
 	Size     int64
+	// Extracted holds one outcome per extraction rule, filled by
+	// ExtractionHook. Empty when the request has no rules.
+	Extracted []ExtractionOutcome
+	// Timing breaks Duration into DNS, connect, TLS, TTFB and download
+	// phases. Zero when the transport fires no httptrace hooks.
+	Timing Timing
+	// Assertions holds one result per assertion, filled by AssertionHook.
+	// Empty when the request has no assertions.
+	Assertions []AssertionResult
+	// ScriptChecks holds the results of post-response script assertions and
+	// script errors, filled by ScriptHook. Empty when there is no such script.
+	ScriptChecks []ScriptCheck
 }
 
 // IsStreamed reports whether the response body was written to a temp file.

@@ -62,7 +62,7 @@ func TestBodyType_CycleSavesEachType(t *testing.T) {
 
 	var got []string
 	for range 4 {
-		m = callUpdate(t, m, bodyFormKey('T'))
+		m = callUpdate(t, m, bodyFormKey('Y'))
 		got = append(got, m.ActiveRequest().BodyType)
 		assert.Equal(t, "Body type: "+m.ActiveRequest().BodyType, m.StatusSuccess())
 	}

@@ -231,3 +231,23 @@ func TestMapper_BodyTypes(t *testing.T) {
 	assert.Equal(t, domain.BodyTypeRaw, result.Requests[1].BodyType)
 	assert.Equal(t, domain.BodyTypeRaw, result.Requests[2].BodyType)
 }
+
+func TestMapper_AtPrefixedValuesStoredEscaped(t *testing.T) {
+	collection := `{
+		"info": {"name": "c", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+		"item": [{
+			"name": "notify",
+			"request": {
+				"method": "POST",
+				"url": "https://example.test/notify",
+				"header": [{"key": "X-User", "value": "@alice"}],
+				"body": {"mode": "raw", "raw": "@channel deploy done"}
+			}
+		}]
+	}`
+	result, err := NewImporter().Parse(strings.NewReader(collection))
+	assert.NoError(t, err)
+	assert.Len(t, result.Requests, 1)
+	assert.Contains(t, result.Requests[0].Headers, `"X-User":"@@alice"`)
+	assert.Equal(t, "@@channel deploy done", result.Requests[0].Body)
+}

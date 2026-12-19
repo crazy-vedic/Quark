@@ -1,8 +1,11 @@
+//go:build quarktest
+
 package tui
 
 import (
 	"context"
 	"os"
+	osexec "os/exec"
 	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
@@ -84,6 +87,7 @@ const (
 	EnvMode              = envMode
 	CollectionPromptMode = collectionPromptMode
 	ScheduleMode         = scheduleMode
+	OverdueRunsMode      = overdueRunsMode
 
 	PromptNone                 = promptNone
 	PromptAdd                  = promptAdd
@@ -118,9 +122,14 @@ const (
 	NoneField     = noneField
 	URLField      = urlField
 	BodyField     = bodyField
-	BodyFormField = bodyFormField
 	HeadersField  = headersField
 	AuthField     = authField
+	ExtractField  = extractField
+	ParamsField   = paramsField
+	PathField     = pathField
+	AssertField   = assertField
+	ScriptField   = scriptField
+	BodyFormField = bodyFormField
 )
 
 func (m Model) WithDebugLog(f *os.File) Model { m.debugLog = f; return m }
@@ -141,18 +150,18 @@ func (m Model) WithBodyValue(v string) Model {
 }
 
 func (m Model) WithCollections(c []*domain.Collection) Model {
-	m.collections = c
+	m.sidebar.collections = c
 	return m
 }
 
-func (m Model) WithRequests(r []*domain.Request) Model { m.requests = r; return m }
+func (m Model) WithRequests(r []*domain.Request) Model { m.sidebar.requests = r; return m }
 
 func (m Model) WithCollectionRequests(c map[string][]*domain.Request) Model {
-	m.collectionRequests = c
+	m.sidebar.collectionRequests = c
 	return m
 }
 
-func (m Model) WithColCursor(n int) Model             { m.colCursor = n; return m }
+func (m Model) WithColCursor(n int) Model             { m.sidebar.colCursor = n; return m }
 func (m Model) WithMethod(s string) Model             { m.method = s; return m }
 func (m Model) WithResponseTab(t responseTabID) Model { m.responseTab = t; return m }
 func (m Model) WithActiveField(f requestField) Model  { m.activeField = f; return m }
@@ -242,29 +251,37 @@ func (m Model) ViewStatusBarForTest(
 ) string {
 	return m.viewStatusBar(override)
 }
-func (m Model) ViewRequestPaneForTest(w, h int) string           { return m.viewRequestPane(w, h) }
-func (m Model) ViewTabBarForTest(maxWidth int) string            { return m.viewTabBar(maxWidth) }
-func (m Model) ValidationErr() string                            { return m.activeValidationErr() }
-func (m Model) Response() *exec.ExecuteResult                    { return m.response }
-func (m Model) Executions() []*domain.Execution                  { return m.executions }
-func (m Model) ExecCursor() int                                  { return m.execCursor }
-func (m Model) Width() int                                       { return m.width }
-func (m Model) Height() int                                      { return m.height }
-func (m Model) Focus() paneID                                    { return m.focus }
-func (m Model) Mode() modeID                                     { return m.mode }
-func (m Model) ViewerFindOpen() bool                             { return m.viewerFindOpen }
-func (m Model) ViewerTextOffset() int                            { return m.viewerText.offset }
-func (m Model) ViewerMatchCount() int                            { return len(m.viewerMatches) }
-func (m Model) ForceDim() DimMode                                { return m.forceDim }
-func (m Model) EffectiveDim() DimMode                            { return m.effectiveDim() }
-func (m Model) WithForceDim(d DimMode) Model                     { m.forceDim = d; return m }
-func (m Model) Collections() []*domain.Collection                { return m.collections }
-func (m Model) Requests() []*domain.Request                      { return m.requests }
-func (m Model) CollectionRequests() map[string][]*domain.Request { return m.collectionRequests }
-func (m Model) IsExpanded(colID string) bool                     { return m.expanded[colID] }
-func (m Model) ColCursor() int                                   { return m.colCursor }
-func (m Model) ReqCursor() int                                   { return m.reqCursor }
-func (m Model) SidebarOffset() int                               { return m.sidebarOffset }
+func (m Model) ViewRequestPaneForTest(w, h int) string { return m.viewRequestPane(w, h) }
+func (m Model) ViewTabBarForTest(maxWidth int) string  { return m.viewTabBar(maxWidth) }
+func (m Model) ValidationErr() string                  { return m.activeValidationErr() }
+func (m Model) Response() *exec.ExecuteResult          { return m.response }
+func (m Model) Executions() []*domain.Execution        { return m.executions }
+func (m Model) HistoryMarks() []string                 { return m.historyMarks }
+func (m Model) ViewerContent() string                  { return m.viewerContent }
+func (m Model) ExecCursor() int                        { return m.execCursor }
+func (m Model) Width() int                             { return m.width }
+func (m Model) Height() int                            { return m.height }
+func (m Model) Focus() paneID                          { return m.focus }
+func (m Model) Mode() modeID                           { return m.mode }
+func (m Model) ViewerFindOpen() bool                   { return m.viewerFindOpen }
+func (m Model) ViewerTextOffset() int                  { return m.viewerText.offset }
+func (m Model) ViewerMatchCount() int                  { return len(m.viewerMatches) }
+func (m Model) ForceDim() DimMode                      { return m.forceDim }
+func (m Model) EffectiveDim() DimMode                  { return m.effectiveDim() }
+func (m Model) WithForceDim(d DimMode) Model           { m.forceDim = d; return m }
+func (m Model) Collections() []*domain.Collection      { return m.sidebar.collections }
+func (m Model) Requests() []*domain.Request            { return m.sidebar.requests }
+
+func (m Model) CollectionRequests() map[string][]*domain.Request { return m.sidebar.collectionRequests }
+
+func (m Model) IsExpanded(
+	colID string,
+) bool {
+	return m.sidebar.expanded[colID]
+}
+func (m Model) ColCursor() int     { return m.sidebar.colCursor }
+func (m Model) ReqCursor() int     { return m.sidebar.reqCursor }
+func (m Model) SidebarOffset() int { return m.sidebar.offset }
 
 // SidebarCollectionClickPos returns terminal coordinates for clicking a collection
 // row's name area (not the disclosure icon).
@@ -563,7 +580,7 @@ func (m Model) ResponseTextOffset() int { return m.responseText.offset }
 // when historical execution view is active. rowIndex is an index into the current
 // visible history window (0 = first visible row).
 func (m Model) ResponseHistoryRowClickPos(rowIndex int) (x, y int, ok bool) {
-	if m.width <= 0 || m.height <= 0 || !m.viewingHistoricalExecution() {
+	if m.width <= 0 || m.height <= 0 || !m.executionHistoryPopupVisible() {
 		return 0, 0, false
 	}
 	layout := m.currentLayout()
@@ -609,6 +626,7 @@ func (m Model) ActiveRequest() *domain.Request { return m.activeRequest }
 func (m Model) BodyValue() string              { return m.bodyTextarea.Value() }
 func (m Model) HeaderPairs() []headerPair      { return m.headerPairs }
 func (m Model) HeaderEditing() bool            { return m.headerEditing }
+func (m Model) CookieEditing() bool            { return m.cookieEditing }
 func (m Model) AuthEditor() authEditor         { return m.authEditor }
 
 // AuthCursor returns the index of the auth field that has focus.
@@ -654,6 +672,15 @@ func VisualRows(s string, contentWidth int) int { return visualRows(s, contentWi
 // field does when the user presses b: the textarea is loaded and focused.
 func (m Model) WithBodyEdit() Model { return m.beginBodyEdit() }
 
+// WithMethodEdit opens the method input the way pressing t does.
+func (m Model) WithMethodEdit() Model {
+	mm, _ := m.beginMethodEdit()
+	return mm
+}
+
+// MethodInputValue returns the text typed into the method input.
+func (m Model) MethodInputValue() string { return m.methodInput.Value() }
+
 // WithURLEdit starts editing the URL field the way pressing u does: the value
 // is remembered for cancel and the input is focused.
 func (m Model) WithURLEdit() Model {
@@ -694,6 +721,16 @@ func (m Model) WithAuthFieldEdit(authType string, rowIndex int, value string) Mo
 		ed.apiKeyNameInput.SetValue(value)
 	case authRowAPIKeyValue:
 		ed.apiKeyValueInput.SetValue(value)
+	case authRowAuthURL:
+		ed.authURLInput.SetValue(value)
+	case authRowTokenURL:
+		ed.tokenURLInput.SetValue(value)
+	case authRowClientID:
+		ed.clientIDInput.SetValue(value)
+	case authRowClientSecret:
+		ed.clientSecretInput.SetValue(value)
+	case authRowScope:
+		ed.scopeInput.SetValue(value)
 	}
 	m.authEditor = ed
 	m.activeField = authField
@@ -715,6 +752,34 @@ func (m Model) AuthPasswordValue() string { return m.authEditor.passwordInput.Va
 // AuthAPIKeyValueValue returns the API key value input's text.
 func (m Model) AuthAPIKeyValueValue() string { return m.authEditor.apiKeyValueInput.Value() }
 
+// WithViewerFilterEdit opens the response viewer with the jq filter input
+// focused and holding text, as the viewer does after the | key.
+func (m Model) WithViewerFilterEdit(text string) Model {
+	m.mode = viewerMode
+	m.viewerFilter.open = true
+	m.viewerFilter.input.SetValue(text)
+	m.viewerFilter.input.Focus()
+	return m
+}
+
+// ViewerFilterValue returns the viewer jq filter input's text.
+func (m Model) ViewerFilterValue() string { return m.viewerFilter.input.Value() }
+
+// AuthAuthURLValue returns the OAuth 2.0 authorization URL input's text.
+func (m Model) AuthAuthURLValue() string { return m.authEditor.authURLInput.Value() }
+
+// AuthTokenURLValue returns the OAuth 2.0 token URL input's text.
+func (m Model) AuthTokenURLValue() string { return m.authEditor.tokenURLInput.Value() }
+
+// AuthClientIDValue returns the OAuth 2.0 client ID input's text.
+func (m Model) AuthClientIDValue() string { return m.authEditor.clientIDInput.Value() }
+
+// AuthClientSecretValue returns the OAuth 2.0 client secret input's text.
+func (m Model) AuthClientSecretValue() string { return m.authEditor.clientSecretInput.Value() }
+
+// AuthScopeValue returns the OAuth 2.0 scope input's text.
+func (m Model) AuthScopeValue() string { return m.authEditor.scopeInput.Value() }
+
 // WithImportInputEdit opens the import dialog in its input stage with text in
 // the multi-line input, as the replace and import flows do before a preview.
 func (m Model) WithImportInputEdit(text string) Model {
@@ -727,6 +792,19 @@ func (m Model) WithImportInputEdit(text string) Model {
 
 // ImportInputValue returns the import textarea's text.
 func (m Model) ImportInputValue() string { return m.importInput.Value() }
+
+// WithWSInputEdit opens the WebSocket modal with its input focused and text in
+// the input. No session is attached, so nothing is sent.
+func (m Model) WithWSInputEdit(text string) Model {
+	m.mode = wsMode
+	m.ws.input = textinput.New()
+	m.ws.input.SetValue(text)
+	m.ws.input.Focus()
+	return m
+}
+
+// WSInputValue returns the WebSocket modal's input text.
+func (m Model) WSInputValue() string { return m.ws.input.Value() }
 
 // AuthUsernameValue returns the basic auth username input's text.
 func (m Model) AuthUsernameValue() string { return m.authEditor.usernameInput.Value() }
@@ -782,6 +860,7 @@ func BlurredModelForTest() Model {
 	m.authEditor = newAuthEditor(&domain.Request{AuthType: "bearer"})
 	m.envEditor.editKey = textinput.New()
 	m.envEditor.editVal = textinput.New()
+	m.ws.input = textinput.New()
 	for _, w := range textWidgets {
 		acc := w.get
 		acc(&m).Blur()
@@ -792,3 +871,88 @@ func BlurredModelForTest() Model {
 // PasteTargetForTest returns the value that identifies the input receiving keys.
 // Two models with equal values route keys to the same input.
 func (m Model) PasteTargetForTest() any { return m.pasteTargetOf() }
+
+// ExtractRules returns the extraction rules open in the request pane editor.
+func (m Model) ExtractRules() []domain.Extraction { return m.extract.rules }
+
+// ExtractEditing reports whether one extraction rule row is being edited.
+func (m Model) ExtractEditing() bool { return m.extract.editing }
+
+// ExtractError returns the validation error for the open rule row, if any.
+func (m Model) ExtractError() string { return m.extract.err }
+
+// ExtractVarValue returns the variable input of the open rule row.
+func (m Model) ExtractVarValue() string { return m.extract.varInput.Value() }
+
+// ExtractSourceValue returns the source input of the open rule row.
+func (m Model) ExtractSourceValue() string { return m.extract.srcInput.Value() }
+
+// WithExtractRowEdit opens the extraction editor with one rule row in edit
+// mode, its variable input focused and holding name.
+func (m Model) WithExtractRowEdit(name, source string) Model {
+	m.extract = extractEditor{
+		rules:   []domain.Extraction{{}},
+		editing: true,
+	}
+	m.extract.varInput, m.extract.srcInput = newExtractInputs()
+	m.extract.varInput.SetValue(name)
+	m.extract.srcInput.SetValue(source)
+	m.extract.varInput.Focus()
+	m.activeField = extractField
+	return m
+}
+
+// WithExtractSourceFocused moves focus to the source input of the open row.
+func (m Model) WithExtractSourceFocused() Model {
+	m.extract.varInput.Blur()
+	m.extract.srcInput.Focus()
+	return m
+}
+
+// WithSyncExecProcess makes external processes (the body editor) run
+// synchronously inside the returned tea.Cmd instead of via tea.ExecProcess,
+// so tests can drive the full flow without a running program.
+func (m Model) WithSyncExecProcess() Model {
+	m.execProcess = func(cmd *osexec.Cmd, callback tea.ExecCallback) tea.Cmd {
+		return func() tea.Msg { return callback(cmd.Run()) }
+	}
+	return m
+}
+
+// AssertRules returns the assertions open in the request pane editor.
+func (m Model) AssertRules() []domain.Assertion { return m.assert.rules }
+
+// AssertEditing reports whether one assertion row is being edited.
+func (m Model) AssertEditing() bool { return m.assert.editing }
+
+// AssertError returns the validation error for the open assertion row.
+func (m Model) AssertError() string { return m.assert.err }
+
+// AssertInputValue returns the text of the open assertion row.
+func (m Model) AssertInputValue() string { return m.assert.input.Value() }
+
+// WithAssertRowEdit opens the assertion editor with one row in edit mode
+// holding text.
+func (m Model) WithAssertRowEdit(text string) Model {
+	m.assert = assertEditor{rules: []domain.Assertion{{}}, editing: true, input: newAssertInput()}
+	m.assert.input.SetValue(text)
+	m.assert.input.Focus()
+	m.activeField = assertField
+	return m
+}
+
+// ScriptText returns the text of the script textarea.
+func (m Model) ScriptText() string { return m.scripts.area.Value() }
+
+// ScriptPhase reports whether the post-response script is shown (1) or the
+// pre-request script (0).
+func (m Model) ScriptPhase() int { return m.scripts.phase }
+
+// WithScriptEdit opens the script editor on the pre-request script with text.
+func (m Model) WithScriptEdit(text string) Model {
+	m.scripts = scriptEditor{area: newScriptArea(), pre: text}
+	m.scripts.area.SetValue(text)
+	m.scripts.area.Focus()
+	m.activeField = scriptField
+	return m
+}

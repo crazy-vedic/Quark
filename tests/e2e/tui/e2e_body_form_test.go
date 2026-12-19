@@ -76,7 +76,7 @@ func TestE2E_BodyType_CycleSavesEachType(t *testing.T) {
 		domain.BodyTypeNone,
 	} {
 		var cmd tea.Cmd
-		m, cmd = callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'T'}})
+		m, cmd = callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Y'}})
 		require.NotNil(t, cmd)
 		m = executeCmdUpdate(t, m, cmd)
 		assert.Equal(t, "Body type: "+want, m.StatusSuccess())

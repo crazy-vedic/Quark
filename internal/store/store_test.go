@@ -216,6 +216,91 @@ func TestStore_SaveRequest_And_GetRequest(t *testing.T) {
 	assert.Equal(t, req.AuthConfig, got.AuthConfig)
 }
 
+func TestStore_SaveRequest_PersistsExtractions(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := &domain.Collection{ID: uuid.New().String(), Name: "Col"}
+	require.NoError(t, s.SaveCollection(ctx, c))
+
+	rules := `[{"variable":"token","source":"body","path":"$.token"}]`
+	req := &domain.Request{
+		CollectionID: c.ID, Name: "login", Method: "POST",
+		URL: "http://example.com/login", Extractions: rules,
+	}
+	require.NoError(t, s.SaveRequest(ctx, req))
+
+	got, err := s.GetRequest(ctx, req.ID)
+	require.NoError(t, err)
+	assert.Equal(t, rules, got.Extractions)
+
+	listed, err := s.ListRequests(ctx, c.ID)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.Equal(t, rules, listed[0].Extractions)
+
+	resolved, err := s.ResolveRequestPath(ctx, "Col/login")
+	require.NoError(t, err)
+	assert.Equal(t, rules, resolved.Extractions)
+
+	// A request saved without rules gets the column default.
+	plain := &domain.Request{CollectionID: c.ID, Name: "plain", Method: "GET", URL: "http://x"}
+	require.NoError(t, s.SaveRequest(ctx, plain))
+	got, err = s.GetRequest(ctx, plain.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "[]", got.Extractions)
+
+	tx, err := s.BeginTransaction(ctx)
+	require.NoError(t, err)
+	viaTx := &domain.Request{
+		CollectionID: c.ID, Name: "tx", Method: "GET", URL: "http://x", Extractions: rules,
+	}
+	require.NoError(t, tx.SaveRequest(ctx, viaTx))
+	require.NoError(t, tx.Commit())
+	got, err = s.GetRequest(ctx, viaTx.ID)
+	require.NoError(t, err)
+	assert.Equal(t, rules, got.Extractions)
+}
+
+func TestStore_SaveRequest_PersistsAssertions(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := &domain.Collection{ID: uuid.New().String(), Name: "Col"}
+	require.NoError(t, s.SaveCollection(ctx, c))
+
+	checks := `[{"kind":"status","op":"=","value":"200"}]`
+	req := &domain.Request{
+		CollectionID: c.ID, Name: "check", Method: "GET",
+		URL: "http://example.com/check", Assertions: checks,
+	}
+	require.NoError(t, s.SaveRequest(ctx, req))
+
+	got, err := s.GetRequest(ctx, req.ID)
+	require.NoError(t, err)
+	assert.Equal(t, checks, got.Assertions)
+
+	listed, err := s.ListRequests(ctx, c.ID)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.Equal(t, checks, listed[0].Assertions)
+
+	plain := &domain.Request{CollectionID: c.ID, Name: "plain", Method: "GET", URL: "http://x"}
+	require.NoError(t, s.SaveRequest(ctx, plain))
+	got, err = s.GetRequest(ctx, plain.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "[]", got.Assertions)
+
+	tx, err := s.BeginTransaction(ctx)
+	require.NoError(t, err)
+	viaTx := &domain.Request{
+		CollectionID: c.ID, Name: "tx", Method: "GET", URL: "http://x", Assertions: checks,
+	}
+	require.NoError(t, tx.SaveRequest(ctx, viaTx))
+	require.NoError(t, tx.Commit())
+	got, err = s.GetRequest(ctx, viaTx.ID)
+	require.NoError(t, err)
+	assert.Equal(t, checks, got.Assertions)
+}
+
 // TestStore_SaveRequest_GeneratesIDWhenEmpty guards against the bug where two
 // new requests saved with an empty ID collided on the same primary key ("") and
 // the second overwrote the first via ON CONFLICT(id) DO UPDATE.
@@ -399,7 +484,7 @@ func TestStore_SaveExecution_And_ListExecutionsByRequest(t *testing.T) {
 	require.NoError(t, s.SaveExecution(ctx, exOlder))
 	require.NoError(t, s.SaveExecution(ctx, exNewer))
 
-	got, err := s.ListExecutionsByRequest(ctx, "req-1")
+	got, err := s.ListExecutionsByRequest(ctx, "req-1", 0)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 	assert.Equal(t, exNewer.ID, got[0].ID)
@@ -409,7 +494,7 @@ func TestStore_SaveExecution_And_ListExecutionsByRequest(t *testing.T) {
 
 func TestStore_ListExecutionsByRequest_EmptyReturnsNil(t *testing.T) {
 	s := newTestStore(t)
-	got, err := s.ListExecutionsByRequest(context.Background(), "missing")
+	got, err := s.ListExecutionsByRequest(context.Background(), "missing", 0)
 	require.NoError(t, err)
 	assert.Nil(t, got)
 }
@@ -531,4 +616,42 @@ func TestStore_RequestBodyTypeRoundTrip(t *testing.T) {
 		BodyType:     "xml",
 	}
 	assert.ErrorContains(t, s.SaveRequest(ctx, bad), `unsupported body type "xml"`)
+}
+
+func TestStore_SaveRequest_PersistsScripts(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := &domain.Collection{ID: uuid.New().String(), Name: "Col"}
+	require.NoError(t, s.SaveCollection(ctx, c))
+
+	req := &domain.Request{
+		CollectionID: c.ID, Name: "scripted", Method: "GET", URL: "http://example.com",
+		PreScript: "req.headers['X-A'] = '1';", PostScript: "assert(res.status === 200, 'ok');",
+	}
+	require.NoError(t, s.SaveRequest(ctx, req))
+
+	got, err := s.GetRequest(ctx, req.ID)
+	require.NoError(t, err)
+	assert.Equal(t, req.PreScript, got.PreScript)
+	assert.Equal(t, req.PostScript, got.PostScript)
+
+	listed, err := s.ListRequests(ctx, c.ID)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.Equal(t, req.PostScript, listed[0].PostScript)
+
+	tx, err := s.BeginTransaction(ctx)
+	require.NoError(t, err)
+	viaTx := &domain.Request{
+		CollectionID: c.ID,
+		Name:         "tx",
+		Method:       "GET",
+		URL:          "http://x",
+		PreScript:    "1;",
+	}
+	require.NoError(t, tx.SaveRequest(ctx, viaTx))
+	require.NoError(t, tx.Commit())
+	got, err = s.GetRequest(ctx, viaTx.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "1;", got.PreScript)
 }

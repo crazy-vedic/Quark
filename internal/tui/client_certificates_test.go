@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/crazy-vedic/quark/internal/config"
@@ -52,6 +53,33 @@ func setCertFields(m Model, host, typ, file, ca string) Model {
 	m.clientCertFile.SetValue(file)
 	m.clientCertCAFile.SetValue(ca)
 	return m
+}
+
+func TestClientCertEmptyHintFollowsRebinding(t *testing.T) {
+	cfg := config.Default(t.TempDir())
+	cfg.Keybindings.CertAdd = "n"
+	m := New(Deps{Config: cfg}).openClientCertModal()
+	require.Contains(t, m.viewClientCertModal(), "Press n to add one.")
+
+	cfg.Keybindings.CertAdd = ""
+	m = New(Deps{Config: cfg}).openClientCertModal()
+	view := m.viewClientCertModal()
+	require.Contains(t, view, "No certificates configured.")
+	require.NotContains(t, view, "Press")
+}
+
+func TestClientCertPlaceholdersFollowOS(t *testing.T) {
+	windows := New(Deps{GOOS: "windows"})
+	assert.Equal(t, `C:\path\client.p12 or client.pem`, windows.clientCertFile.Placeholder)
+	assert.Equal(t, `C:\path\client-key.pem (PEM)`, windows.clientCertKeyFile.Placeholder)
+	assert.Equal(t, `C:\path\ca.pem (optional)`, windows.clientCertCAFile.Placeholder)
+
+	for _, goos := range []string{"darwin", "linux"} {
+		m := New(Deps{GOOS: goos}).openClientCertModal().beginClientCertEdit(-1)
+		assert.Equal(t, "/path/to/client.p12 or client.pem", m.clientCertFile.Placeholder, goos)
+		assert.Equal(t, "/path/to/client-key.pem (PEM)", m.clientCertKeyFile.Placeholder, goos)
+		assert.Equal(t, "/path/to/ca.pem (optional)", m.clientCertCAFile.Placeholder, goos)
+	}
 }
 
 func TestClientCertificateModalNavigationAndEditing(t *testing.T) {
