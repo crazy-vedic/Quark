@@ -568,11 +568,25 @@ exits non-zero when any fails, so a saved request can gate a script or CI job.
 Failure messages never print response values, because they are often
 credentials.
 
+### Run a collection as tests
+
+`quark test <collection>` runs every request in a collection, in order: the
+collection's own requests by sort order, then each child collection depth
+first. Extraction rules and assertions apply, so a login request can feed a
+token to the requests after it. A request fails when an assertion fails or when
+it gets no response. The command exits non-zero if any request fails.
+
+```
+quark test API                          # text report
+quark test API --format junit > out.xml # JUnit XML for CI
+quark test API --format tap             # TAP version 13
+quark test API --bail                   # stop at the first failure
+```
 
 ### Scripts
 
 Each request can have a pre-request script (runs before it is sent) and a
-post-response script (runs after the response arrives). Press `P` in the request
+post-response script (runs after the response arrives). Press `J` in the request
 pane to edit them. `Tab` switches between the two, `Ctrl+S` saves and `Esc`
 discards. Scripts are JavaScript (ECMAScript) run by an embedded engine with no
 file, network or module access. A script that runs longer than 5 seconds is
