@@ -58,6 +58,9 @@ func (t *Transaction) DeleteCollection(ctx context.Context, id string) error {
 
 // SaveRequest inserts or updates a request within the transaction.
 func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) error {
+	if err := domain.ValidMethod(req.Method); err != nil {
+		return fmt.Errorf("store: save request %q: %w", req.Name, err)
+	}
 	if req.ID == "" {
 		req.ID = uuid.New().String()
 	}
@@ -72,8 +75,8 @@ func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) erro
 	}
 	_, err := t.tx.ExecContext(
 		ctx,
-		`INSERT INTO requests (id, collection_id, name, method, url, headers, auth_type, auth_config, body, sort_order, enabled, extractions)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO requests (id, collection_id, name, method, url, headers, auth_type, auth_config, body, params, sort_order, enabled, extractions)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET
 		   name=excluded.name,
 		   method=excluded.method,
@@ -82,6 +85,7 @@ func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) erro
 		   auth_type=excluded.auth_type,
 		   auth_config=excluded.auth_config,
 		   body=excluded.body,
+		   params=excluded.params,
 		   sort_order=excluded.sort_order,
 		   enabled=excluded.enabled,
 		   extractions=excluded.extractions,
@@ -95,8 +99,9 @@ func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) erro
 		req.AuthType,
 		authConfig,
 		req.Body,
+		requestParamsColumn(req.Params),
 		req.SortOrder,
-		req.Enabled,
+		!req.Disabled,
 		storedExtractions(req.Extractions),
 	)
 	if err != nil {

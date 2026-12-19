@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -435,4 +436,192 @@ func TestRunCommand_FailFlagExitsNonZeroOnHTTPError(t *testing.T) {
 		"500",
 		"the error must come from the HTTP status, not flag parsing",
 	)
+}
+
+// A disabled request stays in its collection, but `quark run` must refuse it
+// before any environment is resolved or any byte is sent.
+func TestNewRunCmd_RefusesDisabledRequest(t *testing.T) {
+	const collectionID = "col-1"
+	st := &fakeRunStore{
+		collections: []*domain.Collection{{ID: collectionID, Name: "API"}},
+		requests: map[string][]*domain.Request{collectionID: {{
+			ID:           "req-1",
+			CollectionID: collectionID,
+			Name:         "create-item",
+			Method:       "GET",
+			URL:          "https://example.test/items",
+			Disabled:     true,
+		}}},
+		globalEnv: &domain.Environment{ID: "global", Name: "Global"},
+	}
+	transport := &recordingRoundTripper{
+		response: &http.Response{
+			StatusCode: 200,
+			Status:     "200 OK",
+			Header:     http.Header{},
+			Body:       io.NopCloser(bytes.NewBufferString("ok")),
+		},
+	}
+
+	cmd := NewRunCmd(st, exec.New(transport))
+	cmd.SetOut(new(bytes.Buffer))
+	cmd.SetErr(new(bytes.Buffer))
+	cmd.SetArgs([]string{"API/create-item"})
+	cmd.SetContext(context.Background())
+
+	err := cmd.Execute()
+	require.ErrorIs(t, err, domain.ErrRequestDisabled)
+	assert.Contains(t, err.Error(), "create-item")
+	assert.Empty(t, transport.lastURL, "a disabled request must not be sent")
+}
+
+func TestNewRunCmd_EnvFlagUsesNamedEnvironmentForOneRun(t *testing.T) {
+	const collectionID = "col-1"
+	defaultEnv := &domain.Environment{
+		ID: "env-default", CollectionID: collectionID, Name: "default",
+	}
+	defaultEnv.SetVars(map[string]string{"host": "default.example.test"})
+	staging := &domain.Environment{ID: "env-staging", CollectionID: collectionID, Name: "staging"}
+	staging.SetVars(map[string]string{"host": "staging.example.test"})
+	prod := &domain.Environment{ID: "env-prod", CollectionID: collectionID, Name: "prod"}
+	prod.SetVars(map[string]string{"host": "prod.example.test"})
+
+	st := &fakeRunStore{
+		collections: []*domain.Collection{{ID: collectionID, Name: "API"}},
+		requests: map[string][]*domain.Request{
+			collectionID: {{
+				ID:           "req-1",
+				CollectionID: collectionID,
+				Name:         "ping",
+				Method:       "GET",
+				URL:          "https://{{host}}/ping",
+			}},
+		},
+		globalEnv: &domain.Environment{ID: "global", Name: "Global", Data: "{}"},
+		envsByID: map[string]*domain.Environment{
+			"env-default": defaultEnv, "env-staging": staging, "env-prod": prod,
+		},
+		envsByCol: map[string][]*domain.Environment{
+			collectionID: {defaultEnv, staging, prod},
+		},
+		activeEnvID: map[string]string{collectionID: "env-prod"},
+	}
+	transport := &recordingRoundTripper{
+		response: &http.Response{
+			StatusCode: 200,
+			Status:     "200 OK",
+			Header:     http.Header{},
+			Body:       io.NopCloser(bytes.NewBufferString("pong")),
+		},
+	}
+
+	cmd := NewRunCmd(st, exec.New(transport))
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"API/ping", "--env", "staging"})
+	cmd.SetContext(context.Background())
+	require.NoError(t, cmd.Execute())
+	assert.Equal(t, "https://staging.example.test/ping", transport.lastURL)
+	assert.Equal(t, "env-prod", st.activeEnvID[collectionID],
+		"--env must not change the stored active environment")
+
+	cmd = NewRunCmd(st, exec.New(transport))
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"API/ping"})
+	cmd.SetContext(context.Background())
+	require.NoError(t, cmd.Execute())
+	assert.Equal(t, "https://prod.example.test/ping", transport.lastURL,
+		"without --env the active environment is used")
+}
+
+func TestNewRunCmd_EnvFlagRejectsUnknownName(t *testing.T) {
+	const collectionID = "col-1"
+	defaultEnv := &domain.Environment{
+		ID: "env-default", CollectionID: collectionID, Name: "default", Data: "{}",
+	}
+	st := &fakeRunStore{
+		collections: []*domain.Collection{{ID: collectionID, Name: "API"}},
+		requests: map[string][]*domain.Request{
+			collectionID: {{
+				ID: "req-1", CollectionID: collectionID, Name: "ping", Method: "GET",
+				URL: "https://example.test/ping",
+			}},
+		},
+		globalEnv: &domain.Environment{ID: "global", Name: "Global", Data: "{}"},
+		envsByID:  map[string]*domain.Environment{"env-default": defaultEnv},
+		envsByCol: map[string][]*domain.Environment{collectionID: {defaultEnv}},
+	}
+	transport := &recordingRoundTripper{}
+
+	cmd := NewRunCmd(st, exec.New(transport))
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"API/ping", "--env", "nope"})
+	cmd.SetContext(context.Background())
+	err := cmd.Execute()
+	require.ErrorContains(t, err, `environment "nope" not found`)
+	assert.Empty(t, transport.lastURL, "no request is sent when the environment is unknown")
+}
+
+func newStreamRunCmd(t *testing.T, status int, header http.Header, body string, args ...string) (
+	*cobra.Command, *bytes.Buffer, *bytes.Buffer,
+) {
+	t.Helper()
+	const collectionID = "col-1"
+	st := &fakeRunStore{
+		collections: []*domain.Collection{{ID: collectionID, Name: "API"}},
+		requests: map[string][]*domain.Request{collectionID: {{
+			ID: "req-1", CollectionID: collectionID, Name: "events",
+			Method: "GET", URL: "https://example.test/events",
+		}}},
+		globalEnv: &domain.Environment{ID: "global", Name: "Global", Data: "{}"},
+	}
+	transport := &recordingRoundTripper{response: &http.Response{
+		StatusCode: status,
+		Status:     http.StatusText(status),
+		Header:     header,
+		Body:       io.NopCloser(bytes.NewBufferString(body)),
+	}}
+	cmd := NewRunCmd(st, exec.New(transport))
+	var out, errOut bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SetArgs(append([]string{"API/events"}, args...))
+	cmd.SetContext(context.Background())
+	return cmd, &out, &errOut
+}
+
+func TestNewRunCmd_StreamsEventStreamLineByLine(t *testing.T) {
+	cmd, out, errOut := newStreamRunCmd(t, http.StatusOK,
+		http.Header{"Content-Type": []string{"text/event-stream"}},
+		"data: {\"n\":1}\n\nevent: tick\nid: 7\ndata: two\ndata: lines\n\n",
+		"--verbose",
+	)
+	require.NoError(t, cmd.Execute())
+	assert.Equal(t, "{\"n\":1}\ntwo\nlines\n", out.String())
+	assert.Contains(t, errOut.String(), "Status: OK (streaming events")
+	assert.Contains(t, errOut.String(), "event: tick id: 7")
+	assert.Contains(t, errOut.String(), "< Content-Type: text/event-stream")
+	assert.Contains(t, errOut.String(), "Size:")
+}
+
+func TestNewRunCmd_StreamFailFlag(t *testing.T) {
+	cmd, out, _ := newStreamRunCmd(t, http.StatusServiceUnavailable,
+		http.Header{"Content-Type": []string{"text/event-stream"}},
+		"data: x\n\n",
+		"--fail",
+	)
+	require.ErrorContains(t, cmd.Execute(), "Service Unavailable")
+	assert.True(t, strings.HasPrefix(out.String(), "x\n"), out.String())
+}
+
+func TestNewRunCmd_NonStreamResponseUnchanged(t *testing.T) {
+	cmd, out, errOut := newStreamRunCmd(t, http.StatusOK,
+		http.Header{"Content-Type": []string{"text/plain"}},
+		"data: x\n\n",
+	)
+	require.NoError(t, cmd.Execute())
+	assert.Equal(t, "data: x\n\n", out.String())
+	assert.NotContains(t, errOut.String(), "streaming")
 }

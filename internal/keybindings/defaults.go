@@ -18,6 +18,7 @@ func DefaultKeybindings() Keybindings {
 		PaneNext:      "tab",
 		PanePrev:      KeyShiftTab,
 		ImportCurl:    "i",
+		JumpMode:      "g",
 
 		// Sidebar
 		SidebarDown:          "j",
@@ -31,30 +32,36 @@ func DefaultKeybindings() Keybindings {
 		SidebarImportPostman: "I",
 
 		// Request pane
-		EditURL:       "u",
-		MethodNext:    "m",
-		MethodPrev:    "M",
-		SendRequest:   "s",
-		EditBody:      "b",
-		EditHeaders:   "h",
-		RequestDelete: "d",
-		ExportCurl:    "x",
-		EditAuth:      "a",
-		EditExtract:   "X",
-		ScheduleRun:   "S",
-		EnvOpen:       "e",
-		ClientCerts:   "C",
-		CertDown:      "j",
-		CertUp:        "k",
-		CertAdd:       "a",
-		CertEdit:      "e",
-		CertDelete:    "d",
-		CertClose:     "esc",
-		CertNextField: "tab",
-		CertPrevField: KeyShiftTab,
-		CertSave:      KeyEnter,
-		EnvNext:       "shift+right",
-		EnvPrev:       "shift+left",
+		EditURL:          "u",
+		MethodNext:       "m",
+		MethodPrev:       "M",
+		EditMethod:       "t",
+		SendRequest:      "s",
+		EditBody:         "b",
+		EditHeaders:      "h",
+		EditParams:       "p",
+		RequestDelete:    "d",
+		DuplicateRequest: "c",
+		ExportCurl:       "x",
+		EditAuth:         "a",
+		EditExtract:      "V",
+		EditCookies:      "K",
+		ClearCookies:     "X",
+		ScheduleRun:      "S",
+		ToggleRequest:    "T",
+		EnvOpen:          "e",
+		ClientCerts:      "C",
+		CertDown:         "j",
+		CertUp:           "k",
+		CertAdd:          "a",
+		CertEdit:         "e",
+		CertDelete:       "d",
+		CertClose:        "esc",
+		CertNextField:    "tab",
+		CertPrevField:    KeyShiftTab,
+		CertSave:         KeyEnter,
+		EnvNext:          "shift+right",
+		EnvPrev:          "shift+left",
 
 		// Env editor
 		EnvSave:            "s",
@@ -74,6 +81,8 @@ func DefaultKeybindings() Keybindings {
 		BodySave:    KeyEnter,
 		BodyNewline: KeyCtrlJ,
 		BodyCancel:  "esc",
+		// Ctrl+O ("open"): the text editor does not use it.
+		BodyExternalEditor: "ctrl+o",
 
 		// Header editor
 		HeaderDown:        "j",
@@ -84,6 +93,16 @@ func DefaultKeybindings() Keybindings {
 		HeaderSave:        KeyEnter,
 		HeaderCancel:      "esc",
 		HeaderSwitchField: "ctrl+e",
+		ParamToggle:       "t",
+
+		// Auth editor
+		AuthDown:       "j",
+		AuthUp:         "k",
+		AuthEdit:       "e",
+		AuthSave:       KeyEnter,
+		AuthCancel:     "esc",
+		AuthOptionNext: KeyRight,
+		AuthOptionPrev: KeyLeft,
 
 		// Extraction editor
 		ExtractDown:        "j",
@@ -95,19 +114,12 @@ func DefaultKeybindings() Keybindings {
 		ExtractCancel:      "esc",
 		ExtractSwitchField: "ctrl+e",
 
-		// Auth editor
-		AuthDown:       "j",
-		AuthUp:         "k",
-		AuthEdit:       "e",
-		AuthSave:       KeyEnter,
-		AuthCancel:     "esc",
-		AuthOptionNext: KeyRight,
-		AuthOptionPrev: KeyLeft,
-
 		// Response pane
 		ResponseDown:  "j",
 		ResponseUp:    "k",
 		ResponseRetry: "R",
+		ResponseMark:  "m",
+		ResponseDiff:  "D",
 		TabBody:       "b",
 		TabHeaders:    "h",
 		TabRaw:        "r",
@@ -159,13 +171,14 @@ func DefaultKeybindings() Keybindings {
 		DeleteWord:     "ctrl+w", // alt+backspace is also bound by the editor
 		Paste:          "ctrl+v",
 
-		FindOpen:    "ctrl+f", // cmd+f is also bound by the editor
-		FindNext:    KeyEnter,
-		FindPrev:    KeyShiftEnter, // shift+return and alt+enter are also bound
-		ViewerFind:  "f",
-		ViewerCopy:  "c",
-		ViewerClose: "esc", // tab and shift+tab are also bound
-		HistoryNext: "shift+pgdown",
-		HistoryPrev: "shift+pgup",
+		FindOpen:     "ctrl+f", // cmd+f is also bound by the editor
+		FindNext:     KeyEnter,
+		FindPrev:     KeyShiftEnter, // shift+return and alt+enter are also bound
+		ViewerFind:   "f",
+		ViewerCopy:   "c",
+		ViewerFilter: "|",
+		ViewerClose:  "esc", // tab and shift+tab are also bound
+		HistoryNext:  "shift+pgdown",
+		HistoryPrev:  "shift+pgup",
 	}
 }

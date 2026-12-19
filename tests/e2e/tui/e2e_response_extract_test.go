@@ -147,7 +147,7 @@ func (f *extractFixture) defaultVars(t *testing.T) map[string]string {
 func TestE2E_ExtractionEditorAddEditDeleteAndSave(t *testing.T) {
 	f := newExtractFixture(t, func(w http.ResponseWriter, _ *http.Request) {})
 
-	f.press(t, runeKey('X'))
+	f.press(t, runeKey('V'))
 	assertViewContains(t, f.m, "No extraction rules")
 
 	f.press(t, runeKey('a'))
@@ -191,7 +191,7 @@ func TestE2E_ExtractionEditorAddEditDeleteAndSave(t *testing.T) {
 func TestE2E_ExtractionEditorRejectsInvalidRows(t *testing.T) {
 	f := newExtractFixture(t, func(w http.ResponseWriter, _ *http.Request) {})
 
-	f.press(t, runeKey('X'))
+	f.press(t, runeKey('V'))
 	f.press(t, runeKey('a'))
 	f.typeText(t, "bad name")
 	f.press(t, tea.KeyMsg{Type: tea.KeyTab})
@@ -229,7 +229,7 @@ func TestE2E_ExtractionEditorRefusesStoredRulesThatDoNotParse(t *testing.T) {
 	f := newExtractFixture(t, func(w http.ResponseWriter, _ *http.Request) {})
 	f.req.Extractions = "not json"
 
-	f.press(t, runeKey('X'))
+	f.press(t, runeKey('V'))
 	assertViewContains(t, f.m, "refusing to edit")
 }
 
@@ -240,7 +240,7 @@ func TestE2E_ExtractionEditorNeedsASelectedRequest(t *testing.T) {
 	m = callUpdate(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = callUpdate(t, m, tui.CollectionsLoadedMsg([]*domain.Collection{col}))
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}})
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'X'}})
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'V'}})
 	assertViewContains(t, m, "Select a request first")
 }
 

@@ -1,8 +1,11 @@
+//go:build quarktest
+
 package tui
 
 import (
 	"context"
 	"os"
+	osexec "os/exec"
 	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
@@ -84,6 +87,7 @@ const (
 	EnvMode              = envMode
 	CollectionPromptMode = collectionPromptMode
 	ScheduleMode         = scheduleMode
+	OverdueRunsMode      = overdueRunsMode
 
 	PromptNone                 = promptNone
 	PromptAdd                  = promptAdd
@@ -121,6 +125,7 @@ const (
 	HeadersField = headersField
 	AuthField    = authField
 	ExtractField = extractField
+	ParamsField  = paramsField
 )
 
 func (m Model) WithDebugLog(f *os.File) Model { m.debugLog = f; return m }
@@ -247,6 +252,8 @@ func (m Model) ViewTabBarForTest(maxWidth int) string            { return m.view
 func (m Model) ValidationErr() string                            { return m.activeValidationErr() }
 func (m Model) Response() *exec.ExecuteResult                    { return m.response }
 func (m Model) Executions() []*domain.Execution                  { return m.executions }
+func (m Model) HistoryMarks() []string                           { return m.historyMarks }
+func (m Model) ViewerContent() string                            { return m.viewerContent }
 func (m Model) ExecCursor() int                                  { return m.execCursor }
 func (m Model) Width() int                                       { return m.width }
 func (m Model) Height() int                                      { return m.height }
@@ -563,7 +570,7 @@ func (m Model) ResponseTextOffset() int { return m.responseText.offset }
 // when historical execution view is active. rowIndex is an index into the current
 // visible history window (0 = first visible row).
 func (m Model) ResponseHistoryRowClickPos(rowIndex int) (x, y int, ok bool) {
-	if m.width <= 0 || m.height <= 0 || !m.viewingHistoricalExecution() {
+	if m.width <= 0 || m.height <= 0 || !m.executionHistoryPopupVisible() {
 		return 0, 0, false
 	}
 	layout := m.currentLayout()
@@ -609,6 +616,7 @@ func (m Model) ActiveRequest() *domain.Request { return m.activeRequest }
 func (m Model) BodyValue() string              { return m.bodyTextarea.Value() }
 func (m Model) HeaderPairs() []headerPair      { return m.headerPairs }
 func (m Model) HeaderEditing() bool            { return m.headerEditing }
+func (m Model) CookieEditing() bool            { return m.cookieEditing }
 func (m Model) AuthEditor() authEditor         { return m.authEditor }
 
 // AuthCursor returns the index of the auth field that has focus.
@@ -654,6 +662,15 @@ func VisualRows(s string, contentWidth int) int { return visualRows(s, contentWi
 // field does when the user presses b: the textarea is loaded and focused.
 func (m Model) WithBodyEdit() Model { return m.beginBodyEdit() }
 
+// WithMethodEdit opens the method input the way pressing t does.
+func (m Model) WithMethodEdit() Model {
+	mm, _ := m.beginMethodEdit()
+	return mm
+}
+
+// MethodInputValue returns the text typed into the method input.
+func (m Model) MethodInputValue() string { return m.methodInput.Value() }
+
 // WithURLEdit starts editing the URL field the way pressing u does: the value
 // is remembered for cancel and the input is focused.
 func (m Model) WithURLEdit() Model {
@@ -694,6 +711,16 @@ func (m Model) WithAuthFieldEdit(authType string, rowIndex int, value string) Mo
 		ed.apiKeyNameInput.SetValue(value)
 	case authRowAPIKeyValue:
 		ed.apiKeyValueInput.SetValue(value)
+	case authRowAuthURL:
+		ed.authURLInput.SetValue(value)
+	case authRowTokenURL:
+		ed.tokenURLInput.SetValue(value)
+	case authRowClientID:
+		ed.clientIDInput.SetValue(value)
+	case authRowClientSecret:
+		ed.clientSecretInput.SetValue(value)
+	case authRowScope:
+		ed.scopeInput.SetValue(value)
 	}
 	m.authEditor = ed
 	m.activeField = authField
@@ -715,6 +742,34 @@ func (m Model) AuthPasswordValue() string { return m.authEditor.passwordInput.Va
 // AuthAPIKeyValueValue returns the API key value input's text.
 func (m Model) AuthAPIKeyValueValue() string { return m.authEditor.apiKeyValueInput.Value() }
 
+// WithViewerFilterEdit opens the response viewer with the jq filter input
+// focused and holding text, as the viewer does after the | key.
+func (m Model) WithViewerFilterEdit(text string) Model {
+	m.mode = viewerMode
+	m.viewerFilter.open = true
+	m.viewerFilter.input.SetValue(text)
+	m.viewerFilter.input.Focus()
+	return m
+}
+
+// ViewerFilterValue returns the viewer jq filter input's text.
+func (m Model) ViewerFilterValue() string { return m.viewerFilter.input.Value() }
+
+// AuthAuthURLValue returns the OAuth 2.0 authorization URL input's text.
+func (m Model) AuthAuthURLValue() string { return m.authEditor.authURLInput.Value() }
+
+// AuthTokenURLValue returns the OAuth 2.0 token URL input's text.
+func (m Model) AuthTokenURLValue() string { return m.authEditor.tokenURLInput.Value() }
+
+// AuthClientIDValue returns the OAuth 2.0 client ID input's text.
+func (m Model) AuthClientIDValue() string { return m.authEditor.clientIDInput.Value() }
+
+// AuthClientSecretValue returns the OAuth 2.0 client secret input's text.
+func (m Model) AuthClientSecretValue() string { return m.authEditor.clientSecretInput.Value() }
+
+// AuthScopeValue returns the OAuth 2.0 scope input's text.
+func (m Model) AuthScopeValue() string { return m.authEditor.scopeInput.Value() }
+
 // WithImportInputEdit opens the import dialog in its input stage with text in
 // the multi-line input, as the replace and import flows do before a preview.
 func (m Model) WithImportInputEdit(text string) Model {
@@ -727,6 +782,19 @@ func (m Model) WithImportInputEdit(text string) Model {
 
 // ImportInputValue returns the import textarea's text.
 func (m Model) ImportInputValue() string { return m.importInput.Value() }
+
+// WithWSInputEdit opens the WebSocket modal with its input focused and text in
+// the input. No session is attached, so nothing is sent.
+func (m Model) WithWSInputEdit(text string) Model {
+	m.mode = wsMode
+	m.ws.input = textinput.New()
+	m.ws.input.SetValue(text)
+	m.ws.input.Focus()
+	return m
+}
+
+// WSInputValue returns the WebSocket modal's input text.
+func (m Model) WSInputValue() string { return m.ws.input.Value() }
 
 // AuthUsernameValue returns the basic auth username input's text.
 func (m Model) AuthUsernameValue() string { return m.authEditor.usernameInput.Value() }
@@ -782,6 +850,7 @@ func BlurredModelForTest() Model {
 	m.authEditor = newAuthEditor(&domain.Request{AuthType: "bearer"})
 	m.envEditor.editKey = textinput.New()
 	m.envEditor.editVal = textinput.New()
+	m.ws.input = textinput.New()
 	for _, w := range textWidgets {
 		acc := w.get
 		acc(&m).Blur()
@@ -827,5 +896,15 @@ func (m Model) WithExtractRowEdit(name, source string) Model {
 func (m Model) WithExtractSourceFocused() Model {
 	m.extract.varInput.Blur()
 	m.extract.srcInput.Focus()
+	return m
+}
+
+// WithSyncExecProcess makes external processes (the body editor) run
+// synchronously inside the returned tea.Cmd instead of via tea.ExecProcess,
+// so tests can drive the full flow without a running program.
+func (m Model) WithSyncExecProcess() Model {
+	m.execProcess = func(cmd *osexec.Cmd, callback tea.ExecCallback) tea.Cmd {
+		return func() tea.Msg { return callback(cmd.Run()) }
+	}
 	return m
 }
