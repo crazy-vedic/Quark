@@ -43,11 +43,16 @@ func TestLazyCommandsExposeExactlyTheRealCommands(t *testing.T) {
 		"collection":     {lazyCollectionCmd},
 		"request":        {lazyRequestCmd},
 		"run":            {lazyRunCmd},
+		"history":        {lazyHistoryCmd},
 		"search":         {lazySearchCmd},
 		"schedule":       {lazyScheduleCmd},
 		"import":         {lazyImportCmd},
 		"import-postman": {lazyImportPostmanCmd},
+		"export-postman": {lazyExportPostmanCmd},
+		"export-har":     {lazyExportHARCmd},
+		"import-openapi": {lazyImportOpenAPICmd},
 		"env":            {lazyEnvCmd},
+		"export":         {lazyExportCmd},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -72,6 +77,7 @@ func TestLazyCommandDoesNotBuildTheRuntimeUntilItRuns(t *testing.T) {
 	root.AddCommand(
 		lazyCollectionCmd(rt), lazyRequestCmd(rt), lazyRunCmd(rt), lazySearchCmd(rt),
 		lazyScheduleCmd(rt), lazyImportCmd(rt), lazyImportPostmanCmd(rt), lazyEnvCmd(rt),
+		lazyHistoryCmd(rt),
 	)
 	require.Zero(t, calls, "building the tree")
 
