@@ -508,6 +508,15 @@ func (m Model) viewHeadersPreview(w int) string {
 	return preview.String()
 }
 
+// viewPairFieldPreview renders the headers or query params preview, whichever
+// pair field is active.
+func (m Model) viewPairFieldPreview(w int) string {
+	if m.activeField == paramsField {
+		return m.viewParamsPreview(w)
+	}
+	return m.viewHeadersPreview(w)
+}
+
 func (m Model) viewRequestPane(w, h int) string {
 	timingSpan := m.timing.Track("tui.view_request_pane")
 	defer timingSpan.Done()
@@ -638,10 +647,8 @@ func (m Model) viewRequestPane(w, h int) string {
 		// Render after measuring the request pane so the auth editor can keep
 		// its selected row inside the available content viewport.
 		content = ""
-	case m.activeField == headersField && m.activeRequest != nil:
-		content = m.viewHeadersPreview(w)
-	case m.activeField == paramsField && m.activeRequest != nil:
-		content = m.viewParamsPreview(w)
+	case m.activeRequest != nil && (m.activeField == headersField || m.activeField == paramsField):
+		content = m.viewPairFieldPreview(w)
 	case m.activeRequest != nil:
 		// The read-only preview is formatted lazily by requestText below.
 		content = ""
