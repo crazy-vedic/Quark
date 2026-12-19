@@ -56,6 +56,7 @@ const (
 	clientCertMode
 	postmanImportMode
 	overdueRunsMode
+	jumpMode
 )
 
 // promptType identifies which collection prompt is active.
@@ -299,6 +300,7 @@ type Model struct {
 	viewerLastMatch     int
 	viewerMatches       []int
 	viewerFilter        viewerFilterState
+	jump                jumpState
 	lastTextClick       time.Time
 	lastTextClickX      int
 	lastTextClickY      int
