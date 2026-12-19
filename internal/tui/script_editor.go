@@ -12,7 +12,7 @@ import (
 )
 
 // scriptResolverMode is the keybindings mode of the script editor.
-const scriptResolverMode = 11
+const scriptResolverMode = keybindings.ModeScript
 
 // Script phases shown by the script editor.
 const (
@@ -155,7 +155,7 @@ func (m Model) responseStatus(res *exec.ExecuteResult, logs []string) Model {
 			text += "; "
 		}
 		text += t
-		if k == "error" || kind == "" {
+		if k == levelError || kind == "" {
 			kind = k
 		}
 	}
@@ -167,7 +167,7 @@ func (m Model) responseStatus(res *exec.ExecuteResult, logs []string) Model {
 		}
 		text += "console: " + logs[n-1]
 		if kind == "" {
-			kind = "success"
+			kind = levelSuccess
 		}
 	}
 	if text != "" {

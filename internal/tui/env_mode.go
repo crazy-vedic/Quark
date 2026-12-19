@@ -815,13 +815,7 @@ func dispatchWithEnvCmd(
 			}
 			req = interpolated
 		}
-		logs := exec.NewScriptLog()
-		msg := dispatchRequest(exec.WithScriptLog(ctx, logs), executor, req, seq)
-		if resp, ok := msg.(httpResponseMsg); ok {
-			resp.logs = logs.Lines()
-			return resp
-		}
-		return msg
+		return dispatchRequest(ctx, executor, req, seq)
 	}
 }
 

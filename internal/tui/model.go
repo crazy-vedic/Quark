@@ -936,14 +936,20 @@ func loadActiveEnvCmd(
 	}
 }
 
+// Status levels accepted by status.
+const (
+	levelError   = "error"
+	levelSuccess = "success"
+)
+
 // status sets a status message of the given level and clears all other status fields.
 // level is one of: "error", "success", "warn".
 func (m Model) status(level, msg string) Model {
 	switch level {
-	case "error", "warn":
+	case levelError, "warn":
 		m.statusErr = msg
 		m.statusSuccess = ""
-	case "success":
+	case levelSuccess:
 		m.statusSuccess = msg
 		m.statusErr = ""
 	default:
@@ -1100,13 +1106,7 @@ func dispatchCmd(
 	seq int,
 ) tea.Cmd {
 	return func() tea.Msg {
-		logs := exec.NewScriptLog()
-		msg := dispatchRequest(exec.WithScriptLog(ctx, logs), executor, req, seq)
-		if resp, ok := msg.(httpResponseMsg); ok {
-			resp.logs = logs.Lines()
-			return resp
-		}
-		return msg
+		return dispatchRequest(ctx, executor, req, seq)
 	}
 }
 
