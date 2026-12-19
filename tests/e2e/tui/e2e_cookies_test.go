@@ -66,7 +66,7 @@ func TestE2E_CookieEditor_EditsCookieRowsAndKeepsOtherHeaders(t *testing.T) {
 	m = callUpdate(t, m, tui.CollectionsLoadedMsg([]*domain.Collection{col}))
 	m = m.WithActiveRequest(req).WithFocus(tui.RequestPane)
 
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'K'}})
 	require.True(t, m.CookieEditing(), "c opens the cookie editor")
 	assert.Equal(t, tui.HeadersField, m.ActiveField())
 	require.Len(t, m.HeaderPairs(), 2)
@@ -108,7 +108,7 @@ func TestE2E_CookieEditor_AddAndDeleteCookies(t *testing.T) {
 	m = callUpdate(t, m, tui.CollectionsLoadedMsg([]*domain.Collection{col}))
 	m = m.WithActiveRequest(req).WithFocus(tui.RequestPane)
 
-	m = runePress(t, m, "c")
+	m = runePress(t, m, "K")
 	m = runePress(t, m, "d") // delete the only cookie
 	assertViewContains(t, m, "No cookies")
 	m = runePress(t, m, "a") // add a cookie: name, then value
@@ -123,7 +123,7 @@ func TestE2E_CookieEditor_AddAndDeleteCookies(t *testing.T) {
 	assert.Equal(t, []string{"text/plain"}, headers["Accept"])
 
 	// Deleting every cookie and saving removes the Cookie header itself.
-	m = runePress(t, m, "c")
+	m = runePress(t, m, "K")
 	m = runePress(t, m, "d")
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 	headers = storedHeaders(t, m.ActiveRequest().Headers)
@@ -147,7 +147,7 @@ func TestE2E_CookieEditor_RefusesInvalidStoredHeaders(t *testing.T) {
 	m = callUpdate(t, m, tui.CollectionsLoadedMsg([]*domain.Collection{col}))
 	m = m.WithActiveRequest(req).WithFocus(tui.RequestPane)
 
-	m = runePress(t, m, "c")
+	m = runePress(t, m, "K")
 	assert.False(t, m.CookieEditing())
 	assertViewContains(t, m, "refusing to edit and overwrite them")
 	assert.Equal(t, `{"Cookie": `, m.ActiveRequest().Headers)
