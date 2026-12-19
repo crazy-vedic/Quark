@@ -62,7 +62,7 @@ var groups = []struct {
 			ActionEditParams,
 			ActionEditPath,
 			ActionDeleteRequest,
-			"edit_auth", ActionEditExtract, ActionEditAssert,
+			"edit_auth", ActionEditExtract, ActionEditAssert, ActionEditScripts,
 			ActionEditCookies,
 			ActionClearCookies,
 		},
@@ -74,6 +74,9 @@ var groups = []struct {
 		"header_down", "header_up", "header_add", "header_delete",
 		"header_edit", "header_save", "header_cancel", "header_switch_field",
 		"param_toggle",
+	}},
+	{"Script Editor", []string{
+		"script_save", "script_cancel", "script_switch",
 	}},
 	{"Assertion Editor", []string{
 		"assert_down", "assert_up", "assert_add", "assert_delete",

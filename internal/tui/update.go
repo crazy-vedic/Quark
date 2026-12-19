@@ -732,6 +732,9 @@ func (m Model) handleEsc() Model {
 	if m.activeField == assertField && m.assert.editing {
 		return m.cancelAssertRowEdit()
 	}
+	if m.activeField == scriptField {
+		return m.cancelScriptEdit()
+	}
 	// Blur active inline field and revert changes.
 	return m.cancelActiveFieldEdit()
 }
@@ -1044,6 +1047,8 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 		return m.beginPathEdit(), nil
 	case keybindings.ActionEditAssert:
 		return m.beginAssertEdit(), nil
+	case keybindings.ActionEditScripts:
+		return m.beginScriptEdit(), nil
 	}
 	return m, nil
 }
@@ -1230,6 +1235,8 @@ func (m Model) handleRequestKey(_ string, msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handlePathFieldKey(msg)
 	case assertField:
 		return m.handleAssertFieldKey(msg)
+	case scriptField:
+		return m.handleScriptFieldKey(msg)
 	}
 
 	// Alt+Enter (macOS cmd+enter) sends request.
@@ -1597,6 +1604,7 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Edit request cookies", Action: keybindings.ActionEditCookies},
 	{Title: "Clear session cookies", Action: keybindings.ActionClearCookies},
 	{Title: "Edit request assertions", Action: keybindings.ActionEditAssert},
+	{Title: "Edit request scripts", Action: keybindings.ActionEditScripts},
 	{Title: "Next HTTP method", Action: keybindings.ActionMethodNext},
 	{Title: "Previous HTTP method", Action: keybindings.ActionMethodPrev},
 	{Title: "Type an HTTP method", Action: keybindings.ActionEditMethod},
@@ -1724,7 +1732,8 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 		keybindings.ActionEditExtract,
 		keybindings.ActionEditCookies,
 		keybindings.ActionClearCookies,
-		keybindings.ActionEditAssert:
+		keybindings.ActionEditAssert,
+		keybindings.ActionEditScripts:
 		m.focus = requestPane
 		return m.dispatchNormalAction(action)
 	case keybindings.ActionEnvOpen, keybindings.ActionEnvNext, keybindings.ActionEnvPrev:
@@ -2400,19 +2409,7 @@ func (m Model) handleHTTPResponse(msg httpResponseMsg) (tea.Model, tea.Cmd) {
 	m.responseTab = bodyTab
 	m.focus = responsePane
 	if msg.result != nil {
-		kind, text := extractionStatus(msg.result.Extracted)
-		if akind, atext := assertionStatus(msg.result.Assertions); atext != "" {
-			if text != "" {
-				text += "; "
-			}
-			text += atext
-			if akind == "error" || kind == "" {
-				kind = akind
-			}
-		}
-		if text != "" {
-			m = m.status(kind, text)
-		}
+		m = m.responseStatus(msg.result, msg.logs)
 	}
 	if msg.requestID == "" {
 		return m, nil

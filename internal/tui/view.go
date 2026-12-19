@@ -63,6 +63,7 @@ var helpActionLabels = map[string]string{
 	keybindings.ActionEditPath:           "edit path params",
 	keybindings.ActionEditExtract:        "edit extract",
 	keybindings.ActionEditAssert:         "edit assertions",
+	keybindings.ActionEditScripts:        "edit scripts",
 	"edit_auth":                          "edit auth",
 	keybindings.ActionEditCookies:        "edit cookies",
 	keybindings.ActionClearCookies:       "clear session cookies",
@@ -3090,6 +3091,8 @@ func (m Model) requestPaneListEditorOr(content string, maxRows, width int) strin
 		return m.viewExtractEditor(maxRows, width)
 	case m.activeField == assertField:
 		return m.viewAssertEditor(maxRows, width)
+	case m.activeField == scriptField:
+		return m.viewScriptEditor(maxRows, width)
 	}
 	return limitLines(content, width, maxRows)
 }

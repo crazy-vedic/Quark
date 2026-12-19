@@ -324,3 +324,20 @@ func TestPrintAssertionsAndExitStatus(t *testing.T) {
 	assert.NoError(t, assertionsError(results[:1]))
 	assert.NoError(t, assertionsError(nil))
 }
+
+func TestPrintScriptLogsAndChecks(t *testing.T) {
+	var out bytes.Buffer
+	printScriptLogs(&out, []string{"status 200", "done"})
+	printScriptChecks(&out, []exec.ScriptCheck{
+		{Rule: "assert: ok", Passed: true},
+		{Rule: "assert: fast", Passed: false, Reason: "condition was false"},
+	})
+	assert.Equal(t, "Console: status 200\nConsole: done\n"+
+		"Script PASS: assert: ok\n"+
+		"Script FAIL: assert: fast (condition was false)\n", out.String())
+
+	require.EqualError(t, scriptChecksError([]exec.ScriptCheck{
+		{Rule: "a", Passed: true}, {Rule: "b", Passed: false},
+	}), "run: 1 of 2 script checks failed")
+	assert.NoError(t, scriptChecksError(nil))
+}

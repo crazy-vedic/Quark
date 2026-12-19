@@ -100,6 +100,7 @@ const (
 	extractField
 	pathField // URL path placeholder values; shares the header pair editor state
 	assertField
+	scriptField
 )
 
 // responseTabID identifies which tab is active in the response pane.
@@ -117,6 +118,7 @@ const (
 type httpResponseMsg struct {
 	requestID string
 	result    *exec.ExecuteResult
+	logs      []string // console.log lines from the request's scripts
 }
 
 // httpErrMsg is sent when an HTTP request fails.
@@ -392,6 +394,7 @@ type Model struct {
 	authEditor       authEditor
 	extract          extractEditor
 	assert           assertEditor
+	scripts          scriptEditor
 
 	// --- Text selection state (keyboard and mouse) ---
 	urlSelection          textedit.Selection // selection in URL input
@@ -689,6 +692,7 @@ func New(deps Deps) Model {
 		clientCertPassword: clientCertPassword,
 		scheduleTimerSeq:   1,
 		version:            deps.Version,
+		scripts:            scriptEditor{area: newScriptArea()},
 	}
 
 	// Detect tmux/screen keybinding conflicts.
@@ -932,14 +936,20 @@ func loadActiveEnvCmd(
 	}
 }
 
+// Status levels accepted by status.
+const (
+	levelError   = "error"
+	levelSuccess = "success"
+)
+
 // status sets a status message of the given level and clears all other status fields.
 // level is one of: "error", "success", "warn".
 func (m Model) status(level, msg string) Model {
 	switch level {
-	case "error", "warn":
+	case levelError, "warn":
 		m.statusErr = msg
 		m.statusSuccess = ""
-	case "success":
+	case levelSuccess:
 		m.statusSuccess = msg
 		m.statusErr = ""
 	default:

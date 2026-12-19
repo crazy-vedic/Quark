@@ -4,6 +4,9 @@ package keybindings
 // KeyEnter is the canonical key name for the Enter/Return key.
 const KeyEnter = "enter"
 
+// KeyCtrlS is the save chord shared by several editors.
+const KeyCtrlS = "ctrl+s"
+
 // DefaultKeybindings returns the built-in keybindings that match the current
 // hardcoded behaviour in the TUI.
 func DefaultKeybindings() Keybindings {
@@ -47,6 +50,7 @@ func DefaultKeybindings() Keybindings {
 		EditAuth:         "a",
 		EditExtract:      "V",
 		EditAssert:       "A",
+		EditScripts:      "J",
 		EditCookies:      "K",
 		ClearCookies:     "X",
 		ScheduleRun:      "S",
@@ -125,6 +129,11 @@ func DefaultKeybindings() Keybindings {
 		AssertSave:   KeyEnter,
 		AssertCancel: "esc",
 
+		// Script editor
+		ScriptSave:   KeyCtrlS,
+		ScriptCancel: "esc",
+		ScriptSwitch: "tab",
+
 		// Response pane
 		ResponseDown:  "j",
 		ResponseUp:    "k",
@@ -154,7 +163,7 @@ func DefaultKeybindings() Keybindings {
 
 		// Import modal
 		ImportConfirm: KeyEnter,
-		ImportParse:   "ctrl+s",
+		ImportParse:   KeyCtrlS,
 		ImportCancel:  "esc",
 		ImportEdit:    "ctrl+e",
 

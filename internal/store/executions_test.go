@@ -182,6 +182,8 @@ ALTER TABLE executions DROP COLUMN response_body_truncated;
 ALTER TABLE requests DROP COLUMN params;
 ALTER TABLE requests DROP COLUMN extractions;
 ALTER TABLE requests DROP COLUMN assertions;
+ALTER TABLE requests DROP COLUMN pre_script;
+ALTER TABLE requests DROP COLUMN post_script;
 DELETE FROM schema_versions WHERE version >= 12;
 INSERT INTO executions (id, request_id, request_snapshot, response_body, started_at, completed_at)
 VALUES ('old', 'req-1', '{}', 'héllo', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');`)
