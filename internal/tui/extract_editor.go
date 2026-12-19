@@ -17,7 +17,7 @@ import (
 )
 
 // extractResolverMode is the keybindings mode of the extraction rule editor.
-const extractResolverMode = 10
+const extractResolverMode = keybindings.ModeExtract
 
 // extractEditor is the request pane's list of extraction rules. Each row is
 // one rule, shown as "variable = $.path" or "variable = header Name". The

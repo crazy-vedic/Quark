@@ -15,7 +15,7 @@ import (
 )
 
 // assertResolverMode is the keybindings mode of the assertion editor.
-const assertResolverMode = 11
+const assertResolverMode = keybindings.ModeAssert
 
 // assertEditor is the request pane's list of assertions. Each row is one
 // assertion in its text form (see domain.ParseAssertionText); the single
@@ -259,8 +259,8 @@ func assertionStatus(results []exec.AssertionResult) (kind, text string) {
 		}
 	}
 	if firstFailure != "" {
-		return "error", fmt.Sprintf("Assertions: %d of %d failed (%s)",
+		return levelError, fmt.Sprintf("Assertions: %d of %d failed (%s)",
 			len(results)-passed, len(results), firstFailure)
 	}
-	return "success", fmt.Sprintf("Assertions: %d of %d passed", passed, len(results))
+	return levelSuccess, fmt.Sprintf("Assertions: %d of %d passed", passed, len(results))
 }

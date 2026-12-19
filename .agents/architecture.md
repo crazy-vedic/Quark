@@ -124,6 +124,10 @@ environment. The TUI and `quark run` share that executor, so both apply rules.
 `exec.NewAssertionHook()` evaluates a request's assertions (`requests.assertions`) and fills
 `ExecuteResult.Assertions`; `quark run` exits non-zero when one fails.
 
+`exec.NewScriptHook(st)` is both a pre-request and a post-response hook. It runs the request's
+scripts (`requests.pre_script`, `requests.post_script`) in goja, a pure-Go JavaScript engine.
+Console output goes to a `ScriptLog` carried in the context (`exec.WithScriptLog`).
+
 ## Transactions
 
 `store.BeginTransaction(ctx)` returns a `TransactionalWriter` for atomic multi-write operations (e.g. Postman bulk import). The transaction type also satisfies the same writer interfaces.
