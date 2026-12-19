@@ -62,6 +62,7 @@ var helpActionLabels = map[string]string{
 	keybindings.ActionEditParams:         "edit query params",
 	keybindings.ActionEditPath:           "edit path params",
 	keybindings.ActionEditExtract:        "edit extract",
+	keybindings.ActionBodyTypeNext:       "cycle body type",
 	keybindings.ActionEditAssert:         "edit assertions",
 	keybindings.ActionEditScripts:        "edit scripts",
 	"edit_auth":                          "edit auth",
@@ -501,7 +502,7 @@ func (m Model) viewHeadersPreview(w int) string {
 			} else {
 				msg.WriteString("  No headers. Press ")
 			}
-			msg.WriteString(m.renderHintKeys([]string{"header_add"}, false))
+			msg.WriteString(m.renderHintKeys([]string{actionHeaderAdd}, false))
 			msg.WriteString(" to add.\n")
 			preview.WriteString(m.styles.mutedStyle.Render(msg.String()))
 		} else {
@@ -536,7 +537,7 @@ func (m Model) pairFieldPreviewActive() bool {
 		return false
 	}
 	switch m.activeField {
-	case headersField, paramsField, pathField:
+	case headersField, paramsField, pathField, bodyFormField:
 		return true
 	}
 	return false
@@ -550,6 +551,8 @@ func (m Model) viewPairFieldPreview(w int) string {
 		return m.viewParamsPreview(w)
 	case pathField:
 		return m.viewPathPreview(w)
+	case bodyFormField:
+		return m.viewBodyFormPreview(w)
 	}
 	return m.viewHeadersPreview(w)
 }
@@ -836,6 +839,18 @@ func (m Model) requestBodyPreviewContent(parent ...*timing.Span) string {
 	if past, ok := m.pastRunRequest(); ok {
 		return fullRequestPreview(past)
 	}
+	switch requestBodyType(m.activeRequest) {
+	case domain.BodyTypeNone:
+		return "  No body is sent (body type is none)"
+	case domain.BodyTypeFormURLEncoded:
+		if m.activeRequest.Body != "" {
+			var lines []string
+			for _, f := range domain.ParseFormBody(m.activeRequest.Body) {
+				lines = append(lines, "  "+f.Key+" = "+f.Value)
+			}
+			return strings.Join(lines, "\n")
+		}
+	}
 	if m.activeRequest.Body != "" {
 		lines := strings.Split(m.activeRequest.Body, "\n")
 		for i := range lines {
@@ -1065,7 +1080,7 @@ func (m Model) requestBodyPreviewSourceKey() string {
 	// invalidate the formatted preview cache. Keep the key bounded while making
 	// body/header edits visible on the next render.
 	shown := m.shownRequest()
-	source := shown.Body + "\x00" + shown.Headers
+	source := shown.Body + "\x00" + shown.BodyType + "\x00" + shown.Headers
 	if _, ok := m.pastRunRequest(); ok {
 		source += "\x00past:" + m.selectedExecution().ID
 	}

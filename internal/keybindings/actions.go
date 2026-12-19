@@ -14,6 +14,7 @@ const (
 	// ActionBodyExternalEditor opens the request body in the external editor.
 	ActionBodyExternalEditor = "body_external_editor"
 	ActionEditHeaders        = "edit_headers"
+	ActionBodyTypeNext       = "body_type_next"
 	ActionEditParams         = "edit_params"
 	ActionEditPath           = "edit_path"
 	ActionTogglePair         = "toggle_pair"

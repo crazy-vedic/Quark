@@ -252,6 +252,13 @@ ALTER TABLE requests ADD COLUMN pre_script TEXT NOT NULL DEFAULT '';
 ALTER TABLE requests ADD COLUMN post_script TEXT NOT NULL DEFAULT '';
 `,
 	},
+	{
+		version: 17,
+		name:    "add_request_body_type",
+		upSQL: `
+ALTER TABLE requests ADD COLUMN body_type TEXT NOT NULL DEFAULT 'raw';
+`,
+	},
 }
 
 // migrate runs all pending migrations in order.

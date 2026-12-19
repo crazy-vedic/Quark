@@ -17,11 +17,14 @@ import (
 // time it opens. Disabled params cannot live in the URL, so they are kept in
 // Request.Params.
 
-// pairEditorActive reports whether the pair editor (headers, query params or
-// path params) owns the request pane.
+// actionHeaderAdd is the resolver action that adds a row in the pair editors.
+const actionHeaderAdd = "header_add"
+
+// pairEditorActive reports whether the pair editor (headers, query params,
+// path params or form body fields) owns the request pane.
 func (m Model) pairEditorActive() bool {
 	return m.activeField == headersField || m.activeField == paramsField ||
-		m.activeField == pathField
+		m.activeField == pathField || m.activeField == bodyFormField
 }
 
 func (m Model) beginParamsEdit() Model {
@@ -125,7 +128,7 @@ func (m Model) viewParamsPreview(w int) string {
 	if len(m.headerPairs) == 0 {
 		preview.WriteString(m.styles.mutedStyle.Render(
 			"  No query params. Press " + m.renderHintKeys(
-				[]string{"header_add"},
+				[]string{actionHeaderAdd},
 				false,
 			) + " to add.\n",
 		))
@@ -155,7 +158,7 @@ func (m Model) viewParamsPreview(w int) string {
 	}
 	preview.WriteString(m.styles.mutedStyle.Render(truncate(m.renderHints([]hintItem{
 		{Label: "toggle", Actions: []string{"param_toggle"}},
-		{Label: "add", Actions: []string{"header_add"}},
+		{Label: "add", Actions: []string{actionHeaderAdd}},
 		{Label: "edit", Actions: []string{"header_edit"}},
 		{Label: "delete", Actions: []string{"header_delete"}},
 		{Label: "save", Actions: []string{"header_save"}},

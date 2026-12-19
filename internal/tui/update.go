@@ -1035,6 +1035,8 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 		return m.beginAuthEdit(), nil
 	case keybindings.ActionEditHeaders:
 		return m.beginHeadersEdit(), nil
+	case keybindings.ActionBodyTypeNext:
+		return m.cycleBodyType()
 	case keybindings.ActionEditExtract:
 		return m.beginExtractEdit(), nil
 	case keybindings.ActionEditParams:
@@ -1115,6 +1117,7 @@ type executionRequestSnapshot struct {
 	AuthType   string `json:"auth_type,omitempty"`
 	AuthConfig string `json:"auth_config,omitempty"`
 	Body       string `json:"body"`
+	BodyType   string `json:"body_type,omitempty"`
 }
 
 func (m Model) retryableRawRequest() (*domain.Request, error) {
@@ -1237,6 +1240,8 @@ func (m Model) handleRequestKey(_ string, msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleAssertFieldKey(msg)
 	case scriptField:
 		return m.handleScriptFieldKey(msg)
+	case bodyFormField:
+		return m.handleBodyFormKey(msg)
 	}
 
 	// Alt+Enter (macOS cmd+enter) sends request.
@@ -1596,6 +1601,7 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Send request", Action: keybindings.ActionSendRequest},
 	{Title: "Edit request URL", Action: keybindings.ActionEditURL},
 	{Title: "Edit request body", Action: keybindings.ActionEditBody},
+	{Title: "Cycle body type", Action: keybindings.ActionBodyTypeNext},
 	{Title: "Edit request headers", Action: keybindings.ActionEditHeaders},
 	{Title: "Edit query parameters", Action: keybindings.ActionEditParams},
 	{Title: "Edit path parameters", Action: keybindings.ActionEditPath},
@@ -1723,6 +1729,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 	case keybindings.ActionEditURL,
 		keybindings.ActionEditBody,
 		keybindings.ActionEditHeaders,
+		keybindings.ActionBodyTypeNext,
 		keybindings.ActionEditParams,
 		keybindings.ActionEditPath,
 		keybindings.ActionMethodNext,
@@ -2368,6 +2375,7 @@ func (m Model) confirmImportRequest(
 			URL:          m.importPreview.URL,
 			Headers:      string(headersJSON),
 			Body:         m.importPreview.Body,
+			BodyType:     m.importPreview.BodyType,
 		}
 		m.debugCurl(
 			"confirm save name=%q method=%s url=%q header_names=%q body_len=%d",
@@ -2661,8 +2669,9 @@ func (m Model) handleHeaderFieldEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		// The placeholder name is fixed: only the value can be edited.
 		return m, nil
 	}
-	if msg.Type == tea.KeyTab && m.activeField == paramsField {
-		// Query params have no name/value suggestions: Tab only switches field.
+	if msg.Type == tea.KeyTab &&
+		(m.activeField == paramsField || m.activeField == bodyFormField) {
+		// Query params and form fields have no name/value suggestions: Tab only switches field.
 		if m.headerKeyInput.Focused() {
 			m.headerKeyInput.Blur()
 			m.headerValueInput.Focus()

@@ -41,6 +41,7 @@ func DefaultKeybindings() Keybindings {
 		EditMethod:       "t",
 		SendRequest:      "s",
 		EditBody:         "b",
+		BodyTypeNext:     "Y",
 		EditHeaders:      "h",
 		EditParams:       "p",
 		EditPath:         "P",

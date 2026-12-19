@@ -101,6 +101,7 @@ const (
 	pathField // URL path placeholder values; shares the header pair editor state
 	assertField
 	scriptField
+	bodyFormField // form-urlencoded body rows; shares the header pair editor state
 )
 
 // responseTabID identifies which tab is active in the response pane.
@@ -1509,6 +1510,7 @@ func (m Model) activePaneRequest() *domain.Request {
 		r.Extractions = base.Extractions
 		r.Params = base.Params
 		r.Disabled = base.Disabled
+		r.BodyType = base.BodyType
 	}
 	return r
 }

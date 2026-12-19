@@ -195,7 +195,16 @@ func interpolateFields(req *domain.Request, resolve placeholderResolver) (*domai
 	if err != nil {
 		return nil, fmt.Errorf("interpolate URL: %w", err)
 	}
-	out.Body, err = expandTemplate(out.Body, resolve)
+	// Body. A form body is urlencoded text, so each substituted value is
+	// escaped: a value with '&' or a space must not change the fields.
+	bodyResolve := resolve
+	if out.BodyType == domain.BodyTypeFormURLEncoded {
+		bodyResolve = func(expr string) (string, bool) {
+			value, ok := resolve(expr)
+			return domain.EncodeFormValue(value), ok
+		}
+	}
+	out.Body, err = expandTemplate(out.Body, bodyResolve)
 	if err != nil {
 		return nil, fmt.Errorf("interpolate body: %w", err)
 	}

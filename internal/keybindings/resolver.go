@@ -35,6 +35,7 @@ type Keybindings struct {
 	EditMethod       string `toml:"edit_method"`
 	SendRequest      string `toml:"send_request"`
 	EditBody         string `toml:"edit_body"`
+	BodyTypeNext     string `toml:"body_type_next"`
 	EditHeaders      string `toml:"edit_headers"`
 	EditParams       string `toml:"edit_params"`
 	EditPath         string `toml:"edit_path"`
@@ -286,6 +287,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.EditMethod:       ActionEditMethod,
 		binds.SendRequest:      ActionSendRequest,
 		binds.EditBody:         ActionEditBody,
+		binds.BodyTypeNext:     ActionBodyTypeNext,
 		binds.EditHeaders:      ActionEditHeaders,
 		binds.EditParams:       ActionEditParams,
 		binds.EditPath:         ActionEditPath,
@@ -638,6 +640,7 @@ func Validate(binds Keybindings) map[string][]string {
 			{binds.MethodPrev, ActionMethodPrev}, {binds.EditMethod, ActionEditMethod},
 			{binds.SendRequest, ActionSendRequest},
 			{binds.EditBody, ActionEditBody}, {binds.EditHeaders, ActionEditHeaders},
+			{binds.BodyTypeNext, ActionBodyTypeNext},
 			{binds.EditParams, ActionEditParams}, {binds.EditPath, ActionEditPath},
 			{binds.RequestDelete, ActionDeleteRequest},
 			{binds.EditAuth, ActionEditAuth}, {binds.ScheduleRun, ActionScheduleRun},

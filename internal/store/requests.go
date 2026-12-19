@@ -107,10 +107,15 @@ func (s *Store) SaveRequest(ctx context.Context, req *domain.Request) error {
 	if authConfig == "" {
 		authConfig = "{}"
 	}
-	_, err := s.db.ExecContext(
+	bodyType, err := domain.NormalizeBodyType(req.BodyType)
+	if err != nil {
+		return fmt.Errorf("store: save request: %w", err)
+	}
+	_, err = s.db.ExecContext(
 		ctx,
-		`INSERT INTO requests (id, collection_id, name, method, url, headers, auth_type, auth_config, body, params, sort_order, enabled, extractions, assertions, pre_script, post_script)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO requests (id, collection_id, name, method, url, headers, auth_type, auth_config, body, body_type, params, sort_order, enabled, extractions, assertions,
+		 pre_script, post_script)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET
 		   collection_id=excluded.collection_id,
 		   name=excluded.name,
@@ -120,6 +125,7 @@ func (s *Store) SaveRequest(ctx context.Context, req *domain.Request) error {
 		   auth_type=excluded.auth_type,
 		   auth_config=excluded.auth_config,
 		   body=excluded.body,
+		   body_type=excluded.body_type,
 		   params=excluded.params,
 		   sort_order=excluded.sort_order,
 		   enabled=excluded.enabled,
@@ -137,6 +143,7 @@ func (s *Store) SaveRequest(ctx context.Context, req *domain.Request) error {
 		req.AuthType,
 		authConfig,
 		req.Body,
+		bodyType,
 		requestParamsColumn(req.Params),
 		req.SortOrder,
 		!req.Disabled,
@@ -180,7 +187,7 @@ func (s *Store) DeleteRequest(ctx context.Context, id string) error {
 }
 
 // requestColumns lists the request columns in the order scanRequest reads them.
-const requestColumns = `id, collection_id, name, method, url, headers, auth_type, auth_config, body, params,
+const requestColumns = `id, collection_id, name, method, url, headers, auth_type, auth_config, body, body_type, params,
 		        sort_order, COALESCE(enabled, 1) = 0, created_at, updated_at, extractions, assertions,
 		        pre_script, post_script`
 
@@ -188,10 +195,12 @@ const requestColumns = `id, collection_id, name, method, url, headers, auth_type
 func scanRequest(row rowScanner) (*domain.Request, error) {
 	r := &domain.Request{}
 	var body sql.NullString
-	if err := row.Scan(&r.ID, &r.CollectionID, &r.Name, &r.Method, &r.URL,
-		&r.Headers, &r.AuthType, &r.AuthConfig, &body, &r.Params, &r.SortOrder, &r.Disabled,
-		&r.CreatedAt, &r.UpdatedAt, &r.Extractions, &r.Assertions,
-		&r.PreScript, &r.PostScript); err != nil {
+	if err := row.Scan(
+		&r.ID, &r.CollectionID, &r.Name, &r.Method, &r.URL, &r.Headers,
+		&r.AuthType, &r.AuthConfig, &body, &r.BodyType, &r.Params,
+		&r.SortOrder, &r.Disabled, &r.CreatedAt, &r.UpdatedAt,
+		&r.Extractions, &r.Assertions, &r.PreScript, &r.PostScript,
+	); err != nil {
 		return nil, err
 	}
 	r.Body = body.String
