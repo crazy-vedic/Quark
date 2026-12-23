@@ -5,6 +5,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // --- Resolve: default bindings ---
@@ -610,6 +611,18 @@ func TestRecordBinding_TextSelectionConflictRejected(t *testing.T) {
 	assert.Contains(t, err.Error(), "conflict")
 }
 
+func TestResolverBindingReturnsConfiguredKey(t *testing.T) {
+	binds := DefaultKeybindings()
+	binds.Quit = "x"
+	binds.DeleteWord = ""
+	r := NewResolver(binds)
+	assert.Equal(t, "x", r.Binding("quit"))
+	assert.Equal(t, "", r.Binding("delete_word"))
+	assert.Equal(t, "", r.Binding("no_such_action"))
+	var nilResolver *Resolver
+	assert.Equal(t, "", nilResolver.Binding("quit"))
+}
+
 func TestResolver_BodyExternalEditor(t *testing.T) {
 	r := NewResolver(DefaultKeybindings())
 	got, ok := r.Resolve(4, 0, tea.KeyMsg{Type: tea.KeyCtrlO})
@@ -668,5 +681,44 @@ func TestResolver_DuplicateRequestBinding(t *testing.T) {
 	assert.Equal(t, ActionDuplicateRequest, got, "sidebar")
 	_, ok = r.Resolve(0, 2, msg)
 	assert.False(t, ok, "response pane does not duplicate requests")
+	assert.Empty(t, Validate(DefaultKeybindings()), "the default key must not clash")
+}
+
+func TestResolver_JumpModeIsGlobalAndRebindable(t *testing.T) {
+	r := NewResolver(DefaultKeybindings())
+	for pane := 0; pane <= 2; pane++ {
+		action, ok := r.Resolve(0, Pane(pane), tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}})
+		assert.True(t, ok, "pane %d", pane)
+		assert.Equal(t, ActionJumpMode, action, "pane %d", pane)
+	}
+
+	binds := DefaultKeybindings()
+	binds.JumpMode = "ctrl+t"
+	action, ok := NewResolver(binds).Resolve(0, 0, tea.KeyMsg{Type: tea.KeyCtrlT})
+	assert.True(t, ok)
+	assert.Equal(t, ActionJumpMode, action)
+	_, ok = NewResolver(binds).Resolve(0, 0, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}})
+	assert.False(t, ok, "the default key no longer jumps once rebound")
+}
+
+func TestValidate_JumpModeKeyConflicts(t *testing.T) {
+	assert.Empty(t, Validate(DefaultKeybindings()))
+
+	binds := DefaultKeybindings()
+	binds.JumpMode = binds.SidebarDown
+	conflicts := Validate(binds)
+	require.Contains(t, conflicts, "j")
+	assert.Contains(t, conflicts["j"], ActionJumpMode)
+}
+
+func TestResolver_MoveRequestBinding(t *testing.T) {
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("v")}
+	r := NewResolver(DefaultKeybindings())
+	got, ok := r.Resolve(ModeNormal, PaneRequest, msg)
+	assert.True(t, ok)
+	assert.Equal(t, ActionMoveRequest, got, "request pane")
+	got, ok = r.Resolve(ModeNormal, PaneSidebar, msg)
+	assert.True(t, ok)
+	assert.Equal(t, ActionMoveRequest, got, "sidebar")
 	assert.Empty(t, Validate(DefaultKeybindings()), "the default key must not clash")
 }

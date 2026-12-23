@@ -168,11 +168,37 @@ func objectOf(t *testing.T, v any) map[string]any {
 
 func TestExportCollectionRejectsUnmappableAuth(t *testing.T) {
 	root := &ExportFolder{Name: "API", Requests: []*domain.Request{{
-		Name: "Digest", Method: "GET", URL: "http://x", AuthType: "digest",
+		Name: "OAuth", Method: "GET", URL: "http://x", AuthType: "oauth2_client_credentials",
 		AuthConfig: "{}",
 	}}}
 	_, err := ExportCollection("API", "", root, nil)
-	require.ErrorContains(t, err, `auth type "digest" has no Postman equivalent`)
+	require.ErrorContains(t, err, `auth type "oauth2_client_credentials" has no Postman equivalent`)
+}
+
+func TestExportAuthDigestKeepsCredentials(t *testing.T) {
+	auth, err := exportAuthOf(&domain.Request{
+		AuthType: domain.AuthTypeDigest, AuthConfig: `{"username":"alice","password":"pw"}`,
+	})
+	require.NoError(t, err)
+	require.Equal(t, authDigest, auth.Type)
+	require.Equal(t, []exportParam{
+		{Key: paramUsername, Value: "alice", Type: paramTypeString},
+		{Key: paramPassword, Value: "pw", Type: paramTypeString},
+	}, auth.Digest)
+}
+
+func TestCollectionAuthMapsDigest(t *testing.T) {
+	authType, cfg, warnings := collectionAuth(&Auth{Type: authDigest, Digest: []AuthParam{
+		{Key: paramUsername, Value: "alice"}, {Key: paramPassword, Value: "pw"},
+	}}, "collection")
+	require.Empty(t, warnings)
+	require.Equal(t, domain.AuthTypeDigest, authType)
+	require.JSONEq(t, `{"username":"alice","password":"pw"}`, cfg)
+
+	authType, _, warnings = collectionAuth(&Auth{Type: authDigest}, "folder")
+	require.Empty(t, authType)
+	require.Equal(t,
+		[]string{"folder digest auth has no username or password; auth not set"}, warnings)
 }
 
 func TestExportCollectionRejectsBadHeaders(t *testing.T) {

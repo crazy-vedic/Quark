@@ -4,6 +4,9 @@ package keybindings
 // KeyEnter is the canonical key name for the Enter/Return key.
 const KeyEnter = "enter"
 
+// KeyCtrlS is the save chord shared by several editors.
+const KeyCtrlS = "ctrl+s"
+
 // DefaultKeybindings returns the built-in keybindings that match the current
 // hardcoded behaviour in the TUI.
 func DefaultKeybindings() Keybindings {
@@ -18,17 +21,19 @@ func DefaultKeybindings() Keybindings {
 		PaneNext:      "tab",
 		PanePrev:      KeyShiftTab,
 		ImportCurl:    "i",
+		JumpMode:      "g",
 
 		// Sidebar
-		SidebarDown:          "j",
-		SidebarUp:            "k",
-		SidebarExpand:        "l",
-		SidebarCollapse:      "h",
-		SidebarAdd:           "A",
-		SidebarDelete:        "D",
-		SidebarRename:        "r",
-		SidebarAddRequest:    "a",
-		SidebarImportPostman: "I",
+		SidebarDown:               "j",
+		SidebarUp:                 "k",
+		SidebarExpand:             "l",
+		SidebarCollapse:           "h",
+		SidebarAdd:                "A",
+		SidebarDelete:             "D",
+		SidebarRename:             "r",
+		SidebarAddRequest:         "a",
+		SidebarImportPostman:      "I",
+		SidebarCollectionSettings: "o",
 
 		// Request pane
 		EditURL:          "u",
@@ -37,11 +42,21 @@ func DefaultKeybindings() Keybindings {
 		EditMethod:       "t",
 		SendRequest:      "s",
 		EditBody:         "b",
+		BodyTypeNext:     "Y",
 		EditHeaders:      "h",
+		EditParams:       "p",
+		EditPath:         "P",
 		RequestDelete:    "d",
+		MoveRequest:      "v",
 		DuplicateRequest: "c",
 		ExportCurl:       "x",
 		EditAuth:         "a",
+		EditExtract:      "V",
+		EditAssert:       "A",
+		EditScripts:      "J",
+		EditOptions:      "O",
+		EditCookies:      "K",
+		ClearCookies:     "X",
 		ScheduleRun:      "S",
 		ToggleRequest:    "T",
 		EnvOpen:          "e",
@@ -88,6 +103,7 @@ func DefaultKeybindings() Keybindings {
 		HeaderSave:        KeyEnter,
 		HeaderCancel:      "esc",
 		HeaderSwitchField: "ctrl+e",
+		ParamToggle:       "t",
 
 		// Auth editor
 		AuthDown:       "j",
@@ -97,6 +113,39 @@ func DefaultKeybindings() Keybindings {
 		AuthCancel:     "esc",
 		AuthOptionNext: KeyRight,
 		AuthOptionPrev: KeyLeft,
+
+		// Extraction editor
+		ExtractDown:        "j",
+		ExtractUp:          "k",
+		ExtractAdd:         "a",
+		ExtractDelete:      "d",
+		ExtractEdit:        "e",
+		ExtractSave:        KeyEnter,
+		ExtractCancel:      "esc",
+		ExtractSwitchField: "ctrl+e",
+
+		// Assertion editor
+		AssertDown:   "j",
+		AssertUp:     "k",
+		AssertAdd:    "a",
+		AssertDelete: "d",
+		AssertEdit:   "e",
+		AssertSave:   KeyEnter,
+		AssertCancel: "esc",
+
+		// Script editor
+		ScriptSave:   KeyCtrlS,
+		ScriptCancel: "esc",
+		ScriptSwitch: "tab",
+
+		// Options editor
+		OptionsDown:       "j",
+		OptionsUp:         "k",
+		OptionsEdit:       "e",
+		OptionsSave:       KeyEnter,
+		OptionsCancel:     "esc",
+		OptionsOptionNext: KeyRight,
+		OptionsOptionPrev: KeyLeft,
 
 		// Response pane
 		ResponseDown:  "j",
@@ -127,7 +176,7 @@ func DefaultKeybindings() Keybindings {
 
 		// Import modal
 		ImportConfirm: KeyEnter,
-		ImportParse:   "ctrl+s",
+		ImportParse:   KeyCtrlS,
 		ImportCancel:  "esc",
 		ImportEdit:    "ctrl+e",
 

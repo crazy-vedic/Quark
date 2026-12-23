@@ -59,7 +59,7 @@ func (m Model) requestPaneLineLayout(layout normalLayout) requestPaneLineLayout 
 		editorContentH: max(1, content.bottom-2-(content.top+topLines)),
 	}
 
-	if m.activeField == headersField && m.headerEditing {
+	if m.pairEditorActive() && m.headerEditing {
 		ll.headerKeyInputY = ll.editorContentY + 1
 		ll.headerValInputY = ll.editorContentY + 4
 	}
@@ -199,6 +199,10 @@ func (m Model) handleHeaderEditClick(msg tea.MouseMsg) (Model, tea.Cmd) {
 
 	switch msg.Y {
 	case ll.headerKeyInputY:
+		if m.activeField == pathField {
+			// Path placeholder names are fixed.
+			return m, nil
+		}
 		relX := msg.X - content.left
 		if relX < 0 {
 			relX = 0

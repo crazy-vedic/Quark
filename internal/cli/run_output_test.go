@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -18,6 +20,18 @@ import (
 	"github.com/crazy-vedic/quark/internal/domain"
 	"github.com/crazy-vedic/quark/internal/exec"
 )
+
+func TestPrintExtractions(t *testing.T) {
+	var out bytes.Buffer
+	printExtractions(&out, []exec.ExtractionOutcome{
+		{Variable: "token", Environment: "dev"},
+		{Variable: "skip", Err: fmt.Errorf("%w: HTTP 404", exec.ErrExtractionSkipped)},
+		{Variable: "bad", Err: errors.New("no value")},
+	})
+	assert.Equal(t, "Extracted: token -> dev\n"+
+		"Extract skipped: skip (extraction skipped: HTTP 404)\n"+
+		"Extract failed: bad: no value\n", out.String())
+}
 
 func TestWriteResponseBodyPrettyPrintsJSONAndPreservesPlainText(t *testing.T) {
 	var out bytes.Buffer
@@ -294,4 +308,36 @@ func TestWriteRunBodyFileCopiesStreamedBody(t *testing.T) {
 	require.ErrorContains(t,
 		writeRunBodyFile(dest, &exec.ExecuteResult{TempPath: filepath.Join(t.TempDir(), "gone")}),
 		"read response body")
+}
+
+func TestPrintAssertionsAndExitStatus(t *testing.T) {
+	var out bytes.Buffer
+	results := []exec.AssertionResult{
+		{Rule: "status = 200", Passed: true},
+		{Rule: "time < 1ms", Passed: false, Reason: "took 5ms, limit 1ms"},
+	}
+	printAssertions(&out, results)
+	assert.Equal(t, "Assert PASS: status = 200\n"+
+		"Assert FAIL: time < 1ms (took 5ms, limit 1ms)\n", out.String())
+
+	require.EqualError(t, assertionsError(results), "run: 1 of 2 assertions failed")
+	assert.NoError(t, assertionsError(results[:1]))
+	assert.NoError(t, assertionsError(nil))
+}
+
+func TestPrintScriptLogsAndChecks(t *testing.T) {
+	var out bytes.Buffer
+	printScriptLogs(&out, []string{"status 200", "done"})
+	printScriptChecks(&out, []exec.ScriptCheck{
+		{Rule: "assert: ok", Passed: true},
+		{Rule: "assert: fast", Passed: false, Reason: "condition was false"},
+	})
+	assert.Equal(t, "Console: status 200\nConsole: done\n"+
+		"Script PASS: assert: ok\n"+
+		"Script FAIL: assert: fast (condition was false)\n", out.String())
+
+	require.EqualError(t, scriptChecksError([]exec.ScriptCheck{
+		{Rule: "a", Passed: true}, {Rule: "b", Passed: false},
+	}), "run: 1 of 2 script checks failed")
+	assert.NoError(t, scriptChecksError(nil))
 }

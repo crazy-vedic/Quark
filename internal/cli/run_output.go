@@ -65,6 +65,9 @@ func printRunOutput(
 	if verbose && !result.Timing.IsZero() {
 		fmt.Fprintf(cmd.ErrOrStderr(), "Phases: %s\n", result.Timing.Compact())
 	}
+	printExtractions(cmd.ErrOrStderr(), result.Extracted)
+	printAssertions(cmd.ErrOrStderr(), result.Assertions)
+	printScriptChecks(cmd.ErrOrStderr(), result.ScriptChecks)
 	if opts.include {
 		printResponseHeaderLines(cmd.OutOrStdout(), result)
 	}
@@ -128,6 +131,23 @@ func printRunOutput(
 	return writeResponseBody(out, result.Body, contentType, terminal)
 }
 
+// printExtractions reports each extraction rule: the variable and the
+// environment it was written to, or why it was not written. Values are not
+// printed because they are often credentials.
+func printExtractions(w io.Writer, outcomes []exec.ExtractionOutcome) {
+	for _, o := range outcomes {
+		name := safeText(w, o.Variable)
+		switch {
+		case o.Err == nil:
+			fmt.Fprintf(w, "Extracted: %s -> %s\n", name, safeText(w, o.Environment))
+		case errors.Is(o.Err, exec.ErrExtractionSkipped):
+			fmt.Fprintf(w, "Extract skipped: %s (%s)\n", name, safeText(w, o.Err.Error()))
+		default:
+			fmt.Fprintf(w, "Extract failed: %s: %s\n", name, safeText(w, o.Err.Error()))
+		}
+	}
+}
+
 // printResponseHeaderLines writes the status and headers for -i, followed by a
 // blank line, in the usual HTTP-dump layout.
 func printResponseHeaderLines(w io.Writer, result *exec.ExecuteResult) {
@@ -183,6 +203,67 @@ func writeInPlace(path string, body func(io.Writer) error) (err error) {
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
 	return body(f)
+}
+
+// printAssertions reports each assertion as PASS or FAIL with its reason.
+func printAssertions(w io.Writer, results []exec.AssertionResult) {
+	for _, r := range results {
+		rule := safeText(w, r.Rule)
+		if r.Passed {
+			fmt.Fprintf(w, "Assert PASS: %s\n", rule)
+			continue
+		}
+		fmt.Fprintf(w, "Assert FAIL: %s (%s)\n", rule, safeText(w, r.Reason))
+	}
+}
+
+// assertionsError returns an error when any assertion failed, so quark run
+// exits non-zero.
+func assertionsError(results []exec.AssertionResult) error {
+	failed := 0
+	for _, r := range results {
+		if !r.Passed {
+			failed++
+		}
+	}
+	if failed == 0 {
+		return nil
+	}
+	return fmt.Errorf("run: %d of %d assertions failed", failed, len(results))
+}
+
+// printScriptLogs writes console.log output from the request's scripts.
+func printScriptLogs(w io.Writer, lines []string) {
+	for _, line := range lines {
+		fmt.Fprintf(w, "Console: %s\n", safeText(w, line))
+	}
+}
+
+// printScriptChecks reports each post-response script check as PASS or FAIL.
+func printScriptChecks(w io.Writer, checks []exec.ScriptCheck) {
+	for _, c := range checks {
+		rule := safeText(w, c.Rule)
+		if c.Passed {
+			fmt.Fprintf(w, "Script PASS: %s\n", rule)
+			continue
+		}
+		fmt.Fprintf(w, "Script FAIL: %s (%s)\n", rule, safeText(w, c.Reason))
+	}
+}
+
+// scriptChecksError returns an error when a script check failed, so quark run
+// exits non-zero.
+func scriptChecksError(checks []exec.ScriptCheck) error {
+	failed := 0
+	for _, c := range checks {
+		if !c.Passed {
+			failed++
+		}
+	}
+	if failed == 0 {
+		return nil
+	}
+	return fmt.Errorf("run: %d of %d script checks failed", failed, len(checks))
 }
 
 func printRequestDetails(w io.Writer, req *domain.Request) {

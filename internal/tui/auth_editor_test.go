@@ -10,8 +10,58 @@ import (
 	"github.com/crazy-vedic/quark/internal/domain"
 )
 
+func TestAuthEditor_Digest(t *testing.T) {
+	req := &domain.Request{
+		ID:         "req-digest",
+		Method:     "GET",
+		URL:        "https://example.com",
+		AuthType:   domain.AuthTypeDigest,
+		AuthConfig: `{"username":"alice","password":"s3cret"}`,
+	}
+	ed := newAuthEditor(req)
+	assert.Equal(t, domain.AuthTypeDigest, ed.authType)
+	assert.Equal(t, []authRowID{authRowType, authRowUsername, authRowPassword}, ed.rows())
+	assert.Equal(t, "Digest", ed.summary())
+	muted := lipgloss.NewStyle()
+	assert.Equal(t, "Digest", ed.valueForRow(authRowType, false, muted))
+	assert.Equal(t, "alice", ed.valueForRow(authRowUsername, false, muted))
+	assert.Equal(t, "[REDACTED]", ed.valueForRow(authRowPassword, false, muted))
+	assert.Equal(t,
+		domain.AuthConfig{Username: "alice", Password: "s3cret"}, ed.config())
+
+	// Digest sits between API Key and the OAuth types in the cycle.
+	ed.authType = domain.AuthTypeAPIKey
+	ed.cycleType(1)
+	assert.Equal(t, domain.AuthTypeDigest, ed.authType)
+	ed.cycleType(1)
+	assert.Equal(t, domain.AuthTypeOAuth2ClientCredentials, ed.authType)
+	ed.cycleType(-1)
+	assert.Equal(t, domain.AuthTypeDigest, ed.authType)
+}
+
+func TestAuthEditor_DigestSavesToRequest(t *testing.T) {
+	req := &domain.Request{ID: "req-digest", Method: "GET", URL: "https://example.com"}
+	m := editorTestModel(t, req)
+	m.activeField = authField
+	m.authEditor = newAuthEditor(req)
+	// None -> Bearer -> Basic -> API Key -> Digest.
+	for range 4 {
+		m.authEditor.cycleType(1)
+	}
+	require.Equal(t, domain.AuthTypeDigest, m.authEditor.authType)
+	m.authEditor.usernameInput.SetValue("bob")
+	m.authEditor.passwordInput.SetValue("pw")
+
+	m = m.finishAuthEdit()
+	assert.Equal(t, domain.AuthTypeDigest, m.activeRequest.AuthType)
+	cfg, err := domain.ParseAuthConfig(m.activeRequest.AuthConfig)
+	require.NoError(t, err)
+	assert.Equal(t, "bob", cfg.Username)
+	assert.Equal(t, "pw", cfg.Password)
+}
+
 func TestAuthEditor_OAuth2CycleAndRows(t *testing.T) {
-	ed := newAuthEditor(&domain.Request{AuthType: domain.AuthTypeAPIKey})
+	ed := newAuthEditor(&domain.Request{AuthType: domain.AuthTypeDigest})
 
 	ed.cycleType(1)
 	assert.Equal(t, domain.AuthTypeOAuth2ClientCredentials, ed.authType)
@@ -32,6 +82,8 @@ func TestAuthEditor_OAuth2CycleAndRows(t *testing.T) {
 	}, ed.rows())
 	assert.Equal(t, "OAuth2 Auth Code", ed.summary())
 
+	ed.cycleType(1)
+	assert.Equal(t, domain.AuthTypeInherit, ed.authType, "inherit follows the last auth type")
 	ed.cycleType(1)
 	assert.Equal(t, domain.AuthTypeNone, ed.authType, "the cycle wraps back to None")
 }
@@ -64,8 +116,8 @@ func TestAuthEditor_OAuth2SavesConfigPerGrant(t *testing.T) {
 	m := editorTestModel(t, req)
 	m.activeField = authField
 	m.authEditor = newAuthEditor(req)
-	// None -> Bearer -> Basic -> API Key -> Client Credentials.
-	for range 4 {
+	// None -> Bearer -> Basic -> API Key -> Digest -> Client Credentials.
+	for range 5 {
 		m.authEditor.cycleType(1)
 	}
 	require.Equal(t, domain.AuthTypeOAuth2ClientCredentials, m.authEditor.authType)
@@ -102,4 +154,15 @@ func TestAuthEditor_OAuth2AuthCodeKeepsAuthURL(t *testing.T) {
 	assert.Equal(t, "https://auth.example.test/authorize", cfg.AuthURL)
 	assert.Equal(t, "https://auth.example.test/token", cfg.TokenURL)
 	assert.Empty(t, cfg.ClientSecret, "a public client has no secret")
+}
+
+func TestAuthEditor_InheritIsLastInTheCycle(t *testing.T) {
+	ed := newAuthEditor(&domain.Request{AuthType: domain.AuthTypeOAuth2AuthorizationCode})
+	ed.cycleType(1)
+	assert.Equal(t, domain.AuthTypeInherit, ed.authType)
+	assert.Equal(t, "Inherit", ed.summary())
+	assert.Empty(t, ed.rows()[1:], "inherit has no fields of its own")
+
+	ed.cycleType(1)
+	assert.Equal(t, domain.AuthTypeNone, ed.authType)
 }

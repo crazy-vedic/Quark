@@ -11,12 +11,15 @@ The interactive terminal UI is built with bubbletea (Elm architecture: Model / U
 | `view.go` | Rendering (lipgloss styling) |
 | `theme.go` | Model-owned semantic styles and widget styling |
 | `request_editors.go` | URL, method, headers, body editing |
+| `params_editor.go` | Query param editor (reuses the header pair editor; URL is the source of truth for enabled params) |
 | `method_editor.go` | Typed HTTP method input (`edit_method`): validation, commit, cancel |
+| `path_editor.go` | Path param editor: one row per `:name` URL segment, values stored in `Params.path_values` |
+| `body_form_editor.go` | Body type cycling (`Y`) and the form-urlencoded field editor (reuses the header pair editor state) |
 | `auth_editor.go` | Auth type/config editing |
 | `env_mode.go` | Environment variable management |
 | `list_viewport.go` | Scrollable list component |
 | `interfaces.go` | Narrow interfaces for executor, searcher, importer |
-| `test_api.go` | Test-only helpers exported for harness |
+| `test_api.go` | Test-only helpers exported for harness; behind the `quarktest` build tag so release builds omit it |
 | `mouse.go` | Normal-mode mouse hit-testing and handlers |
 | `layout.go` | Shared pane geometry for view + mouse |
 | `overflow_debug.go` | Visual overflow detection + `--debug` logging |
@@ -38,7 +41,7 @@ The TUI model holds:
 
 - **Navigation:** selected collection, request, sidebar scroll offset
 - **Panes:** sidebar (collections/requests), request editor, response viewer (find `f`, jq filter `|`; the filter runs in a tea.Cmd and stale results are dropped by sequence number)
-- **Modes:** normal, search, help, import, env, schedule, auth editing
+- **Modes:** normal, search, help, import, env, schedule, auth editing, jump (labels on focus targets from `jump_mode.go`; state in `Model.jump`, targets computed when the mode opens)
 - **Execution state:** in-flight request, last result, temp file path
 - **UI state:** error messages, tmux warning flag, search query/results
 
@@ -75,6 +78,13 @@ ConfigDir       string
 | Schedule | schedule key | Esc | View/manage scheduled runs |
 | Overdue runs | startup, when runs are overdue | Enter / Esc | Run, skip, or defer runs that were due before launch |
 | Auth editor | auth key | Esc | Configure request auth |
+| Cookie editor | cookies key (`K`) | Esc | Edit the request's Cookie header as name/value rows (header editor in cookie mode) |
+| WebSocket | send a `ws://`/`wss://` request | Esc (closes the session) | Message log, send text, scroll (`internal/tui/websocket.go`) |
+| Extraction editor | `V` (request pane) | Esc | Edit extraction rules |
+| Assertion editor | `A` (request pane) | Esc | Edit response assertions |
+| Script editor | `J` (request pane) | Esc | Edit pre-request and post-response scripts (Tab switches, Ctrl+S saves) |
+| Collection settings | `o` (sidebar) | Esc | Edit a collection's default auth and headers; `s` saves |
+| Options editor | options key (`O`) | Esc | Timeout, redirects, proxy and TLS verify (`options_editor.go`) |
 
 Exact keys are configurable — see keybindings section.
 
@@ -97,6 +107,7 @@ User overrides stored in `config.toml` `[keybindings]` section. Managed via `qua
 
 - JSON bodies: syntax-highlighted via `internal/highlight` (Chroma → ANSI), using the resolved theme's syntax style
 - Large/streamed bodies: read from temp file path
+- `text/event-stream` responses: shown event by event while live (`streamBatchMsg`, `internal/tui/sse_stream.go`); the history list is hidden during the stream
 - Binary content: must NOT render raw (BUG-002) — shows placeholder instead
 - Status line: method, URL, status code, timing
 
@@ -196,5 +207,6 @@ with `quark --dim wide|narrow|tiny|absurd` (ignores size for mode selection).
 - Postman import: CLI only (`import-postman`)
 - Keybinding changes: CLI only (`keybindings set`)
 - `env active`: CLI persists active env used by both TUI and `quark run`
+- WebSocket sessions: TUI only. `quark run` rejects `ws://` and `wss://` URLs
 
 See also: [cli-commands.md](cli-commands.md), [http-execution.md](http-execution.md), [testing.md](testing.md), [caveats.md](caveats.md).

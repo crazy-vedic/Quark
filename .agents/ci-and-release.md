@@ -37,7 +37,7 @@ flowchart LR
 | `lint` | Linux | golangci-lint (`make lint-ci`) |
 | `package-validation` | Linux | Validate GoReleaser config and snapshot build |
 | `test-unit` | Linux | Unit tests with gotestsum, `-race` |
-| `test-e2e-linux` | Linux | TUI + CLI e2e tests with coverage (`-tags e2e`) |
+| `test-e2e-linux` | Linux | TUI + CLI e2e tests with coverage (`-tags e2e,quarktest`) |
 | `test-e2e-windows` | Windows | Native Windows TUI + CLI e2e tests |
 | `test-e2e-macos` | macOS | Native macOS TUI + CLI e2e tests |
 | `persist-baseline` | Linux | Gate after all test+lint jobs pass; caches coverage for PR comparison |
@@ -98,6 +98,7 @@ Trigger: push to `main`/`master`.
    - .deb packages: Unsigned (with signing support via environment variable)
    - .pkg: macOS universal
    - SHA256SUMS file
+   - winget manifests under `dist/winget/` (generated only, not uploaded; see DISTRIBUTION.md)
 7. Copies install scripts; publishes GitHub Release via `softprops/action-gh-release@v2`
 8. **Triggers distribution workflows:**
    - `publish-apt.yml` — publishes .deb packages to apt repository (gh-pages)

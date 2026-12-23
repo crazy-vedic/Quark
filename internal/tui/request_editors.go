@@ -42,8 +42,23 @@ func (m Model) beginBodyEdit() Model {
 	if m.activeRequest == nil {
 		return m.status("error", "Select a request first")
 	}
-	m.preEditBody = m.activeRequest.Body
-	m.bodyTextarea.SetValue(m.activeRequest.Body)
+	if bodyType := requestBodyType(m.activeRequest); bodyType == domain.BodyTypeFormURLEncoded ||
+		bodyType == domain.BodyTypeMultipart {
+		return m.beginBodyFormEdit()
+	}
+	text := m.activeRequest.Body
+	if requestBodyType(m.activeRequest) == domain.BodyTypeGraphQL {
+		graphQL, err := domain.ParseGraphQLBody(m.activeRequest.Body)
+		if err != nil {
+			return m.status(
+				"error",
+				"This request's stored GraphQL body is not valid; refusing to edit and overwrite it",
+			)
+		}
+		text = domain.GraphQLEditorText(graphQL)
+	}
+	m.preEditBody = text
+	m.bodyTextarea.SetValue(text)
 	m.bodyTextarea.Focus()
 	m.bodySelection.Collapse(0)
 	m.activeField = bodyField
@@ -76,6 +91,7 @@ func (m Model) beginHeadersEdit() Model {
 	m.headerPairs = parseHeadersJSON(m.activeRequest.Headers)
 	m.headerCursor = 0
 	m.headerEditing = false
+	m.cookieEditing = false
 	m.activeField = headersField
 	return m.clearStatus()
 }
@@ -91,14 +107,25 @@ func (m Model) beginHeaderPairEdit(pair headerPair) (Model, tea.Cmd) {
 
 func (m Model) finishHeaderPairEdit() Model {
 	if m.headerCursor < len(m.headerPairs) {
+		prev := m.headerPairs[m.headerCursor]
+		key := m.headerKeyInput.Value()
+		if m.activeField == pathField {
+			// A path placeholder's name comes from the URL and cannot be renamed here.
+			key = prev.Key
+		}
 		m.headerPairs[m.headerCursor] = headerPair{
-			Key:   m.headerKeyInput.Value(),
-			Value: m.headerValueInput.Value(),
+			Key:      key,
+			Value:    m.headerValueInput.Value(),
+			Disabled: prev.Disabled,
+			raw:      prev.raw,
 		}
 	}
 	m.headerEditing = false
 	m.headerKeyInput.Blur()
 	m.headerValueInput.Blur()
+	if m.activeField == paramsField {
+		m = m.syncParamsURL()
+	}
 	return m
 }
 
@@ -121,10 +148,27 @@ func (m Model) cancelActiveFieldEdit() Model {
 	case authField:
 		m.activeField = noneField
 		m.authEditor = authEditor{}
-	case headersField:
+	case optionsField:
+		m.activeField = noneField
+		m.optionsEditor.endEdit()
+		m.optionsEditor = optionsEditor{}
+	case extractField:
+		m.activeField = noneField
+		m.extract = extractEditor{}
+	case scriptField:
+		m.activeField = noneField
+		m.scripts = scriptEditor{}
+	case assertField:
+		m.activeField = noneField
+		m.assert = assertEditor{}
+	case headersField, paramsField, pathField, bodyFormField:
+		if m.activeField == paramsField {
+			m.urlInput.SetValue(m.preEditURL)
+		}
 		m.activeField = noneField
 		m.headerPairs = nil
 		m.headerEditing = false
+		m.cookieEditing = false
 		m.headerKeyInput.Blur()
 		m.headerValueInput.Blur()
 		m.headerKeySelection.Collapse(0)
@@ -162,6 +206,18 @@ func (m Model) finishBodyEdit() Model {
 	body := m.bodyTextarea.Value()
 	statusMsg := "Body updated"
 
+	if requestBodyType(m.activeRequest) == domain.BodyTypeGraphQL {
+		// The editor text is the query and variables; store them as the body.
+		stored, err := domain.MarshalGraphQLBody(domain.GraphQLFromEditorText(body))
+		if err != nil {
+			return m.status("error", "Could not save GraphQL body: "+err.Error())
+		}
+		m.activeRequest.Body = stored
+		m.bodyTextarea.Blur()
+		m.activeField = noneField
+		return m.status("success", statusMsg)
+	}
+
 	// Format JSON if enabled and the body is valid JSON.
 	if m.cfg.Format.JSONOnSave {
 		if formatted, changed := format.FormatJSONIfValid(body); changed {
@@ -195,10 +251,10 @@ func (m Model) finishAuthEdit() Model {
 // `quark run` and scheduled runs.
 func (m Model) toggleRequestEnabled() (Model, tea.Cmd) {
 	var req *domain.Request
-	if m.focus == sidebarPane && m.reqCursor >= 0 {
+	if m.focus == sidebarPane && m.sidebar.reqCursor >= 0 {
 		colID := m.activeCollectionID()
-		if requests := m.collectionRequests[colID]; m.reqCursor < len(requests) {
-			req = requests[m.reqCursor]
+		if requests := m.sidebar.collectionRequests[colID]; m.sidebar.reqCursor < len(requests) {
+			req = requests[m.sidebar.reqCursor]
 		}
 	} else {
 		req = m.activeRequest
@@ -225,10 +281,10 @@ func (m Model) toggleRequestEnabled() (Model, tea.Cmd) {
 // selectedStoredRequest returns the saved request the user is acting on: the
 // sidebar selection when the sidebar has focus, otherwise the active request.
 func (m Model) selectedStoredRequest() *domain.Request {
-	if m.focus == sidebarPane && m.reqCursor >= 0 {
+	if m.focus == sidebarPane && m.sidebar.reqCursor >= 0 {
 		colID := m.activeCollectionID()
-		if requests := m.collectionRequests[colID]; m.reqCursor < len(requests) {
-			return requests[m.reqCursor]
+		if requests := m.sidebar.collectionRequests[colID]; m.sidebar.reqCursor < len(requests) {
+			return requests[m.sidebar.reqCursor]
 		}
 		return nil
 	}
@@ -245,7 +301,7 @@ func (m Model) duplicateRequest(src *domain.Request) (Model, tea.Cmd) {
 		return m.status("error", "Cannot save: no store is open"), nil
 	}
 	taken := make(map[string]bool)
-	for _, r := range m.collectionRequests[src.CollectionID] {
+	for _, r := range m.sidebar.collectionRequests[src.CollectionID] {
 		if r != nil {
 			taken[r.Name] = true
 		}
@@ -261,4 +317,14 @@ func (m Model) duplicateRequest(src *domain.Request) (Model, tea.Cmd) {
 	saved := copied
 	return m.status("success", fmt.Sprintf("Duplicated as %q", copied.Name)),
 		saveRequestCmd(m.ctx, m.writer, m.reader, &saved)
+}
+
+// collectionNamed returns the collection with exactly this name, or nil.
+func (m Model) collectionNamed(name string) *domain.Collection {
+	for _, col := range m.sidebar.collections {
+		if col != nil && col.Name == name {
+			return col
+		}
+	}
+	return nil
 }

@@ -149,6 +149,176 @@ func TestHeaderEditorRendersHeaderNotURL(t *testing.T) {
 	assert.Contains(t, out, "value-here", "header value shows in the header editor")
 }
 
+func TestScratchRequests_CreateFromSidebarSection(t *testing.T) {
+	col := &domain.Collection{Name: "API"}
+	st := tuitest.SetupStore(t, col)
+	m := tuitest.NewModel(t, st, &tuitest.MockExecutor{})
+	m = callUpdate(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	m = callUpdate(t, m, tui.CollectionsLoadedMsg([]*domain.Collection{col}))
+	assert.Contains(t, m.View(), "Scratch", "the scratch section is listed in the sidebar")
+
+	m = m.WithFocus(tui.SidebarPane).WithColCursor(1)
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
+	require.Equal(t, tui.PromptAddRequest, m.PromptMode())
+	m = m.WithPromptInputValue("loose")
+	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	require.NotNil(t, cmd)
+	_ = callUpdate(t, m, cmd())
+
+	list, err := st.ListRequests(context.Background(), "")
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Equal(t, "loose", list[0].Name)
+	assert.Empty(t, list[0].CollectionID)
+}
+
+func TestScratchRequests_MoveToAndFromCollection(t *testing.T) {
+	col := &domain.Collection{Name: "API"}
+	st := tuitest.SetupStore(t, col)
+	req := &domain.Request{Name: "Ping", Method: "GET", URL: "https://example.com"}
+	tuitest.SeedRequests(t, st, col.ID, req)
+	ctx := context.Background()
+
+	m := tuitest.NewModel(t, st, &tuitest.MockExecutor{})
+	m = callUpdate(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	m = callUpdate(t, m, tui.CollectionsLoadedMsg([]*domain.Collection{col}))
+	m = callUpdate(t, m, tui.RequestsLoadedMsg(col.ID, []*domain.Request{req}))
+	m = m.WithActiveRequest(req).WithFocus(tui.RequestPane)
+
+	// Blank input moves the request out of its collection.
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("v")})
+	require.Equal(t, tui.PromptMoveRequest, m.PromptMode())
+	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	require.NotNil(t, cmd)
+	m = callUpdate(t, m, cmd())
+	assert.Equal(t, tui.NormalMode, m.Mode(), "the prompt closes after the move")
+	assert.Contains(t, m.StatusSuccess(), `Moved "Ping" to no collection`)
+	got, err := st.GetRequest(ctx, req.ID)
+	require.NoError(t, err)
+	assert.Empty(t, got.CollectionID)
+	inCol, err := st.ListRequests(ctx, col.ID)
+	require.NoError(t, err)
+	assert.Empty(t, inCol)
+
+	// A collection name files the request back into that collection.
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("v")})
+	m = m.WithPromptInputValue("API")
+	m, cmd = callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	require.NotNil(t, cmd)
+	m = callUpdate(t, m, cmd())
+	assert.Contains(t, m.StatusSuccess(), `Moved "Ping" to "API"`)
+	got, err = st.GetRequest(ctx, req.ID)
+	require.NoError(t, err)
+	assert.Equal(t, col.ID, got.CollectionID)
+}
+
+func TestScratchRequests_MoveRejectsUnknownCollection(t *testing.T) {
+	req := &domain.Request{ID: "r1", Name: "Ping", Method: "GET", URL: "https://example.com"}
+	m := newModel(defaultConfig()).WithFocus(tui.RequestPane).WithActiveRequest(req)
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("v")})
+	m = m.WithPromptInputValue("Nope")
+	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	assert.Nil(t, cmd)
+	assert.Equal(t, `No collection named "Nope"`, m.StatusErr())
+}
+
+func TestScratchRequests_SendUsesGlobalOnly(t *testing.T) {
+	st := tuitest.SetupStore(t)
+	ctx := context.Background()
+	req := &domain.Request{Name: "loose", Method: "GET", URL: "https://example.com/ping"}
+	require.NoError(t, st.SaveRequest(ctx, req))
+
+	m := tuitest.NewModel(t, st, &tuitest.MockExecutor{})
+	m = callUpdate(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	m = m.WithActiveRequest(req).WithFocus(tui.RequestPane)
+	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("s")})
+	require.NotNil(t, cmd, "a scratch request can be sent")
+	m = callUpdate(t, m, cmd())
+	assert.Empty(t, m.StatusErr(), "sending does not fail on the missing collection")
+	require.NotNil(t, m.Response())
+}
+
+func typeRunes(t *testing.T, m tui.Model, s string) tui.Model {
+	t.Helper()
+	for _, r := range s {
+		m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	return m
+}
+
+func extractTestModel() tui.Model {
+	return newModel(defaultConfig()).
+		WithFocus(tui.RequestPane).
+		WithActiveRequest(&domain.Request{
+			ID: "r1", Name: "login", Method: "POST", URL: "https://api.example.test/login",
+		})
+}
+
+func TestExtractEditorAddsRuleAndSaves(t *testing.T) {
+	m := extractTestModel()
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("V")})
+	require.Equal(t, tui.ExtractField, m.ActiveField())
+
+	m = typeRunes(t, m, "a") // add a row
+	require.True(t, m.ExtractEditing())
+	m = typeRunes(t, m, "token")
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = typeRunes(t, m, "$.session.token")
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	require.False(t, m.ExtractEditing())
+	require.Len(t, m.ExtractRules(), 1)
+	assert.Equal(t, "token", m.ExtractRules()[0].Variable)
+	assert.Equal(t, domain.ExtractFromBody, m.ExtractRules()[0].Source)
+
+	m2, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	assert.NotNil(t, cmd, "saving the list persists the request")
+	assert.Equal(t, tui.NoneField, m2.ActiveField())
+	require.NotNil(t, m2.ActiveRequest())
+	assert.Equal(t, domain.EncodeExtractions([]domain.Extraction{
+		{Variable: "token", Source: domain.ExtractFromBody, Path: "$.session.token"},
+	}), m2.ActiveRequest().Extractions)
+}
+
+func TestExtractEditorRejectsInvalidRowAndKeepsItOpen(t *testing.T) {
+	m := extractTestModel()
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("V")})
+	m = typeRunes(t, m, "a")
+	m = typeRunes(t, m, "tok")
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = typeRunes(t, m, "$[")
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+
+	assert.True(t, m.ExtractEditing(), "an invalid row stays open")
+	assert.NotEmpty(t, m.ExtractError())
+}
+
+func TestExtractEditorEscRemovesNewRow(t *testing.T) {
+	m := extractTestModel()
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("V")})
+	m = typeRunes(t, m, "a")
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+
+	assert.False(t, m.ExtractEditing())
+	assert.Empty(t, m.ExtractRules(), "cancelling a new row removes it")
+	assert.Equal(t, tui.ExtractField, m.ActiveField(), "the list stays open")
+}
+
+func TestExtractEditorEscInListDiscardsChanges(t *testing.T) {
+	m := extractTestModel()
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("V")})
+	m = typeRunes(t, m, "a")
+	m = typeRunes(t, m, "tok")
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = typeRunes(t, m, "$.tok")
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	require.Len(t, m.ExtractRules(), 1)
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+
+	assert.Equal(t, tui.NoneField, m.ActiveField())
+	assert.Empty(t, m.ExtractRules())
+	assert.Empty(t, m.ActiveRequest().Extractions, "nothing was saved")
+}
+
 func TestRequestEditors_ToggleRequestPersistsAndMarksDisabled(t *testing.T) {
 	col := &domain.Collection{Name: "API"}
 	st := tuitest.SetupStore(t, col)
@@ -200,8 +370,8 @@ func TestRequestEditors_ToggleFromSidebarMarksListedRequest(t *testing.T) {
 	m = callUpdate(t, m, tui.CollectionsLoadedMsg([]*domain.Collection{col}))
 	m = callUpdate(t, m, tui.RequestsLoadedMsg(col.ID, []*domain.Request{req}))
 	require.True(t, m.IsExpanded(col.ID), "the first collection opens on load")
+	// Loading the collection selects its first request, so j would move past it.
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("1")})
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("j")})
 	require.Equal(t, 0, m.ReqCursor(), "the first request is selected in the sidebar")
 
 	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("T")})
@@ -313,8 +483,8 @@ func TestRequestEditors_DuplicateFromSidebarCopiesSelectedRequest(t *testing.T) 
 	m = callUpdate(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
 	m = callUpdate(t, m, tui.CollectionsLoadedMsg([]*domain.Collection{col}))
 	m = callUpdate(t, m, tui.RequestsLoadedMsg(col.ID, []*domain.Request{src}))
+	// Loading the collection selects its first request, so j would move past it.
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("1")})
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("j")})
 	require.Equal(t, 0, m.ReqCursor(), "the first request is selected in the sidebar")
 
 	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c")})
@@ -326,4 +496,158 @@ func TestRequestEditors_DuplicateFromSidebarCopiesSelectedRequest(t *testing.T) 
 	require.NoError(t, err)
 	assert.Len(t, list, 2)
 	assert.Contains(t, m.View(), "Ping copy")
+}
+
+func TestAssertEditorAddsRuleAndSaves(t *testing.T) {
+	m := extractTestModel()
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("A")})
+	require.Equal(t, tui.AssertField, m.ActiveField())
+
+	m = typeRunes(t, m, "a")
+	require.True(t, m.AssertEditing())
+	m = typeRunes(t, m, "status = 200")
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	require.False(t, m.AssertEditing())
+	require.Len(t, m.AssertRules(), 1)
+	assert.Equal(t, domain.AssertStatus, m.AssertRules()[0].Kind)
+
+	m2, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	assert.NotNil(t, cmd, "saving the list persists the request")
+	assert.Equal(t, tui.NoneField, m2.ActiveField())
+	assert.Equal(t, domain.EncodeAssertions([]domain.Assertion{
+		{Kind: domain.AssertStatus, Op: "=", Value: "200"},
+	}), m2.ActiveRequest().Assertions)
+}
+
+func TestAssertEditorRejectsInvalidRowAndKeepsItOpen(t *testing.T) {
+	m := extractTestModel()
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("A")})
+	m = typeRunes(t, m, "a")
+	m = typeRunes(t, m, "status = 99")
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+
+	assert.True(t, m.AssertEditing(), "an invalid row stays open")
+	assert.NotEmpty(t, m.AssertError())
+}
+
+func TestAssertEditorEscRemovesNewRow(t *testing.T) {
+	m := extractTestModel()
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("A")})
+	m = typeRunes(t, m, "a")
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+
+	assert.False(t, m.AssertEditing())
+	assert.Empty(t, m.AssertRules())
+	assert.Equal(t, tui.AssertField, m.ActiveField())
+}
+
+func TestAssertEditorEscInListDiscardsChanges(t *testing.T) {
+	m := extractTestModel()
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("A")})
+	m = typeRunes(t, m, "a")
+	m = typeRunes(t, m, "time < 1s")
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	require.Len(t, m.AssertRules(), 1)
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+
+	assert.Equal(t, tui.NoneField, m.ActiveField())
+	assert.Empty(t, m.ActiveRequest().Assertions, "nothing was saved")
+}
+
+func TestScriptEditorSavesBothPhasesAndSwitches(t *testing.T) {
+	m := extractTestModel()
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("J")})
+	require.Equal(t, tui.ScriptField, m.ActiveField())
+	require.Equal(t, 0, m.ScriptPhase())
+
+	m = typeRunes(t, m, "req.method = 'PUT';")
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	require.Equal(t, 1, m.ScriptPhase())
+	assert.Equal(t, "", m.ScriptText(), "the post-response script starts empty")
+	m = typeRunes(t, m, "assert(res.status === 200, 'ok');")
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	assert.Equal(
+		t,
+		"req.method = 'PUT';",
+		m.ScriptText(),
+		"switching back shows the pre-request text",
+	)
+
+	m2, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	assert.NotNil(t, cmd, "saving persists the request")
+	assert.Equal(t, tui.NoneField, m2.ActiveField())
+	require.NotNil(t, m2.ActiveRequest())
+	assert.Equal(t, "req.method = 'PUT';", m2.ActiveRequest().PreScript)
+	assert.Equal(t, "assert(res.status === 200, 'ok');", m2.ActiveRequest().PostScript)
+}
+
+func TestScriptEditorEscDiscardsChanges(t *testing.T) {
+	m := extractTestModel()
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("J")})
+	m = typeRunes(t, m, "console.log('x');")
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+
+	assert.Equal(t, tui.NoneField, m.ActiveField())
+	assert.Empty(t, m.ActiveRequest().PreScript)
+	assert.Empty(t, m.ActiveRequest().PostScript)
+}
+
+func graphQLStored(t *testing.T, query, variables string) string {
+	t.Helper()
+	stored, err := domain.MarshalGraphQLBody(domain.GraphQLBody{Query: query, Variables: variables})
+	require.NoError(t, err)
+	return stored
+}
+
+func TestGraphQLBody_EditorShowsQueryAndVariablesAndSaves(t *testing.T) {
+	req := &domain.Request{
+		URL:      "https://api.test/graphql",
+		Body:     graphQLStored(t, "{ user { id } }", `{"id":"1"}`),
+		BodyType: domain.BodyTypeGraphQL,
+	}
+	m, st := bodyFormTestModel(t, req)
+
+	assert.Contains(t, m.View(), "{ user { id } }")
+	assert.Contains(t, m.View(), domain.GraphQLVariablesSeparator)
+
+	m = callUpdate(t, m, bodyFormKey('b'))
+	require.Equal(t, tui.BodyField, m.ActiveField())
+	m = bodyFormType(t, m, "Z")
+	_, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	require.NotNil(t, cmd)
+	cmd()
+
+	body, err := domain.ParseGraphQLBody(savedRequest(t, st, req.ID).Body)
+	require.NoError(t, err)
+	assert.Equal(t, "{ user { id } }", body.Query)
+	assert.Equal(t, `{"id":"1"}Z`, body.Variables)
+}
+
+func TestGraphQLBody_EscDiscardsAndQueryOnlyHasNoSeparator(t *testing.T) {
+	req := &domain.Request{
+		URL:      "https://api.test/graphql",
+		Body:     graphQLStored(t, "{ me { id } }", ""),
+		BodyType: domain.BodyTypeGraphQL,
+	}
+	m, st := bodyFormTestModel(t, req)
+
+	m = callUpdate(t, m, bodyFormKey('b'))
+	assert.NotContains(t, m.View(), domain.GraphQLVariablesSeparator)
+	m = bodyFormType(t, m, "QQ")
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	assert.Equal(t, tui.NoneField, m.ActiveField())
+	assert.Equal(t, graphQLStored(t, "{ me { id } }", ""), savedRequest(t, st, req.ID).Body)
+}
+
+func TestGraphQLBody_InvalidStoredBodyRefused(t *testing.T) {
+	req := &domain.Request{
+		URL:      "https://api.test/graphql",
+		Body:     "{bad",
+		BodyType: domain.BodyTypeGraphQL,
+	}
+	m, _ := bodyFormTestModel(t, req)
+
+	m = callUpdate(t, m, bodyFormKey('b'))
+	assert.Equal(t, tui.NoneField, m.ActiveField())
+	assert.Contains(t, m.StatusErr(), "GraphQL body is not valid")
 }

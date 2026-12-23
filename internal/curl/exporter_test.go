@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/crazy-vedic/quark/internal/curl"
@@ -74,6 +75,14 @@ func TestExportRequest(t *testing.T) {
 			want: "curl -X 'GET' -u 'api:p'\\''ass' 'https://example.test'",
 		},
 		{
+			name: "digest authorization",
+			request: &domain.Request{
+				URL: "https://example.test", AuthType: domain.AuthTypeDigest,
+				AuthConfig: `{"username":"api","password":"pw"}`,
+			},
+			want: "curl -X 'GET' --digest -u 'api:pw' 'https://example.test'",
+		},
+		{
 			name: "API key defaults to header",
 			request: &domain.Request{
 				URL: "https://example.test", AuthType: domain.AuthTypeAPIKey,
@@ -120,10 +129,10 @@ func TestExportRequest(t *testing.T) {
 			name: "unsupported authorization type",
 			request: &domain.Request{
 				URL:        "https://example.test",
-				AuthType:   "digest",
+				AuthType:   "ntlm",
 				AuthConfig: `{}`,
 			},
-			wantErr: `unsupported authorization type "digest"`,
+			wantErr: `unsupported authorization type "ntlm"`,
 		},
 	}
 
@@ -179,6 +188,112 @@ func TestExportRequest_RoundTripsImportedHeaders(t *testing.T) {
 	require.Equal(t, "curl -X 'GET' -H 'Accept: application/json' 'https://example.test'", got)
 }
 
+func TestExportRequest_WritesRequestOptionsAndRoundTrips(t *testing.T) {
+	follow := true
+	req := &domain.Request{
+		Method:  "GET",
+		URL:     "https://api.example.com/items",
+		Headers: "{}",
+		Options: domain.RequestOptions{
+			TimeoutMS:       2500,
+			FollowRedirects: &follow,
+			MaxRedirects:    intPtrForExport(4),
+			Proxy:           "http://proxy.internal:3128",
+			SkipTLSVerify:   true,
+		},
+	}
+	command, err := curl.ExportRequest(req)
+	require.NoError(t, err)
+	require.Contains(t, command, "-k")
+	require.Contains(t, command, "-L")
+	require.Contains(t, command, "--max-redirs 4")
+	require.Contains(t, command, "--max-time 2.5")
+	require.Contains(t, command, "-x 'http://proxy.internal:3128'")
+
+	parsed, err := curl.NewImporter().Parse(strings.NewReader(command))
+	require.NoError(t, err)
+	assert.Equal(t, req.Options.TimeoutMS, parsed.Options.TimeoutMS)
+	assert.True(t, parsed.Options.SkipTLSVerify)
+	require.NotNil(t, parsed.Options.FollowRedirects)
+	assert.True(t, *parsed.Options.FollowRedirects)
+	require.NotNil(t, parsed.Options.MaxRedirects)
+	assert.Equal(t, 4, *parsed.Options.MaxRedirects)
+	assert.Equal(t, req.Options.Proxy, parsed.Options.Proxy)
+}
+
+func TestExportRequest_NoRedirectsStaysNoRedirects(t *testing.T) {
+	off := false
+	req := &domain.Request{
+		Method:  "GET",
+		URL:     "https://api.example.com/items",
+		Headers: "{}",
+		Options: domain.RequestOptions{FollowRedirects: &off},
+	}
+	command, err := curl.ExportRequest(req)
+	require.NoError(t, err)
+
+	parsed, err := curl.NewImporter().Parse(strings.NewReader(command))
+	require.NoError(t, err)
+	require.NotNil(t, parsed.Options.MaxRedirects)
+	assert.Zero(t, *parsed.Options.MaxRedirects,
+		"the exported form must follow no redirects, as the saved request did")
+}
+
+func TestExportRequest_DefaultRequestHasNoOptionFlags(t *testing.T) {
+	command, err := curl.ExportRequest(&domain.Request{
+		Method:  "GET",
+		URL:     "https://api.example.com",
+		Headers: "{}",
+	})
+	require.NoError(t, err)
+	for _, flag := range []string{" -k", " -L", "--max-redirs", "--max-time", " -x "} {
+		require.NotContains(t, command, flag)
+	}
+}
+
+func intPtrForExport(v int) *int { return &v }
+
+func TestExportRequest_BodyTypes(t *testing.T) {
+	t.Parallel()
+
+	form := &domain.Request{
+		Method:   "POST",
+		URL:      "https://example.test/token",
+		Body:     "grant_type=client+credentials&token={{tok}}",
+		BodyType: domain.BodyTypeFormURLEncoded,
+	}
+	got, err := curl.ExportRequest(form)
+	require.NoError(t, err)
+	assert.Contains(t, got, `-H 'Content-Type: application/x-www-form-urlencoded'`)
+	assert.Contains(t, got, `--data-raw 'grant_type=client+credentials&token={{tok}}'`)
+
+	none := &domain.Request{
+		Method:   "POST",
+		URL:      "https://example.test/",
+		Body:     "stale",
+		BodyType: domain.BodyTypeNone,
+	}
+	got, err = curl.ExportRequest(none)
+	require.NoError(t, err)
+	assert.NotContains(t, got, "--data-raw")
+	assert.NotContains(t, got, "Content-Type")
+
+	jsonBody := &domain.Request{
+		Method:   "POST",
+		URL:      "https://example.test/",
+		Headers:  `{"Content-Type":["application/vnd.api+json"]}`,
+		Body:     `{"a":1}`,
+		BodyType: domain.BodyTypeJSON,
+	}
+	got, err = curl.ExportRequest(jsonBody)
+	require.NoError(t, err)
+	assert.Contains(t, got, `application/vnd.api+json`)
+	assert.NotContains(t, got, "Content-Type: application/json")
+
+	_, err = curl.ExportRequest(&domain.Request{URL: "https://example.test/", BodyType: "xml"})
+	assert.ErrorContains(t, err, `unsupported body type "xml"`)
+}
+
 func TestExportRequest_FileRefsAndEscapes(t *testing.T) {
 	base := t.TempDir()
 	got, err := curl.ExportRequest(&domain.Request{
@@ -199,4 +314,56 @@ func TestExportRequest_FileRefsAndEscapes(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Contains(t, literal, `--data-raw '@channel deploy done'`)
+}
+
+func TestExportRequest_GraphQLBody(t *testing.T) {
+	t.Parallel()
+
+	body, err := domain.MarshalGraphQLBody(
+		domain.GraphQLBody{Query: "{ me { id } }", Variables: `{"a":1}`},
+	)
+	require.NoError(t, err)
+	got, err := curl.ExportRequest(&domain.Request{
+		Method:   "POST",
+		URL:      "https://example.test/graphql",
+		Body:     body,
+		BodyType: domain.BodyTypeGraphQL,
+	})
+	require.NoError(t, err)
+	assert.Equal(t,
+		`curl -X 'POST' -H 'Content-Type: application/json' `+
+			`--data-raw '{"query":"{ me { id } }","variables":{"a":1}}' 'https://example.test/graphql'`,
+		got)
+}
+
+func TestExportRequest_MultipartParts(t *testing.T) {
+	t.Parallel()
+
+	body, err := domain.MarshalMultipartParts([]domain.MultipartPart{
+		{Name: "title", Value: "@literal"},
+		{Name: "upload", File: "/data/doc.txt", Filename: "doc.txt", ContentType: "text/plain"},
+	})
+	require.NoError(t, err)
+	req := &domain.Request{
+		Method:   "POST",
+		URL:      "https://example.test/upload",
+		Headers:  `{"Content-Type":["multipart/form-data; boundary=stale"],"X-Trace":["1"]}`,
+		Body:     body,
+		BodyType: domain.BodyTypeMultipart,
+	}
+	got, err := curl.ExportRequest(req)
+	require.NoError(t, err)
+	assert.Equal(t,
+		`curl -X 'POST' -H 'X-Trace: 1' --form-string 'title=@literal' `+
+			`-F 'upload=@/data/doc.txt;type=text/plain;filename=doc.txt' 'https://example.test/upload'`,
+		got)
+
+	_, err = curl.ExportRequest(
+		&domain.Request{
+			URL:      "https://example.test/",
+			BodyType: domain.BodyTypeMultipart,
+			Body:     "x",
+		},
+	)
+	assert.ErrorContains(t, err, "export multipart body")
 }

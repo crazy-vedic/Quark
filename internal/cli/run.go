@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -52,6 +53,10 @@ func NewRunCmd(st RunStore, e *exec.Executor) *cobra.Command {
 					if err != nil {
 						return fmt.Errorf("run: %w", err)
 					}
+					found, err = exec.ApplyCollectionDefaults(ctx, st, found)
+					if err != nil {
+						return fmt.Errorf("run: collection defaults: %w", err)
+					}
 					colEnv, globalEnv, err := resolveRunEnvironments(
 						ctx,
 						st,
@@ -71,11 +76,7 @@ func NewRunCmd(st RunStore, e *exec.Executor) *cobra.Command {
 					if err != nil {
 						return fmt.Errorf("run: interpolate: %w", err)
 					}
-					result, err := e.Execute(ctx, prepared)
-					if err != nil {
-						return fmt.Errorf("run: execute: %w", err)
-					}
-					return finishRun(cmd, prepared, result, verbose, fail, out)
+					return executeRun(cmd, e, prepared, verbose, fail, out)
 				}
 			}
 			parts := strings.SplitN(args[0], "/", 2)
@@ -126,6 +127,10 @@ func NewRunCmd(st RunStore, e *exec.Executor) *cobra.Command {
 				return fmt.Errorf("run: %w", err)
 			}
 
+			found, err = exec.ApplyCollectionDefaults(ctx, st, found)
+			if err != nil {
+				return fmt.Errorf("run: collection defaults: %w", err)
+			}
 			colEnv, globalEnv, err := resolveRunEnvironments(ctx, st, collectionID, envName)
 			if err != nil {
 				return fmt.Errorf("run: resolve environments: %w", err)
@@ -141,12 +146,7 @@ func NewRunCmd(st RunStore, e *exec.Executor) *cobra.Command {
 				return fmt.Errorf("run: interpolate: %w", err)
 			}
 
-			result, err := e.Execute(ctx, prepared)
-			if err != nil {
-				return fmt.Errorf("run: execute: %w", err)
-			}
-
-			return finishRun(cmd, prepared, result, verbose, fail, out)
+			return executeRun(cmd, e, prepared, verbose, fail, out)
 		},
 	}
 	cmd.ValidArgsFunction = CompleteRequestPaths(st.ListCollections, st.ListRequests)
@@ -243,16 +243,86 @@ func parseRunOverrides(
 	return positionals, named, nil
 }
 
+// executeRun sends the request. A text/event-stream response is written to
+// stdout event by event as it arrives (one data payload per line); Ctrl+C
+// ends the stream and still prints the summary. Other responses are printed
+// once complete.
+func executeRun(
+	cmd *cobra.Command,
+	e *exec.Executor,
+	req *domain.Request,
+	verbose, fail bool,
+	runOut runOutput,
+) error {
+	logs := exec.NewScriptLog()
+	ctx := exec.WithScriptLog(cmd.Context(), logs)
+	if runOut.file != "" || runOut.include {
+		// -o and -i shape the response as a whole, so they wait for it.
+		result, err := e.Execute(ctx, req)
+		if err != nil {
+			return fmt.Errorf("run: execute: %w", err)
+		}
+		return finishRun(cmd, req, result, logs.Lines(), verbose, fail, runOut)
+	}
+	out, errOut := cmd.OutOrStdout(), cmd.ErrOrStderr()
+	streamed := false
+	var writeErr error
+	result, err := e.ExecuteStream(ctx, req, exec.StreamHandler{
+		OnOpen: func(opened *exec.ExecuteResult) {
+			streamed = true
+			if verbose {
+				printRequestDetails(errOut, req)
+				printResponseDetails(errOut, opened)
+			}
+			fmt.Fprintf(errOut, "Status: %s (streaming events; Ctrl+C to stop)\n", opened.Status)
+		},
+		OnEvent: func(event exec.SSEEvent) {
+			if writeErr != nil {
+				return
+			}
+			if verbose && (event.Type != "" || event.ID != "") {
+				fmt.Fprintf(errOut, "event: %s id: %s\n",
+					safeText(errOut, event.Type), safeText(errOut, event.ID))
+			}
+			_, writeErr = fmt.Fprintln(out, safeText(out, event.Data))
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("run: execute: %w", err)
+	}
+	if !streamed {
+		return finishRun(cmd, req, result, logs.Lines(), verbose, fail, runOut)
+	}
+	defer func() { _ = result.Cleanup() }()
+	if writeErr != nil {
+		return fmt.Errorf("run: write event: %w", writeErr)
+	}
+	fmt.Fprintf(errOut, "Size:   %d bytes\nTime:   %v\n",
+		result.Size, result.Duration.Round(time.Millisecond))
+	if fail && result.StatusCode >= 400 {
+		return fmt.Errorf("run: HTTP %s", result.Status)
+	}
+	return nil
+}
+
 // finishRun prints the result and, with --fail, turns an HTTP error status into
 // a command error so scripts and CI can detect it.
 func finishRun(
 	cmd *cobra.Command,
 	req *domain.Request,
 	result *exec.ExecuteResult,
+	logs []string,
 	verbose, fail bool,
 	out runOutput,
 ) error {
+	printScriptLogs(cmd.ErrOrStderr(), logs)
 	if err := printRunOutput(cmd, req, result, verbose, out); err != nil {
+		return err
+	}
+	if err := assertionsError(result.Assertions); err != nil {
+		return err
+	}
+	if err := scriptChecksError(result.ScriptChecks); err != nil {
 		return err
 	}
 	if fail && result.StatusCode >= 400 {

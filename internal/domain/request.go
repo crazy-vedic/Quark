@@ -18,8 +18,15 @@ type Request struct {
 	URL          string
 	Headers      string // JSON object: {"Key": "Value"}
 	AuthType     string
-	AuthConfig   string // JSON object keyed by auth type needs
+	AuthConfig   string         // JSON object keyed by auth type needs
+	Options      RequestOptions // per-request timeout, redirects, proxy, TLS verification
 	Body         string
+	BodyType     string // one of the BodyType constants; "" means raw
+	Extractions  string // JSON array of Extraction; "" or "[]" means none
+	Params       string // JSON RequestParams: editor state the URL cannot hold
+	Assertions   string // JSON array of Assertion; "" or "[]" means none
+	PreScript    string // JavaScript run before the request is sent; "" means none
+	PostScript   string // JavaScript run after the response; "" means none
 	SortOrder    int
 	// Disabled marks a request the user switched off. It stays in its
 	// collection, but `quark run`, scheduled runs and the TUI refuse to send

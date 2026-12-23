@@ -158,13 +158,24 @@ func runWithArgs(args []string) error {
 		if err != nil {
 			return nil, fmt.Errorf("configure HTTP transport: %w", err)
 		}
-		executor := exec.New(httpTransport,
+		scripts := exec.NewScriptHook(st)
+		executorOpts := []exec.Option{
 			exec.WithTimeout(cfg.Timeout()),
 			exec.WithRedirects(cfg.HTTP.FollowRedirects, cfg.HTTP.MaxRedirects),
 			exec.WithMaxDownload(cfg.MaxDownload()),
 			exec.WithExecutionWriter(st),
 			exec.WithFileBaseDir(configDir),
-		)
+			exec.WithPreRequestHooks([]exec.PreRequestHook{scripts}),
+			exec.WithPostResponseHooks([]exec.PostResponseHook{
+				exec.NewExtractionHook(st),
+				exec.NewAssertionHook(),
+				scripts,
+			}),
+		}
+		if cfg.HTTP.CookieJar {
+			executorOpts = append(executorOpts, exec.WithCookieJar(exec.NewSessionJar()))
+		}
+		executor := exec.New(httpTransport, executorOpts...)
 		importer := curl.NewImporter()
 		searcher := search.New(st)
 
@@ -187,6 +198,7 @@ func runWithArgs(args []string) error {
 	root.AddCommand(lazyRequestCmd(runtimeOnce))
 	root.AddCommand(lazyRunCmd(runtimeOnce))
 	root.AddCommand(lazyHistoryCmd(runtimeOnce))
+	root.AddCommand(lazyTestCmd(runtimeOnce))
 	root.AddCommand(lazySearchCmd(runtimeOnce))
 	root.AddCommand(lazyScheduleCmd(runtimeOnce))
 	root.AddCommand(lazyImportCmd(runtimeOnce))
@@ -382,6 +394,7 @@ func launchTUI(
 		Reader:             st,
 		Writer:             st,
 		ColWriter:          st,
+		CollectionDefaults: st,
 		ExecutionReader:    st,
 		Executor:           executor,
 		Searcher:           searcher,

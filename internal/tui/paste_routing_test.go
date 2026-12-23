@@ -316,6 +316,12 @@ var routingCases = []routeCase{
 		value:   tui.Model.ImportInputValue,
 	},
 	{
+		name:    "ws.input",
+		open:    func(*testing.T) tui.Model { return pasteFixture("").WithWSInputEdit("") },
+		deliver: deliver,
+		value:   tui.Model.WSInputValue,
+	},
+	{
 		name:    "headerKeyInput",
 		open:    func(*testing.T) tui.Model { return pasteFixture("").WithHeaderPairEdit("", "") },
 		deliver: deliver,
@@ -326,6 +332,32 @@ var routingCases = []routeCase{
 		open:    openHeaderValueByTab,
 		deliver: deliver,
 		value:   tui.Model.HeaderValueValue,
+	},
+	{
+		name:    "extract.varInput",
+		open:    func(*testing.T) tui.Model { return pasteFixture("").WithExtractRowEdit("", "") },
+		deliver: deliver,
+		value:   tui.Model.ExtractVarValue,
+	},
+	{
+		name: "extract.srcInput",
+		open: func(*testing.T) tui.Model {
+			return pasteFixture("").WithExtractRowEdit("", "").WithExtractSourceFocused()
+		},
+		deliver: deliver,
+		value:   tui.Model.ExtractSourceValue,
+	},
+	{
+		name:    "assert.input",
+		open:    func(*testing.T) tui.Model { return pasteFixture("").WithAssertRowEdit("") },
+		deliver: deliver,
+		value:   tui.Model.AssertInputValue,
+	},
+	{
+		name:    "scripts.area",
+		open:    func(*testing.T) tui.Model { return pasteFixture("").WithScriptEdit("") },
+		deliver: deliver,
+		value:   tui.Model.ScriptText,
 	},
 	{
 		name:    "authEditor.tokenInput",
@@ -408,6 +440,30 @@ var routingCases = []routeCase{
 		open:    func(*testing.T) tui.Model { return pasteFixture("").WithEnvKeyEdit("") },
 		deliver: deliver,
 		value:   tui.Model.EnvKeyValue,
+	},
+	{
+		name: "optionsEditor.timeoutInput",
+		open: func(*testing.T) tui.Model {
+			return pasteFixture("").WithOptionsFieldEdit(tui.OptionRowTimeout, "")
+		},
+		deliver: deliver,
+		value:   tui.Model.OptionsTimeoutValue,
+	},
+	{
+		name: "optionsEditor.maxRedirectsInput",
+		open: func(*testing.T) tui.Model {
+			return pasteFixture("").WithOptionsFieldEdit(tui.OptionRowMaxRedirects, "")
+		},
+		deliver: deliver,
+		value:   tui.Model.OptionsMaxRedirectsValue,
+	},
+	{
+		name: "optionsEditor.proxyInput",
+		open: func(*testing.T) tui.Model {
+			return pasteFixture("").WithOptionsFieldEdit(tui.OptionRowProxy, "")
+		},
+		deliver: deliver,
+		value:   tui.Model.OptionsProxyValue,
 	},
 }
 

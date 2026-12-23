@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -44,11 +45,14 @@ type UI struct {
 	LastRequestID string `toml:"last_request_id,omitempty"` // last request opened in the TUI
 }
 
-// HTTP configures request defaults.
+// HTTP configures request defaults. CookieJar, when true, keeps cookies set by
+// responses for the life of the TUI process and sends them on later requests.
+// The jar is never written to disk.
 type HTTP struct {
 	Timeout         duration `toml:"timeout"`
 	FollowRedirects bool     `toml:"follow_redirects"`
 	MaxRedirects    int      `toml:"max_redirects"`
+	CookieJar       bool     `toml:"cookie_jar"`
 	// MaxDownload caps the size of one response body. 0 means no limit.
 	MaxDownload        ByteSize            `toml:"max_download"`
 	ClientCertificates []ClientCertificate `toml:"client_certificates"`
@@ -251,6 +255,9 @@ func LoadWithWarnings(configDir string) (Config, []string, error) {
 	if md.IsDefined("http", "max_redirects") {
 		cfg.HTTP.MaxRedirects = override.HTTP.MaxRedirects
 	}
+	if md.IsDefined("http", "cookie_jar") {
+		cfg.HTTP.CookieJar = override.HTTP.CookieJar
+	}
 	if md.IsDefined("http", "max_download") {
 		cfg.HTTP.MaxDownload = override.HTTP.MaxDownload
 	}
@@ -376,6 +383,11 @@ func validMethod(s string) bool {
 	}
 	return true
 }
+
+// saveMu serializes the read-modify-write cycles below. The TUI runs some
+// saves in background commands, so two of them must not interleave and drop
+// each other's changes.
+var saveMu sync.Mutex
 
 // SaveLastRequestID persists the request opened most recently in the TUI,
 // preserving all other config.toml sections and values.
@@ -528,6 +540,8 @@ func (c *configChange) setArrayTable(entries [][]field, path ...string) {
 // (a layout the line editor does not handle, such as a table defined by dotted
 // keys), the whole document is re-encoded instead.
 func updateConfig(configDir string, change func(*configChange)) error {
+	saveMu.Lock()
+	defer saveMu.Unlock()
 	if err := os.MkdirAll(configDir, 0o700); err != nil {
 		return err
 	}

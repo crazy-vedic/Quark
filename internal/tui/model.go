@@ -55,7 +55,10 @@ const (
 	scheduleMode
 	clientCertMode
 	postmanImportMode
+	wsMode
 	overdueRunsMode
+	jumpMode
+	collectionSettingsMode
 )
 
 // promptType identifies which collection prompt is active.
@@ -70,6 +73,7 @@ const (
 	promptDeleteRequestConfirm
 	promptAddRequest
 	promptAddEnv
+	promptMoveRequest
 )
 
 const deleteToken = "delete"
@@ -93,7 +97,14 @@ const (
 	bodyField
 	headersField
 	authField
+	paramsField // query params; shares the header pair editor state
 	methodField
+	extractField
+	pathField // URL path placeholder values; shares the header pair editor state
+	assertField
+	scriptField
+	bodyFormField // form-urlencoded body rows; shares the header pair editor state
+	optionsField
 )
 
 // responseTabID identifies which tab is active in the response pane.
@@ -111,6 +122,7 @@ const (
 type httpResponseMsg struct {
 	requestID string
 	result    *exec.ExecuteResult
+	logs      []string // console.log lines from the request's scripts
 }
 
 // httpErrMsg is sent when an HTTP request fails.
@@ -126,6 +138,17 @@ type collectionsLoadedMsg struct{ collections []*domain.Collection }
 type requestsLoadedMsg struct {
 	collectionID string
 	requests     []*domain.Request
+}
+
+// requestMovedMsg reports a request saved under a new collection, with the
+// refreshed request lists of both the old and the new collection.
+type requestMovedMsg struct {
+	requestID    string
+	from, to     string
+	toLabel      string
+	name         string
+	fromRequests []*domain.Request
+	toRequests   []*domain.Request
 }
 
 // lastRequestLoadedMsg carries the request remembered from the previous TUI session.
@@ -222,6 +245,8 @@ type Model struct {
 	reader          store.RequestReader
 	writer          store.RequestWriter
 	colWriter       store.CollectionWriter // for add/rename/delete collections
+	collDefaults    store.CollectionDefaultsWriter
+	collSettings    collectionSettings
 	executionReader store.ExecutionReader
 	executor        RequestExecutor // narrow interface; *exec.Executor satisfies this
 	searcher        RequestSearcher // narrow interface; *search.Searcher satisfies this
@@ -253,6 +278,9 @@ type Model struct {
 	forceDim      DimMode // DimAuto = choose from size; otherwise force that tier
 	stickyDim     DimMode // last auto-selected tier (DimAuto = unset); hysteresis sticky
 
+	// configSaving is true while a config.toml write runs in a tea.Cmd.
+	configSaving bool
+
 	// --- Help overlay editor state ---
 	helpCursor       int
 	helpEditState    helpEditState
@@ -261,17 +289,8 @@ type Model struct {
 	helpScrollOffset int
 	helpSearch       bool
 
-	// --- Sidebar state ---
-	collections   []*domain.Collection
-	colCursor     int
-	expanded      map[string]bool // collectionID → expanded
-	requests      []*domain.Request
-	reqCursor     int
-	sidebarOffset int // BUG-011: scroll offset for long collection lists
-	// collectionRequests stores loaded requests for all expanded collections.
-	// Key is collection ID; value is the list of requests.
-	collectionRequests      map[string][]*domain.Request
-	initialSelectionPending bool
+	// --- Sidebar state (collection tree, cursor, scroll) ---
+	sidebar sidebarState
 
 	// --- Request pane state ---
 	activeRequest *domain.Request // currently selected request (template)
@@ -296,6 +315,7 @@ type Model struct {
 	viewerLastMatch     int
 	viewerMatches       []int
 	viewerFilter        viewerFilterState
+	jump                jumpState
 	lastTextClick       time.Time
 	lastTextClickX      int
 	lastTextClickY      int
@@ -307,6 +327,18 @@ type Model struct {
 	// --- In-flight request ---
 	cancel  context.CancelFunc
 	loading bool
+	// wsDialCtx is the context of the latest send. A WebSocket handshake that
+	// returns under another context was superseded and is closed.
+	wsDialCtx context.Context
+	// ws is the open WebSocket session shown in wsMode.
+	ws wsState
+	// streamSeq numbers dispatches so stream items from a replaced request
+	// are dropped. streaming is set while a text/event-stream response is
+	// being shown event by event; streamBody holds the events so far.
+	streamSeq    int
+	streaming    bool
+	streamEvents int
+	streamBody   []byte
 
 	// --- Error / success state ---
 	err                   error             // unexpected / fatal error
@@ -373,9 +405,14 @@ type Model struct {
 	headerPairs      []headerPair
 	headerCursor     int
 	headerEditing    bool
+	cookieEditing    bool // the header editor is editing the Cookie header's rows
 	headerKeyInput   textinput.Model
 	headerValueInput textinput.Model
 	authEditor       authEditor
+	optionsEditor    optionsEditor
+	extract          extractEditor
+	assert           assertEditor
+	scripts          scriptEditor
 
 	// --- Text selection state (keyboard and mouse) ---
 	urlSelection          textedit.Selection // selection in URL input
@@ -414,10 +451,16 @@ type Model struct {
 	resolver *keybindings.Resolver
 }
 
-// headerPair is a single key-value header entry in the header editor.
+// headerPair is a single key-value entry in the pair editor, which edits
+// both headers and query params.
 type headerPair struct {
 	Key   string
 	Value string
+	// Disabled and raw are used by the query param editor only: a disabled
+	// param stays in the list but not in the URL, and raw is its encoded
+	// segment from the URL (see domain.QueryParam.Raw).
+	Disabled bool
+	raw      string
 }
 
 type authRowID int
@@ -488,7 +531,10 @@ type Deps struct {
 	// GOOS is the platform whose key labels, default bindings and example
 	// paths the TUI shows (a runtime.GOOS value). Empty means the host
 	// platform. Tests set it to exercise other platforms.
-	GOOS string
+	// CollectionDefaults saves a collection's inherited auth and headers from
+	// the collection settings modal.
+	CollectionDefaults store.CollectionDefaultsWriter
+	GOOS               string
 	// Ctx is the root context for all background operations. If nil,
 	// context.Background() is used. Pass main.go's signal-aware context
 	// so TUI goroutines are cancelled when the process receives SIGINT/SIGTERM.
@@ -584,6 +630,7 @@ func New(deps Deps) Model {
 	bodyTA.Placeholder = "Enter request body..."
 	bodyTA.SetHeight(5)
 
+	extractVarInput, extractSrcInput := newExtractInputs()
 	headerKeyInput := textinput.New()
 	headerKeyInput.Placeholder = "Header key"
 	headerKeyInput.CharLimit = 128
@@ -602,74 +649,87 @@ func New(deps Deps) Model {
 	}
 
 	m := Model{
-		lister:                  deps.Lister,
-		reader:                  deps.Reader,
-		writer:                  deps.Writer,
-		colWriter:               deps.ColWriter,
-		executionReader:         deps.ExecutionReader,
-		executor:                deps.Executor,
-		searcher:                deps.Searcher,
-		importer:                deps.Importer,
-		postmanImporter:         deps.PostmanImporter,
-		cfg:                     deps.Config,
-		goos:                    goos,
-		ctx:                     rootCtx,
-		method:                  deps.Config.UI.DefaultMethod,
-		urlInput:                urlInput,
-		methodInput:             methodInput,
-		searchInput:             searchInput,
-		viewerFind:              viewerFind,
-		viewerFilter:            viewerFilterState{input: viewerFilterInput},
-		importName:              importName,
-		postmanPath:             postmanPath,
-		importInput:             importTA,
-		promptInput:             promptInput,
-		bodyTextarea:            bodyTA,
-		requestText:             scrollableText{cache: &scrollableTextCache{}},
-		responseText:            scrollableText{cache: &scrollableTextCache{}},
-		viewerText:              scrollableText{cache: &scrollableTextCache{}},
-		headerKeyInput:          headerKeyInput,
-		headerValueInput:        headerValueInput,
-		expanded:                make(map[string]bool),
-		collectionRequests:      make(map[string][]*domain.Request),
-		initialSelectionPending: true,
-		requestValidationErrs:   make(map[string]string),
-		reqCursor:               -1, // start on collection, not on a request
-		focus:                   sidebarPane,
-		debugLog:                deps.DebugLog,
-		timing:                  collectorOrDefault(deps.Timing),
-		configDir:               deps.ConfigDir,
-		certificateManager:      deps.CertificateManager,
-		forceDim:                deps.ForceDim,
-		resolver:                resolverOrDefault(deps.Resolver, deps.Config),
-		envReader:               deps.EnvReader,
-		envNameCache:            &envNameCache{},
-		envWriter:               deps.EnvWriter,
-		activeEnvStore:          deps.ActiveEnvStore,
-		scheduler:               deps.Scheduler,
-		activeEnv:               make(map[string]string),
-		now:                     now,
-		bodyView:                &bodyViewCache{},
-		scheduleInput:           scheduleInput,
-		clientCertHost:          clientCertHost,
-		clientCertFile:          clientCertFile,
-		clientCertType:          clientCertType,
-		clientCertKeyFile:       clientCertKeyFile,
-		clientCertCAFile:        clientCertCAFile,
-		clientCertPassword:      clientCertPassword,
-		scheduleTimerSeq:        1,
-		version:                 deps.Version,
+		lister:          deps.Lister,
+		collDefaults:    deps.CollectionDefaults,
+		reader:          deps.Reader,
+		writer:          deps.Writer,
+		colWriter:       deps.ColWriter,
+		executionReader: deps.ExecutionReader,
+		executor:        deps.Executor,
+		searcher:        deps.Searcher,
+		importer:        deps.Importer,
+		postmanImporter: deps.PostmanImporter,
+		cfg:             deps.Config,
+		goos:            goos,
+		ctx:             rootCtx,
+		method:          deps.Config.UI.DefaultMethod,
+		urlInput:        urlInput,
+		methodInput:     methodInput,
+		searchInput:     searchInput,
+		viewerFind:      viewerFind,
+		viewerFilter:    viewerFilterState{input: viewerFilterInput},
+		importName:      importName,
+		postmanPath:     postmanPath,
+		importInput:     importTA,
+		promptInput:     promptInput,
+		bodyTextarea:    bodyTA,
+		extract: extractEditor{
+			varInput: extractVarInput,
+			srcInput: extractSrcInput,
+		},
+		assert:                assertEditor{input: newAssertInput()},
+		requestText:           scrollableText{cache: &scrollableTextCache{}},
+		responseText:          scrollableText{cache: &scrollableTextCache{}},
+		viewerText:            scrollableText{cache: &scrollableTextCache{}},
+		headerKeyInput:        headerKeyInput,
+		headerValueInput:      headerValueInput,
+		requestValidationErrs: make(map[string]string),
+		sidebar: sidebarState{
+			expanded:                make(map[string]bool),
+			collectionRequests:      make(map[string][]*domain.Request),
+			initialSelectionPending: true,
+			reqCursor:               -1, // start on collection, not on a request
+		},
+		focus:              sidebarPane,
+		debugLog:           deps.DebugLog,
+		timing:             collectorOrDefault(deps.Timing),
+		configDir:          deps.ConfigDir,
+		certificateManager: deps.CertificateManager,
+		forceDim:           deps.ForceDim,
+		resolver:           resolverOrDefault(deps.Resolver, deps.Config),
+		envReader:          deps.EnvReader,
+		envNameCache:       &envNameCache{},
+		envWriter:          deps.EnvWriter,
+		activeEnvStore:     deps.ActiveEnvStore,
+		scheduler:          deps.Scheduler,
+		activeEnv:          make(map[string]string),
+		now:                now,
+		bodyView:           &bodyViewCache{},
+		scheduleInput:      scheduleInput,
+		clientCertHost:     clientCertHost,
+		clientCertFile:     clientCertFile,
+		clientCertType:     clientCertType,
+		clientCertKeyFile:  clientCertKeyFile,
+		clientCertCAFile:   clientCertCAFile,
+		clientCertPassword: clientCertPassword,
+		scheduleTimerSeq:   1,
+		version:            deps.Version,
+		scripts:            scriptEditor{area: newScriptArea()},
 	}
 
 	// Detect tmux/screen keybinding conflicts.
 	if os.Getenv("TMUX") != "" {
 		m.tmuxDetected = true
 		m.showTmuxWarning = true // BUG-010: show briefly on startup
-		m.tmuxWarning = "tmux detected: some Ctrl+w bindings may be intercepted"
+		m.tmuxWarning = "tmux detected: some " + m.keyLabelOr(
+			keybindings.ActionDeleteWord, "key",
+		) + " bindings may be intercepted"
 	} else if os.Getenv("STY") != "" {
 		m.tmuxDetected = true
 		m.showTmuxWarning = true
-		m.tmuxWarning = "GNU screen detected: some Ctrl+w bindings may be intercepted"
+		m.tmuxWarning = "GNU screen detected: some " + m.keyLabelOr(
+			keybindings.ActionDeleteWord, "key",
+		) + " bindings may be intercepted"
 	}
 
 	m.cacheTextKeys()
@@ -898,14 +958,20 @@ func loadActiveEnvCmd(
 	}
 }
 
+// Status levels accepted by status.
+const (
+	levelError   = "error"
+	levelSuccess = "success"
+)
+
 // status sets a status message of the given level and clears all other status fields.
 // level is one of: "error", "success", "warn".
 func (m Model) status(level, msg string) Model {
 	switch level {
-	case "error", "warn":
+	case levelError, "warn":
 		m.statusErr = msg
 		m.statusSuccess = ""
-	case "success":
+	case levelSuccess:
 		m.statusSuccess = msg
 		m.statusErr = ""
 	default:
@@ -918,7 +984,10 @@ func (m Model) status(level, msg string) Model {
 // ctrlCNoSelection is the Ctrl+C result when there is nothing to copy. Ctrl+C
 // never quits, so the hint names the key that does.
 func (m Model) ctrlCNoSelection() Model {
-	return m.status("warn", "Press q to quit")
+	if key := m.keyLabel(keybindings.ActionQuit); key != "" {
+		return m.status("warn", "Press "+key+" to quit")
+	}
+	return m.status("warn", "Nothing to copy")
 }
 
 // unsavedRequestKey is the validation-error map key used for the request
@@ -1011,7 +1080,7 @@ func saveRequestCmd(
 		if err := w.SaveRequest(ctx, req); err != nil {
 			return errLoadMsg{err: fmt.Errorf("save request: %w", err)}
 		}
-		if reader == nil || req.CollectionID == "" {
+		if reader == nil {
 			return requestsLoadedMsg{}
 		}
 		reqs, err := reader.ListRequests(ctx, req.CollectionID)
@@ -1036,7 +1105,7 @@ func saveRequestCmdWithRollback(
 			}
 			return errLoadMsg{err: fmt.Errorf("save request: %w", err)}
 		}
-		if reader == nil || req.CollectionID == "" {
+		if reader == nil {
 			return requestsLoadedMsg{}
 		}
 		reqs, err := reader.ListRequests(ctx, req.CollectionID)
@@ -1052,13 +1121,14 @@ func saveRequestCmdWithRollback(
 
 // dispatchCmd follows Go convention: context.Context is the first parameter.
 // Closes over immutable values only — never a *Model pointer.
-func dispatchCmd(ctx context.Context, executor RequestExecutor, req *domain.Request) tea.Cmd {
+func dispatchCmd(
+	ctx context.Context,
+	executor RequestExecutor,
+	req *domain.Request,
+	seq int,
+) tea.Cmd {
 	return func() tea.Msg {
-		result, err := executor.Execute(ctx, req)
-		if err != nil {
-			return httpErrMsg{requestID: req.ID, err: err}
-		}
-		return httpResponseMsg{requestID: req.ID, result: result}
+		return dispatchRequest(ctx, executor, req, seq)
 	}
 }
 
@@ -1332,6 +1402,10 @@ func interpolateScheduledRequest(
 	}
 	_ = activeEnvStore // Resolution reads every hierarchy level directly from envReader.
 	_ = activeEnv
+	req, err := exec.ApplyCollectionDefaults(ctx, envReader, req)
+	if err != nil {
+		return nil, fmt.Errorf("collection defaults: %w", err)
+	}
 	colEnv, globalEnv, err := exec.ResolveEnvVars(ctx, envReader, req.CollectionID)
 	if err != nil {
 		return nil, fmt.Errorf("resolve environments: %w", err)
@@ -1383,13 +1457,16 @@ func (m Model) startRequest(req *domain.Request) (Model, tea.Cmd) {
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.cancel = cancel
+	m.wsDialCtx = ctx
 	m.loading = true
+	m.streamSeq++
+	m = m.endStream()
 	m.err = nil
 	m.statusErr = ""
 	if req != nil {
 		m = m.clearRequestValidationErr(req.ID)
 	}
-	return m, dispatchWithEnvCmd(ctx, m.executor, m.envReader, m.activeEnv, req)
+	return m, dispatchWithEnvCmd(ctx, m.executor, m.envReader, m.activeEnv, req, m.streamSeq)
 }
 
 // startRawRequest dispatches a request without mutating or interpolating the
@@ -1405,13 +1482,16 @@ func (m Model) startRawRequest(req *domain.Request) (Model, tea.Cmd) {
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.cancel = cancel
+	m.wsDialCtx = ctx
 	m.loading = true
+	m.streamSeq++
+	m = m.endStream()
 	m.err = nil
 	m.statusErr = ""
 	if req != nil {
 		m = m.clearRequestValidationErr(req.ID)
 	}
-	return m, dispatchCmd(ctx, m.executor, req)
+	return m, dispatchCmd(ctx, m.executor, req, m.streamSeq)
 }
 
 // dispatchSearch cancels any stale search goroutine, then dispatches a new one.
@@ -1450,8 +1530,13 @@ func (m Model) activePaneRequest() *domain.Request {
 		r.Headers = base.Headers
 		r.AuthType = base.AuthType
 		r.AuthConfig = base.AuthConfig
+		r.Options = base.Options
 		r.Body = base.Body
+		// Without the rules the response is never extracted when sent from the TUI.
+		r.Extractions = base.Extractions
+		r.Params = base.Params
 		r.Disabled = base.Disabled
+		r.BodyType = base.BodyType
 	}
 	return r
 }
@@ -1497,32 +1582,24 @@ func (m Model) selectRequest(req *domain.Request) (Model, tea.Cmd) {
 
 // activeCollectionID returns the ID of the currently cursor-selected collection.
 func (m Model) activeCollectionID() string {
-	if len(m.collections) == 0 || m.colCursor >= len(m.collections) {
+	if len(m.sidebar.collections) == 0 || m.sidebar.colCursor >= len(m.sidebar.collections) {
 		return ""
 	}
-	return m.collections[m.colCursor].ID
+	return m.sidebar.collections[m.sidebar.colCursor].ID
 }
 
 func (m Model) allCollectionIDs() []string {
-	if len(m.collections) == 0 {
+	if len(m.sidebar.collections) == 0 {
 		return nil
 	}
-	ids := make([]string, 0, len(m.collections))
-	for _, col := range m.collections {
+	ids := make([]string, 0, len(m.sidebar.collections))
+	for _, col := range m.sidebar.collections {
 		if col == nil || col.ID == "" {
 			continue
 		}
 		ids = append(ids, col.ID)
 	}
 	return ids
-}
-
-// selectedCollection returns the collection currently under the cursor, or nil.
-func (m Model) selectedCollection() *domain.Collection {
-	if len(m.collections) == 0 || m.colCursor >= len(m.collections) {
-		return nil
-	}
-	return m.collections[m.colCursor]
 }
 
 // sidebarVisible returns the number of sidebar tree rows reserved for the
@@ -1629,3 +1706,45 @@ func (m Model) HelpCursor() int { return m.helpCursor }
 
 // searchPlaceholder is the hint shown in the empty search input.
 const searchPlaceholder = "search requests (optional)..."
+
+// moveRequestCmd saves the request under targetID ("" for no collection). It
+// returns the refreshed lists of the old and the new collection, so the
+// sidebar can show the move at once.
+func moveRequestCmd(
+	ctx context.Context,
+	w store.RequestWriter,
+	reader store.RequestReader,
+	requestID, targetID, targetLabel string,
+) tea.Cmd {
+	return func() tea.Msg {
+		if reader == nil {
+			return errLoadMsg{err: fmt.Errorf("move request: reader unavailable")}
+		}
+		req, err := reader.GetRequest(ctx, requestID)
+		if err != nil {
+			return errLoadMsg{err: fmt.Errorf("move request: %w", err)}
+		}
+		from := req.CollectionID
+		req.CollectionID = targetID
+		if err := w.SaveRequest(ctx, req); err != nil {
+			return errLoadMsg{err: fmt.Errorf("move request: %w", err)}
+		}
+		fromReqs, err := reader.ListRequests(ctx, from)
+		if err != nil {
+			return errLoadMsg{err: fmt.Errorf("reload requests: %w", err)}
+		}
+		toReqs, err := reader.ListRequests(ctx, targetID)
+		if err != nil {
+			return errLoadMsg{err: fmt.Errorf("reload requests: %w", err)}
+		}
+		return requestMovedMsg{
+			requestID:    requestID,
+			from:         from,
+			to:           targetID,
+			toLabel:      targetLabel,
+			name:         req.Name,
+			fromRequests: fromReqs,
+			toRequests:   toReqs,
+		}
+	}
+}

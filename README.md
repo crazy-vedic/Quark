@@ -161,6 +161,7 @@ retry_after_failure = "1h"         # Retry interval on failure (default 1h)
 json_on_save = false               # Disable JSON auto-formatting (default: enabled)
 
 [http]
+cookie_jar = true                  # Keep response cookies for the TUI session (default: false)
 max_download = "1GB"               # Largest response body to accept (bytes or KB/MB/GB; 0 = no limit)
 ```
 
@@ -181,13 +182,18 @@ blank lines and key order are kept.
 
 - **Local SQLite** — `~/.quark/quark.db`, WAL mode, no network
 - **Collections & requests** — Organise and sort; press `T` on a request to enable or disable it. A disabled request stays in its collection, shows dimmed as `(off)` in the sidebar, and is refused by `quark run` and scheduled runs. Press `c` on a request to duplicate it as "<name> copy" (then "<name> copy 2", ...), keeping its method, URL, headers, auth and body
+- **Request auth** — Bearer, Basic, API key (header or query), and Digest (RFC 7616: MD5 and SHA-256, `qop=auth`; Quark answers the server's 401 challenge with one retry)
 - **OAuth 2.0** — Client credentials, and authorization code with PKCE (browser sign-in on a loopback redirect). Access tokens are cached in memory and refreshed when a refresh token is available; they are not saved to disk
+- **Collections & requests** — Organise, sort, enable/disable
+- **Scratch requests** — A request outside any collection. Select the Scratch section at the bottom of the sidebar (or run "New request outside any collection" from the command palette) and press `a` to add one. A scratch request sends with the Global environment only. Press `v` on a request to move it into a collection by name, or leave the name blank to take it out of one. `quark run` cannot address scratch requests, because they have no collection path
 - **Import** — cURL and Postman Collection v2.1 from the CLI or TUI
-- **Response preview** — Syntax-highlighted JSON, streaming for large bodies; press `|` in the response viewer to filter a JSON body with a jq expression (e.g. `.items[].id`) and see the result as you type
+- **WebSocket** — `ws://` and `wss://` requests open a session in the TUI: message log, send a text message, close. Headers and client certificates apply to the handshake
+- **Response preview** — Syntax-highlighted JSON, streaming for large bodies and `text/event-stream` (Server-Sent Events) shown event by event; press `|` in the response viewer to filter a JSON body with a jq expression (e.g. `.items[].id`) and see the result as you type
 - **Execution history** — Every run of a saved request is kept; history stores the first 1 MiB of each response body and marks larger bodies as truncated. In the response pane, `m` marks two runs (A, then B) and `D` compares their status, headers and body
 - **Timing breakdown** — The response status line shows DNS, connect, TLS, TTFB and download times when the pane is wide enough
 - **Themes** — Terminal-aware dark and light palettes, local custom themes, live preview and reload
 - **Fuzzy search** — `/` to search across everything
+- **Jump mode** — `g` labels the panes, URL, body, response tabs and sidebar rows; type a label to focus it, `esc` cancels. The key is `jump_mode` in `[keybindings]`
 - **Auto-backup** — Last 10 backups in `~/.quark/backup/`
 - **Execution history** — Last 50 runs per request kept; tune with `[history] keep_last` in `config.toml` (`0` keeps all)
 - **Signal-aware** — SIGINT cancels in-flight, restores terminal
@@ -206,7 +212,7 @@ The newest run shows the saved request.
 Press `I` to open the multiline cURL importer. `Ctrl+V` reads the complete
 clipboard, `Ctrl+S` parses it, and `Enter` confirms the preview. The importer
 preserves repeated headers, request bodies, JSON, URL-encoded data, and
-multipart text fields.
+multipart text fields. `-u user:pass --digest` becomes Digest request auth.
 
 In the request pane, press `x` to copy the selected request as a shell-quoted
 cURL command. The command includes its method, headers, authorization, URL, and
@@ -221,6 +227,16 @@ or bulk export directory; `i` opens the cURL importer. Existing collection names
 are imported as numbered copies. The same import is available with
 `quark import-postman <file-or-directory>`.
 
+Use `quark collection rename <collection> <new-name>` and
+`quark collection delete <collection>` to manage collections from scripts.
+
+Collections can set default auth and headers. Press `c` on a collection in the
+sidebar to edit them. A request whose auth type is **Inherit** uses the auth of
+the nearest collection above it that sets one; a collection set to **None**
+stops the search with no auth. Default headers are merged from the root down,
+a child replaces its parent's value for the same name, and a request's own
+headers replace any name they set. Postman collection and folder auth
+(bearer, basic and API key) are imported as these defaults.
 Use `quark collection rename <collection> <new-name>`, `quark collection move
 <collection> <new-parent|/>` and `quark collection delete <collection>` to manage
 collections from scripts.
@@ -264,6 +280,47 @@ only the body.
 first. Pass an execution ID (or a unique prefix) to print one run's status,
 headers and stored body.
 
+A `text/event-stream` response is printed one event per line as it arrives,
+and runs until the server closes the stream or you press Ctrl+C (the summary
+still prints). In the TUI the events appear in the response pane as they
+arrive, and Esc stops the stream. Other content types are handled as before.
+
+### Cookies
+
+A request's cookies are its `Cookie` header, edited as name/value rows. Press `K` in the request pane to open the cookie editor: `a` adds a row, `e` edits it, `d` deletes it, `Enter` saves and `Esc` cancels. Saving replaces only the `Cookie` header, so other headers are unchanged. Cookies are saved with the request, so `quark run` sends them too.
+
+Cookies that a response sets are listed above its raw headers in the Headers tab, with their domain, path, expiry and flags.
+
+Set `cookie_jar = true` in the `[http]` table to keep cookies from responses and send them on later requests in the same TUI session. The jar lives only in memory: quitting Quark discards it, and nothing is written to disk. Press `X` in the request pane to clear it. The jar is off by default, so requests behave as before unless you enable it. `quark run` is a single process per invocation, so the jar only applies to the requests of one invocation.
+
+### Query parameters
+
+Press `p` in the request pane (or pick "Edit query parameters" in the command palette) to edit the URL's query string as name/value rows. Adding, editing or deleting a row rewrites the URL bar at once, and the URL bar stays the source of truth for enabled params. Press `t` on a row to switch it off: it stays in the list and is saved with the request, but it is left out of the URL, so it is not sent. Press `Enter` to save or `Esc` to discard the changes.
+
+### Path parameters
+
+A URL path segment that starts with `:` and a name, such as `/users/:id`, is a path placeholder. Press `P` in the request pane (or pick "Edit path parameters" in the command palette) to set its value. The URL keeps the `:id` text; the value is filled in when the request is sent, and it is saved with the request. Values can use `{{variables}}`. A placeholder with no value is sent as written. Values are percent-encoded where needed, so a `/` in a value stays inside one segment.
+
+### Request body types
+
+Press `Y` in the request pane to cycle the body type: `none` (no body is sent), `raw` (sent as written), `json` (sent as written, with `Content-Type: application/json` unless the request sets one), `form-urlencoded`, `graphql` and `multipart`. In a form or multipart body, press `b` to edit the fields as name/value rows. A GraphQL body is edited as text in `b`: the query, then a line `# --- variables ---` and the variables as a JSON object. It is sent as `{"query": ..., "variables": {...}}` with `Content-Type: application/json`; variables that are not a JSON object are an error before the send. Names and values are encoded when saved, and `{{variables}}` in a value are escaped when the request is sent. Curl and Postman imports of urlencoded bodies set the form type.
+
+For a `multipart` body, a row whose value starts with `@` is a file part: `@/path/to/file.pdf` sends that file's contents, read when the request is sent (a missing file is an error before anything is sent). Write `@@` to send a text value that starts with `@`. Relative paths are relative to the directory Quark runs in. Files are limited to 10 MiB. `curl -F` and Postman form-data imports produce these parts.
+
+### Per-request Options
+
+Each request can override the global HTTP settings for itself. Press `o` in the request pane to edit:
+
+- **Timeout** — a duration such as `30s` or `1500ms`; empty uses `[http] timeout`
+- **Follow redirects** — default, follow, or do not follow
+- **Max redirects** — a whole number; empty uses `[http] max_redirects`
+- **Proxy** — `http`, `https`, `socks5` or `socks5h` URL; empty uses the environment proxy settings
+- **Skip TLS verify** — turns off certificate checks for this request only
+
+The options are saved with the request and applied by both the TUI and `quark run`. Empty rows keep the defaults. `Enter` saves, and an invalid row keeps the editor open with the reason shown.
+
+A cURL command imports `-k`/`--insecure`, `-L`/`--location`, `--max-redirs`, `-x`/`--proxy` and `-m`/`--max-time` into these options. "Copy as curl" writes them back out. Other requests are unaffected.
+
 ### Text Selection & Editing
 
 Edit URLs, request headers, bodies, and auth fields with familiar keyboard shortcuts:
@@ -303,7 +360,7 @@ In the request pane, `m` and `M` cycle through the common methods (`GET`, `POST`
 
 #### Text editing keys in config
 
-Text-field keys can be remapped in the `[keybindings]` table of `~/.quark/config.toml`. Only values that differ from the defaults below take effect. Example:
+Text-field keys can be remapped in the `[keybindings]` table of `~/.quark/config.toml`. Only values that differ from the defaults below take effect. Hints in panes and dialogs show the remapped key. Example:
 
 ```toml
 [keybindings]
@@ -482,7 +539,120 @@ quark run "Collection Name/Request Name"
 - Select the desired imported environment for the root collection with
   `quark env active <collection-id> <environment-name>` before running a request;
   descendants inherit that root selection and can also have their own active environment
-- If a request needs cleanup after import, you can edit URL, body, headers, auth, and environments directly in the TUI
+- If a request needs cleanup after import, you can edit URL, body, headers, auth, extraction rules, and environments directly in the TUI
+
+### Extract values from responses
+
+Each request can carry extraction rules that copy a value from a successful
+(2xx) response into the active environment, so a later request can use it.
+Press `X` in the request pane (or open the command palette and choose "Edit
+request extraction rules") to edit the rules. Each row is `variable = source`:
+
+```
+token = $.session.token      # JSONPath into the JSON body
+request_id = header X-Req-Id # response header
+```
+
+The JSONPath subset supports names (`$.data.token`), quoted names
+(`$['content-type']`), array indexes (`$.items[0].id`, negative indexes count
+from the end) and nothing else: no wildcards, filters or recursive descent. A
+value that is an object or array is stored as compact JSON; `null` is stored as
+the text `null`.
+
+Values are written to the request collection's active environment (its
+`default` environment when none is active). Requests outside a collection write
+to the global environment. The TUI status line and `quark run` report each
+variable written, and `quark run` prints only the variable names, never the
+values, because they are often credentials:
+
+```
+quark run "API/login"   # Extracted: token -> default
+quark run "API/me"      # sends the stored token in Authorization
+```
+
+Non-2xx responses extract nothing. A rule that cannot be applied (missing path
+or header, or a body that is not JSON) is reported and does not stop the request.
+
+### Assertions
+
+Each request can carry assertions that check the response. Press `A` in the
+request pane (or choose "Edit request assertions" in the command palette) to
+edit them, one per row, in this form:
+
+```
+status = 200
+time < 500ms
+$.data.id exists
+$.data.name = "Ada"
+header Content-Type contains json
+header X-Env = prod
+```
+
+- `status = N` checks the status code.
+- `time < D` checks the response time (a Go duration such as `500ms` or `2s`).
+- `$.path exists` and `$.path = value` check a JSON body value. Quoted values
+  are unquoted; numbers, booleans and `null` are compared as written.
+- `header Name exists`, `header Name = value` and `header Name contains text`
+  check a response header (names are case-insensitive).
+
+The TUI status line reports how many assertions passed, with the first
+failure. `quark run` prints `Assert PASS:` or `Assert FAIL:` for each one and
+exits non-zero when any fails, so a saved request can gate a script or CI job.
+Failure messages never print response values, because they are often
+credentials.
+
+### Run a collection as tests
+
+`quark test <collection>` runs every request in a collection, in order: the
+collection's own requests by sort order, then each child collection depth
+first. Extraction rules and assertions apply, so a login request can feed a
+token to the requests after it. A request fails when an assertion fails or when
+it gets no response. The command exits non-zero if any request fails.
+
+```
+quark test API                          # text report
+quark test API --format junit > out.xml # JUnit XML for CI
+quark test API --format tap             # TAP version 13
+quark test API --bail                   # stop at the first failure
+```
+
+### Scripts
+
+Each request can have a pre-request script (runs before it is sent) and a
+post-response script (runs after the response arrives). Press `J` in the request
+pane to edit them. `Tab` switches between the two, `Ctrl+S` saves and `Esc`
+discards. Scripts are JavaScript (ECMAScript) run by an embedded engine with no
+file, network or module access. A script that runs longer than 5 seconds is
+stopped.
+
+Pre-request script:
+
+- `req.method`, `req.url`, `req.body` (strings) and `req.headers` (an object of
+  header name to value, names as stored) can be changed. Deleting a key removes
+  the header. An exception aborts the request.
+- `env.get(name)` returns a variable from the active environment, or `undefined`.
+- `env.set(name, value)` writes a variable to the active environment.
+
+Post-response script:
+
+- `res.status` (number), `res.time` (milliseconds), `res.body` (string) and
+  `res.json()` (the parsed body; throws when it is not JSON).
+- `res.headers` is an object keyed by lower-case header name.
+- `assert(condition, message)` records a pass or fail result. `quark run` prints
+  `Script PASS/FAIL: assert: <message>` and exits non-zero on a failure.
+- `env.get` and `env.set` as above.
+
+`console.log(...)` output is printed as `Console:` lines by `quark run` and shown
+in the TUI status line. Environment writes are saved only when the script finishes
+without an exception. An exception fails the request (pre-request) or adds a
+failed result (post-response). `quark run` exits non-zero on a failed result.
+
+```js
+// post-response script
+assert(res.status === 201, "created");
+env.set("orderId", String(res.json().id));
+console.log("order", res.json().id);
+```
 
 ### File-backed request values
 

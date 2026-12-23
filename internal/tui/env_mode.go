@@ -638,6 +638,10 @@ func (m Model) activeEnvName() string {
 	if colID == "" || m.envReader == nil {
 		return ""
 	}
+	if m.activeRequest != nil && m.activeRequest.ID != "" && m.activeRequest.CollectionID == "" {
+		// A scratch request sends with Global only, so no collection env applies.
+		return ""
+	}
 
 	// Return cached value if still valid.
 	if name, ok := m.envNameCache.get(colID); ok {
@@ -798,9 +802,18 @@ func dispatchWithEnvCmd(
 	envReader EnvironmentHierarchyReader,
 	activeEnv map[string]string,
 	req *domain.Request,
+	seq int,
 ) tea.Cmd {
 	return func() tea.Msg {
 		if envReader != nil {
+			withDefaults, err := exec.ApplyCollectionDefaults(ctx, envReader, req)
+			if err != nil {
+				return httpErrMsg{
+					requestID: req.ID,
+					err:       fmt.Errorf("collection defaults: %w", err),
+				}
+			}
+			req = withDefaults
 			colEnv, globalEnv, err := resolveEnvVars(ctx, envReader, activeEnv, req.CollectionID)
 			if err != nil {
 				return httpErrMsg{
@@ -814,11 +827,7 @@ func dispatchWithEnvCmd(
 			}
 			req = interpolated
 		}
-		result, err := executor.Execute(ctx, req)
-		if err != nil {
-			return httpErrMsg{requestID: req.ID, err: err}
-		}
-		return httpResponseMsg{requestID: req.ID, result: result}
+		return dispatchRequest(ctx, executor, req, seq)
 	}
 }
 

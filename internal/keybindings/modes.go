@@ -17,6 +17,10 @@ const (
 	ModeCollectionPrompt
 	ModeAuth
 	ModeCertificate
+	ModeExtract
+	ModeAssert
+	ModeScript
+	ModeOptions
 )
 
 // Pane selects the pane-specific table in ModeNormal.

@@ -175,11 +175,21 @@ func TestMigrationV12BackfillsResponseSize(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "quark.db")
 	s, err := store.New(path)
 	require.NoError(t, err)
-	// Roll the database back to v11: drop the v12 columns and its version row.
+	// Roll the database back to v11: drop the columns added since and their version rows.
 	_, err = s.DB().Exec(`
 ALTER TABLE executions DROP COLUMN response_size;
 ALTER TABLE executions DROP COLUMN response_body_truncated;
-DELETE FROM schema_versions WHERE version = 12;
+ALTER TABLE requests DROP COLUMN params;
+ALTER TABLE requests DROP COLUMN extractions;
+ALTER TABLE requests DROP COLUMN assertions;
+ALTER TABLE requests DROP COLUMN pre_script;
+ALTER TABLE requests DROP COLUMN post_script;
+ALTER TABLE requests DROP COLUMN body_type;
+ALTER TABLE collections DROP COLUMN auth_type;
+ALTER TABLE collections DROP COLUMN auth_config;
+ALTER TABLE collections DROP COLUMN headers;
+ALTER TABLE requests DROP COLUMN options;
+DELETE FROM schema_versions WHERE version >= 12;
 INSERT INTO executions (id, request_id, request_snapshot, response_body, started_at, completed_at)
 VALUES ('old', 'req-1', '{}', 'héllo', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');`)
 	require.NoError(t, err)

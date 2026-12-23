@@ -1,11 +1,9 @@
 package postman
 
 import (
-	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"mime/multipart"
 	"net/url"
 	"path"
 	"strings"
@@ -52,6 +50,10 @@ func importCollection(c *Collection, includeDisabledHeaders bool) *ImportResult 
 		result.CollectionName = "Imported"
 	}
 
+	var authWarnings []string
+	result.AuthType, result.AuthConfig, authWarnings = collectionAuth(c.Auth, "collection")
+	result.Warnings = append(result.Warnings, authWarnings...)
+
 	var idx int
 	groups := make(map[string]*RequestGroup)
 	var groupOrder []string
@@ -82,7 +84,13 @@ func importCollection(c *Collection, includeDisabledHeaders bool) *ImportResult 
 					newPrefix += "/"
 				}
 				newPrefix += item.Name
-				getGroup(newPrefix)
+				folder := getGroup(newPrefix)
+				var folderWarnings []string
+				folder.AuthType, folder.AuthConfig, folderWarnings = collectionAuth(
+					item.Auth,
+					"folder",
+				)
+				result.Warnings = append(result.Warnings, folderWarnings...)
 				walk(item.Item, newPrefix)
 			}
 		}
@@ -147,11 +155,19 @@ func mapRequest(
 		headersMap[h.Key] = h.Value.String()
 	}
 
-	// Extract authentication as headers
+	// Extract authentication: most types become headers; Digest needs a
+	// challenge round-trip, so it is stored as request auth.
+	authType, authConfig := mapRequestAuth(req.Auth)
 	warnings = append(warnings, mapAuth(req.Auth, headersMap)...)
+	// Postman requests without their own auth inherit from their folders and
+	// collection, so they map to Quark's inherit type.
+	if req.Auth == nil || req.Auth.Type == "inherit" {
+		authType = domain.AuthTypeInherit
+	}
 
 	// Body
 	body := ""
+	bodyType := domain.BodyTypeRaw
 	switch req.Body.Mode {
 	case "raw":
 		body = req.Body.Raw
@@ -164,15 +180,19 @@ func mapRequest(
 		}
 	case "urlencoded":
 		body = encodeURLEncodedBody(req.Body.URLEncoded)
+		bodyType = domain.BodyTypeFormURLEncoded
 		if _, ok := headersMap["Content-Type"]; !ok {
 			headersMap["Content-Type"] = "application/x-www-form-urlencoded"
 		}
 	case "formdata":
-		var contentType string
-		body, contentType = encodeFormDataBody(req.Body.FormData)
-		if _, ok := headersMap["Content-Type"]; !ok {
-			headersMap["Content-Type"] = contentType
+		parts, partWarnings := formDataParts(req.Body.FormData, name)
+		warnings = append(warnings, partWarnings...)
+		encoded, err := domain.MarshalMultipartParts(parts)
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("form-data body of %q: %v", name, err))
 		}
+		body = encoded
+		bodyType = domain.BodyTypeMultipart
 	case "", "none":
 		// No body.
 	default:
@@ -197,13 +217,16 @@ func mapRequest(
 	}
 
 	return &domain.Request{
-		ID:        uuid.New().String(),
-		Name:      name,
-		Method:    strings.ToUpper(req.Method),
-		URL:       requestURL,
-		Headers:   headersJSON,
-		Body:      body,
-		SortOrder: sortOrder,
+		ID:         uuid.New().String(),
+		Name:       name,
+		Method:     strings.ToUpper(req.Method),
+		URL:        requestURL,
+		Headers:    headersJSON,
+		Body:       body,
+		AuthType:   authType,
+		AuthConfig: authConfig,
+		BodyType:   bodyType,
+		SortOrder:  sortOrder,
 	}, warnings
 }
 
@@ -241,33 +264,35 @@ func escapeFormComponent(s string) string {
 	}
 }
 
-func encodeFormDataBody(params []FormDataParam) (string, string) {
-	var buf bytes.Buffer
-	writer := multipart.NewWriter(&buf)
-	_ = writer.SetBoundary("quark-postman-boundary")
-
+// formDataParts maps Postman form-data rows to multipart parts. A file row
+// keeps its source path and is read when the request is sent; Postman does
+// not store file contents, so a row without a source is skipped with a warning.
+func formDataParts(params []FormDataParam, requestName string) ([]domain.MultipartPart, []string) {
+	var parts []domain.MultipartPart
+	var warnings []string
 	for _, p := range params {
 		if p.Disabled {
 			continue
 		}
-		if p.Type == "file" {
-			for _, src := range formDataSources(p.Src) {
-				filename := path.Base(strings.ReplaceAll(src, `\`, `/`))
-				if filename == "." || filename == "/" {
-					filename = p.Key
-				}
-				part, err := writer.CreateFormFile(p.Key, filename)
-				if err == nil {
-					_, _ = part.Write(nil)
-				}
-			}
+		if p.Type != "file" {
+			parts = append(parts, domain.MultipartPart{Name: p.Key, Value: p.Value.String()})
 			continue
 		}
-		_ = writer.WriteField(p.Key, p.Value.String())
+		sources := formDataSources(p.Src)
+		if len(sources) == 0 {
+			warnings = append(warnings, fmt.Sprintf(
+				"form-data file %q of %q has no source path; skipped", p.Key, requestName))
+			continue
+		}
+		for _, src := range sources {
+			filename := path.Base(strings.ReplaceAll(src, `\`, `/`))
+			if filename == "." || filename == "/" {
+				filename = p.Key
+			}
+			parts = append(parts, domain.MultipartPart{Name: p.Key, File: src, Filename: filename})
+		}
 	}
-
-	_ = writer.Close()
-	return buf.String(), writer.FormDataContentType()
+	return parts, warnings
 }
 
 func formDataSources(raw json.RawMessage) []string {
@@ -337,6 +362,28 @@ func buildURL(u URL) string {
 	return scheme + "://" + path
 }
 
+// mapRequestAuth returns the Quark request auth for Postman auth types that
+// cannot be expressed as a static header. Postman's digest realm, nonce and
+// algorithm fields are ignored: Quark reads them from the server's challenge.
+func mapRequestAuth(auth *Auth) (authType, authConfig string) {
+	if auth == nil || auth.Type != authDigest {
+		return "", ""
+	}
+	var cfg domain.AuthConfig
+	for _, p := range auth.Digest {
+		switch p.Key {
+		case paramUsername:
+			cfg.Username = p.Value.String()
+		case paramPassword:
+			cfg.Password = p.Value.String()
+		}
+	}
+	if cfg.Username == "" && cfg.Password == "" {
+		return "", ""
+	}
+	return domain.AuthTypeDigest, domain.MustAuthConfigJSON(cfg)
+}
+
 // mapAuth converts Postman authentication to Authorization headers.
 // Returns warnings for unsupported auth types.
 func mapAuth(auth *Auth, headers map[string]string) []string {
@@ -362,10 +409,10 @@ func mapAuth(auth *Auth, headers map[string]string) []string {
 	case "basic":
 		var username, password string
 		for _, p := range auth.Basic {
-			if p.Key == "username" {
+			if p.Key == paramUsername {
 				username = p.Value.String()
 			}
-			if p.Key == "password" {
+			if p.Key == paramPassword {
 				password = p.Value.String()
 			}
 		}
@@ -397,6 +444,11 @@ func mapAuth(auth *Auth, headers map[string]string) []string {
 		default:
 			headers[keyName] = value
 		}
+	case authDigest:
+		// Mapped to request auth by mapRequestAuth.
+		if t, _ := mapRequestAuth(auth); t == "" {
+			warnings = append(warnings, "digest auth has no username or password; auth not set")
+		}
 	case "noauth":
 		// No auth, nothing to do
 	case "":
@@ -423,5 +475,67 @@ func contentTypeFromLanguage(lang string) string {
 		return "application/javascript"
 	default:
 		return ""
+	}
+}
+
+// collectionAuth maps Postman collection or folder auth to the auth a
+// collection can store. Types that cannot be stored are reported as warnings
+// and left inherited. kind names the level for those warnings.
+func collectionAuth(auth *Auth, kind string) (authType, authConfig string, warnings []string) {
+	if auth == nil || auth.Type == "" || auth.Type == "inherit" {
+		return "", "", nil
+	}
+	param := func(params []AuthParam, key string) string {
+		for _, p := range params {
+			if p.Key == key {
+				return p.Value.String()
+			}
+		}
+		return ""
+	}
+	switch auth.Type {
+	case "noauth":
+		return domain.AuthTypeNone, "", nil
+	case "bearer":
+		token := param(auth.Bearer, "token")
+		if token == "" {
+			return "", "", []string{kind + " bearer auth has no token; auth not set"}
+		}
+		return domain.AuthTypeBearer, domain.MustAuthConfigJSON(
+			domain.AuthConfig{Token: token},
+		), nil
+	case "basic":
+		cfg := domain.AuthConfig{
+			Username: param(auth.Basic, paramUsername),
+			Password: param(auth.Basic, paramPassword),
+		}
+		if cfg.Username == "" && cfg.Password == "" {
+			return "", "", []string{kind + " basic auth has no username or password; auth not set"}
+		}
+		return domain.AuthTypeBasic, domain.MustAuthConfigJSON(cfg), nil
+	case authDigest:
+		authType, authConfig = mapRequestAuth(auth)
+		if authType == "" {
+			return "", "", []string{kind + " digest auth has no username or password; auth not set"}
+		}
+		return authType, authConfig, nil
+	case "apikey":
+		in := domain.AuthAPIKeyInHeader
+		if strings.EqualFold(param(auth.APIKey, "in"), "query") {
+			in = domain.AuthAPIKeyInQuery
+		}
+		cfg := domain.AuthConfig{
+			In:    in,
+			Name:  param(auth.APIKey, "key"),
+			Value: param(auth.APIKey, "value"),
+		}
+		if cfg.Name == "" {
+			return "", "", []string{kind + " API key has no key name; auth not set"}
+		}
+		return domain.AuthTypeAPIKey, domain.MustAuthConfigJSON(cfg), nil
+	default:
+		return "", "", []string{fmt.Sprintf(
+			"%s auth type %q is not supported and is not imported",
+			kind, auth.Type)}
 	}
 }

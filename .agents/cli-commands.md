@@ -20,6 +20,7 @@ quark request rename <Collection/Request> <new-name>
 quark request delete <Collection/Request> --yes
 quark run <Collection/Request> [-o <file>] [-i] [--env <name>] [--var key=value]
 quark history <Collection/Request> [execution-id] [--limit <n>]
+quark test <collection> [--format text|junit|tap] [--bail]
 quark search <query>
 quark schedule add <Collection/Request> --at <time>
 quark schedule list
@@ -71,7 +72,7 @@ Shell completion available for `--collection` via `CompleteCollectionIDs`.
 quark run <Collection/Request> [-o <file>] [-i] [--env <name>] [--var key=value]
 ```
 
-Executes a saved request by path (collection name / request name). Uses `exec.Executor.Execute`. Prints status (stderr), body (or temp file path for large bodies). `-o` writes the body to a file, `-i` prints status and headers on stdout before the body, `--env` picks an environment for one run without changing the active one (`resolveRunEnvironments` in `run.go`).
+Executes a saved request by path (collection name / request name). Uses `exec.Executor.ExecuteStream`. A `text/event-stream` response prints one `data` payload per line as events arrive (not with `-o` or `-i`); Ctrl+C ends the stream. Prints status (stderr), body (or temp file path for large bodies). `-o` writes the body to a file, `-i` prints status and headers on stdout before the body, `--env` picks an environment for one run without changing the active one (`resolveRunEnvironments` in `run.go`).
 
 ### `quark history`
 
@@ -82,6 +83,16 @@ quark history <Collection/Request> [execution-id] [--limit <n>]
 ```
 
 Without an execution ID, lists the request's recorded runs newest first (ID, completed time, status, time, size, error); `--limit` defaults to 20, `0` lists all. With an execution ID, or a unique prefix of one, prints that run's status, headers and stored body. The path is resolved as `quark run` resolves it.
+
+### `quark test`
+
+**Source:** `internal/cli/test.go`, `internal/runner/`
+
+```
+quark test <collection> [--format text|junit|tap] [--bail]
+```
+
+Runs every enabled request of a collection in order (own requests by sort order, then child collections depth first) through `runner.Run`, so extraction and assertions apply. Environments are re-read for each request. `--format junit` writes JUnit XML with one testsuite per collection; `tap` writes TAP version 13. `--bail` stops after the first failure. The command exits non-zero when any request fails. The request `enabled` flag is not consulted yet.
 
 ### `quark request export-curl`
 

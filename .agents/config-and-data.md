@@ -47,6 +47,7 @@ Loaded with merge semantics: only explicitly-set TOML fields override defaults (
 | `follow_redirects` | `true` | Follow HTTP redirects |
 | `max_redirects` | `10` | Max redirect hops |
 | `max_download` | `"1GB"` | Max response body size; bytes or `KB`/`MB`/`GB` (1024 multiples, `config.ByteSize`). `0` = unlimited |
+| `cookie_jar` | `false` | Keep response cookies in memory for the TUI session and send them on later requests. Never written to disk |
 
 #### `[backup]`
 
@@ -79,6 +80,8 @@ cfg.BackupDir(dataDir) string                // → dataDir/backup
 ```
 
 Load failure (unreadable file) logs `slog.Warn` and falls back to defaults in `main.go`.
+
+In the TUI, config.toml writes (theme, keybindings, client certificates) run in a `tea.Cmd` and report back with `configSavedMsg`. Set `m.configSaving` while one is pending. Other config writes are refused until it finishes. The `saveMu` lock in `config` serializes the read-modify-write cycles.
 
 ## Environment Variables
 
@@ -125,7 +128,7 @@ There is no encryption at rest.
 
 ### URL Scheme Restriction
 
-Only `http://` and `https://` URLs are allowed for execution. Prevents SSRF-style attacks via `file://`, etc.
+Only `http://` and `https://` URLs are allowed for execution. Prevents SSRF-style attacks via `file://`, etc. WebSocket sessions accept only `ws://` and `wss://`, which map to the same HTTP handshake target (`http`/`https`) and nothing else.
 
 ### Single DB Connection
 

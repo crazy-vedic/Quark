@@ -1,14 +1,18 @@
 package exec
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -33,9 +37,15 @@ type Executor struct {
 	postResponseHooks []PostResponseHook
 	variableResolver  VariableResolver
 	executionWriter   ExecutionWriter
-	fileBaseDir       string
-	tokens            *oauth2Cache
-	openBrowser       func(target string) error
+	// transport and the redirect defaults let requests with their own options
+	// build a client that differs from the default one.
+	transport       http.RoundTripper
+	followRedirects bool
+	maxRedirects    int
+	cookieJar       http.CookieJar
+	fileBaseDir     string
+	tokens          *oauth2Cache
+	openBrowser     func(target string) error
 }
 
 // New constructs an Executor with the given transport and options.
@@ -45,12 +55,10 @@ func New(transport http.RoundTripper, opts ...Option) *Executor {
 	for _, opt := range opts {
 		opt.apply(&o)
 	}
-	client := &http.Client{Transport: transport}
-	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if !o.followRedirects || o.maxRedirects <= 0 || len(via) > o.maxRedirects {
-			return http.ErrUseLastResponse
-		}
-		return nil
+	client := &http.Client{
+		Transport:     transport,
+		Jar:           o.cookieJar,
+		CheckRedirect: redirectPolicy(o.followRedirects, o.maxRedirects),
 	}
 	return &Executor{
 		client:            client,
@@ -63,10 +71,26 @@ func New(transport http.RoundTripper, opts ...Option) *Executor {
 		postResponseHooks: o.postResponseHooks,
 		variableResolver:  o.variableResolver,
 		executionWriter:   o.executionWriter,
+		transport:         transport,
+		followRedirects:   o.followRedirects,
+		maxRedirects:      o.maxRedirects,
+		cookieJar:         o.cookieJar,
 		fileBaseDir:       o.fileBaseDir,
 		tokens:            newOAuth2Cache(),
 		openBrowser:       o.openBrowser,
 	}
+}
+
+// ClearSessionCookies empties the cookie jar when it is a *SessionJar. It
+// reports false when no such jar is configured, so callers can tell the user
+// that nothing was cleared.
+func (e *Executor) ClearSessionCookies() bool {
+	jar, ok := e.cookieJar.(*SessionJar)
+	if !ok {
+		return false
+	}
+	jar.Clear()
+	return true
 }
 
 // Execute dispatches the request and returns a structured result.
@@ -80,43 +104,41 @@ func New(transport http.RoundTripper, opts ...Option) *Executor {
 //  4. Post-response hooks fire in registration order. Hook errors are logged via
 //     slog.Warn; the next hook still fires regardless.
 func (e *Executor) Execute(ctx context.Context, req *domain.Request) (*ExecuteResult, error) {
+	return e.ExecuteStream(ctx, req, StreamHandler{})
+}
+
+// ExecuteStream is Execute with incremental reading of text/event-stream
+// responses: h receives the response headers and then each event as it
+// arrives. Once such a response has started, the per-request timeout no
+// longer applies (the stream may stay open indefinitely); cancel ctx to stop
+// it, which ends the stream normally and returns what was received. Other
+// responses are read exactly as Execute reads them.
+func (e *Executor) ExecuteStream(
+	ctx context.Context,
+	req *domain.Request,
+	h StreamHandler,
+) (*ExecuteResult, error) {
 	startedAt := time.Now()
 	record := func(snapshot *domain.Request, result *ExecuteResult, execErr error) {
 		e.recordExecution(ctx, snapshot, result, execErr, startedAt, time.Now())
 	}
 
-	// 1. Pre-request hook chain.
-	for _, h := range e.preRequestHooks {
-		var err error
-		req, err = h.BeforeRequest(ctx, req)
-		if err != nil {
-			wrapped := fmt.Errorf("exec: pre-request hook: %w", err)
-			record(req, nil, wrapped)
-			return nil, wrapped
-		}
+	// 0. Fill path placeholders (such as :id) so hooks and the send see the real URL.
+	withPath, err := ApplyPathParams(req)
+	if err != nil {
+		wrapped := fmt.Errorf("exec: %w", err)
+		record(req, nil, wrapped)
+		return nil, wrapped
 	}
+	req = withPath
 
-	// 2. Variable substitution (if resolver is configured).
-	if e.variableResolver != nil {
-		colEnv, globalEnv, err := e.variableResolver(req.CollectionID)
-		if err != nil {
-			wrapped := fmt.Errorf("exec: resolve variables: %w", err)
-			record(req, nil, wrapped)
-			return nil, wrapped
-		}
-		interpolated, err := InterpolateRequest(req, colEnv, globalEnv)
-		if err != nil {
-			if errors.Is(err, ErrUnresolvedVariable) {
-				wrapped := fmt.Errorf("exec: %w", err)
-				record(req, nil, wrapped)
-				return nil, wrapped
-			}
-			wrapped := fmt.Errorf("exec: variable substitution: %w", err)
-			record(req, nil, wrapped)
-			return nil, wrapped
-		}
-		req = interpolated
+	// 1-2. Pre-request hooks, then variable substitution.
+	prepared, err := e.prepare(ctx, req)
+	if err != nil {
+		record(prepared, nil, err)
+		return nil, err
 	}
+	req = prepared
 
 	httpReq, err := buildHTTPRequest(ctx, req, e.fileBaseDir)
 	if err != nil {
@@ -127,6 +149,21 @@ func (e *Executor) Execute(ctx context.Context, req *domain.Request) (*ExecuteRe
 		return nil, wrapped
 	}
 
+	// The request's own options (timeout, redirects, proxy, TLS) override the
+	// configured defaults for this request only.
+	settings, err := e.effectiveSettings(req.Options)
+	if err != nil {
+		wrapped := fmt.Errorf("exec: request options: %w", err)
+		record(req, nil, wrapped)
+		return nil, wrapped
+	}
+	client, releaseTransport, err := e.clientFor(settings, req.Options.TimeoutMS > 0)
+	if err != nil {
+		wrapped := fmt.Errorf("exec: request options: %w", err)
+		record(req, nil, wrapped)
+		return nil, wrapped
+	}
+	defer releaseTransport()
 	// OAuth 2.0 fetches or refreshes a token before the request timeout starts,
 	// since a browser sign-in can outlast it.
 	if err := e.applyOAuth2Auth(ctx, httpReq, req); err != nil {
@@ -139,8 +176,20 @@ func (e *Executor) Execute(ctx context.Context, req *domain.Request) (*ExecuteRe
 	// A zero or negative timeout means "no timeout": WithTimeout(ctx, 0)
 	// would be expired before the request is sent.
 	timeoutCtx, cancel := ctx, context.CancelFunc(func() {})
-	if e.timeout > 0 {
-		timeoutCtx, cancel = context.WithTimeout(ctx, e.timeout)
+	stopTimeout := func() {}
+	if settings.timeout > 0 && h.enabled() {
+		// A timer instead of a deadline, so it can be stopped once an
+		// event stream starts. The cause tells a timeout from a cancel.
+		causeCtx, cancelCause := context.WithCancelCause(ctx)
+		timer := time.AfterFunc(settings.timeout, func() { cancelCause(context.DeadlineExceeded) })
+		timeoutCtx = causeCtx
+		cancel = func() {
+			timer.Stop()
+			cancelCause(context.Canceled)
+		}
+		stopTimeout = func() { timer.Stop() }
+	} else if settings.timeout > 0 {
+		timeoutCtx, cancel = context.WithTimeout(ctx, settings.timeout)
 	}
 	defer cancel()
 	trace := &timingRecorder{}
@@ -148,18 +197,40 @@ func (e *Executor) Execute(ctx context.Context, req *domain.Request) (*ExecuteRe
 
 	// 3. HTTP dispatch.
 	start := time.Now()
-	resp, err := e.client.Do(httpReq)
+	// The cookie jar adds its cookies to httpReq while sending, so a Digest
+	// retry starts from the headers as they were before the first send.
+	header := httpReq.Header.Clone()
+	resp, err := client.Do(httpReq)
+	if err == nil && resp.StatusCode == http.StatusUnauthorized &&
+		domain.NormalizeAuthType(req.AuthType) == domain.AuthTypeDigest {
+		// applyRequestAuth already rejected an unparsable config.
+		cfg, _ := domain.ParseAuthConfig(req.AuthConfig)
+		httpReq.Header = header
+		resp, err = e.retryWithDigest(client, httpReq, resp, cfg.Username, cfg.Password)
+	}
 	elapsed := time.Since(start)
 
 	if err != nil {
 		classified := e.classifyError(err)
+		if timedOut(timeoutCtx, ctx) {
+			classified = fmt.Errorf("exec: %w: %w", ErrTimeout, err)
+		}
 		record(req, nil, classified)
 		return nil, classified
 	}
 	defer resp.Body.Close()
 
-	result, err := e.readResponse(resp, elapsed)
+	var result *ExecuteResult
+	if h.enabled() && IsEventStream(resp.Header.Get("Content-Type")) {
+		stopTimeout()
+		result, err = e.readEventStream(resp, elapsed, h, func() bool { return ctx.Err() != nil })
+	} else {
+		result, err = e.readResponse(resp, elapsed)
+	}
 	if err != nil {
+		if h.enabled() && timedOut(timeoutCtx, ctx) {
+			err = fmt.Errorf("exec: %w: %w", ErrTimeout, err)
+		}
 		record(req, nil, err)
 		return nil, err
 	}
@@ -177,6 +248,34 @@ func (e *Executor) Execute(ctx context.Context, req *domain.Request) (*ExecuteRe
 
 	record(req, result, nil)
 	return result, nil
+}
+
+// prepare runs the pre-request hook chain and then variable substitution, the
+// steps every dispatch shares. On error it returns the request as far as the
+// chain got, so the caller can record it.
+func (e *Executor) prepare(ctx context.Context, req *domain.Request) (*domain.Request, error) {
+	for _, h := range e.preRequestHooks {
+		next, err := h.BeforeRequest(ctx, req)
+		if err != nil {
+			return next, fmt.Errorf("exec: pre-request hook: %w", err)
+		}
+		req = next
+	}
+	if e.variableResolver == nil {
+		return req, nil
+	}
+	colEnv, globalEnv, err := e.variableResolver(req.CollectionID)
+	if err != nil {
+		return req, fmt.Errorf("exec: resolve variables: %w", err)
+	}
+	interpolated, err := InterpolateRequest(req, colEnv, globalEnv)
+	if err != nil {
+		if errors.Is(err, ErrUnresolvedVariable) {
+			return req, fmt.Errorf("exec: %w", err)
+		}
+		return req, fmt.Errorf("exec: variable substitution: %w", err)
+	}
+	return interpolated, nil
 }
 
 // buildHTTPRequest constructs a *http.Request from a domain.Request.
@@ -221,14 +320,25 @@ func buildHTTPRequest(
 		}
 	}
 
-	body, err := requestBodyValue(req.Body, fileBaseDir)
-	if err != nil {
-		return nil, err
-	}
-
 	var bodyReader io.Reader
-	if body != "" {
-		bodyReader = newStringReader(body)
+	var multipartContentType string
+	if bodyTypeOf(req) == domain.BodyTypeMultipart {
+		payload, contentType, err := buildMultipartPayload(req.Body, fileBaseDir)
+		if err != nil {
+			return nil, err
+		}
+		if len(payload) > 0 {
+			bodyReader = bytes.NewReader(payload)
+			multipartContentType = contentType
+		}
+	} else {
+		body, err := requestBodyForSend(req, fileBaseDir)
+		if err != nil {
+			return nil, err
+		}
+		if body != "" {
+			bodyReader = newStringReader(body)
+		}
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, req.Method, req.URL, bodyReader)
 	if err != nil {
@@ -237,6 +347,17 @@ func buildHTTPRequest(
 	for key, values := range headers {
 		for _, value := range values {
 			httpReq.Header.Add(key, value)
+		}
+	}
+
+	if multipartContentType != "" {
+		// The boundary is generated per send, so it always replaces any
+		// Content-Type the request stored.
+		httpReq.Header.Set("Content-Type", multipartContentType)
+	} else if bodyReader != nil {
+		if ct := domain.DefaultBodyContentType(bodyTypeOf(req)); ct != "" &&
+			httpReq.Header.Get("Content-Type") == "" {
+			httpReq.Header.Set("Content-Type", ct)
 		}
 	}
 
@@ -252,6 +373,95 @@ func buildHTTPRequest(
 }
 
 const maxRequestFileSize = 10 << 20
+
+// bodyTypeOf returns the request's body type. A type that does not parse is
+// reported by requestBodyForSend, so it is treated as raw here.
+func bodyTypeOf(req *domain.Request) domain.BodyType {
+	bodyType, err := domain.NormalizeBodyType(req.BodyType)
+	if err != nil {
+		return domain.BodyTypeRaw
+	}
+	return bodyType
+}
+
+// buildMultipartPayload encodes the stored parts as multipart/form-data and
+// reads every file part now, so a missing or unreadable file fails before the
+// request is sent. It returns the body and its Content-Type with a new boundary.
+func buildMultipartPayload(stored, fileBaseDir string) ([]byte, string, error) {
+	parts, err := domain.ParseMultipartParts(stored)
+	if err != nil {
+		return nil, "", fmt.Errorf("exec: %w", err)
+	}
+	var buf bytes.Buffer
+	writer := multipart.NewWriter(&buf)
+	for _, part := range parts {
+		if part.File == "" {
+			if err := writer.WriteField(part.Name, part.Value); err != nil {
+				return nil, "", fmt.Errorf("exec: multipart field %q: %w", part.Name, err)
+			}
+			continue
+		}
+		data, err := readRequestFile(domain.ResolveFileRefPath(fileBaseDir, part.File))
+		if err != nil {
+			return nil, "", fmt.Errorf("exec: multipart file %q: %w", part.File, err)
+		}
+		filename := part.Filename
+		if filename == "" {
+			filename = filepath.Base(part.File)
+		}
+		contentType := part.ContentType
+		if contentType == "" {
+			contentType = "application/octet-stream"
+		}
+		header := make(textproto.MIMEHeader)
+		header.Set("Content-Disposition", fmt.Sprintf(
+			`form-data; name="%s"; filename="%s"`,
+			escapeMultipartQuotes(part.Name),
+			escapeMultipartQuotes(filename),
+		))
+		header.Set("Content-Type", contentType)
+		partWriter, err := writer.CreatePart(header)
+		if err != nil {
+			return nil, "", fmt.Errorf("exec: multipart file %q: %w", part.File, err)
+		}
+		if _, err := partWriter.Write(data); err != nil {
+			return nil, "", fmt.Errorf("exec: multipart file %q: %w", part.File, err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		return nil, "", fmt.Errorf("exec: finish multipart body: %w", err)
+	}
+	if len(parts) == 0 {
+		return nil, "", nil
+	}
+	return buf.Bytes(), writer.FormDataContentType(), nil
+}
+
+// escapeMultipartQuotes escapes a value for a quoted Content-Disposition parameter.
+func escapeMultipartQuotes(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s)
+}
+
+// requestBodyForSend returns the bytes to send for req's body type.
+func requestBodyForSend(req *domain.Request, fileBaseDir string) (string, error) {
+	bodyType, err := domain.NormalizeBodyType(req.BodyType)
+	if err != nil {
+		return "", fmt.Errorf("exec: %w", err)
+	}
+	switch bodyType {
+	case domain.BodyTypeNone:
+		return "", nil
+	case domain.BodyTypeMultipart:
+		return "", fmt.Errorf("exec: multipart bodies are built per send")
+	case domain.BodyTypeFormURLEncoded:
+		// Stored already encoded; variables were escaped on interpolation.
+		return req.Body, nil
+	case domain.BodyTypeGraphQL:
+		return domain.GraphQLRequestPayload(req.Body)
+	default:
+		return requestBodyValue(req.Body, fileBaseDir)
+	}
+}
 
 // requestBodyValue expands the exact @path form used by the Body editor and
 // unescapes a literal "@@..." body (see domain.ParseFileRef). Keeping the
@@ -350,6 +560,22 @@ func applySpecialRequestHeaders(req *http.Request) error {
 	return nil
 }
 
+// newScratchFile creates the temp file that holds a response body over the
+// in-memory threshold. It is 0600 because bodies may contain sensitive data
+// (tokens, PII), and the mode is restricted before any content is written.
+func newScratchFile() (*os.File, error) {
+	f, err := os.CreateTemp("", "quark-response-*.tmp")
+	if err != nil {
+		return nil, fmt.Errorf("exec: create temp file: %w", err)
+	}
+	if err := os.Chmod(f.Name(), 0o600); err != nil {
+		_ = f.Close()
+		_ = os.Remove(f.Name())
+		return nil, fmt.Errorf("exec: chmod temp file: %w", err)
+	}
+	return f, nil
+}
+
 // readResponse reads the response body, streaming to /tmp if over threshold.
 func (e *Executor) readResponse(
 	resp *http.Response,
@@ -398,9 +624,9 @@ func (e *Executor) streamToTempFile(
 	head []byte,
 	rest io.Reader,
 ) (path string, size int64, err error) {
-	f, err := os.CreateTemp("", "quark-response-*.tmp")
+	f, err := newScratchFile()
 	if err != nil {
-		return "", 0, fmt.Errorf("exec: create temp file: %w", err)
+		return "", 0, err
 	}
 	name := f.Name()
 	defer func() {
@@ -413,12 +639,6 @@ func (e *Executor) streamToTempFile(
 			path, size = "", 0
 		}
 	}()
-	// 0600: response bodies may contain sensitive data (tokens, PII).
-	// Restrict immediately after creation before writing any content.
-	if err := os.Chmod(name, 0o600); err != nil {
-		return "", 0, fmt.Errorf("exec: chmod temp file: %w", err)
-	}
-
 	// Write what we already read + remainder.
 	n1, err := f.Write(head)
 	if err != nil {
@@ -444,6 +664,15 @@ func (e *Executor) streamToTempFile(
 func (e *Executor) downloadTooLarge() error {
 	return fmt.Errorf("exec: %w (limit %d bytes); raise or disable it in config.toml",
 		ErrDownloadTooLarge, e.maxDownload)
+}
+
+// timedOut reports whether timeoutCtx was ended by the stoppable stream
+// timer rather than by the caller's parent context.
+func timedOut(timeoutCtx, parent context.Context) bool {
+	cause := context.Cause(timeoutCtx)
+	return parent.Err() == nil && cause != nil &&
+		errors.Is(cause, context.DeadlineExceeded) &&
+		!errors.Is(timeoutCtx.Err(), context.DeadlineExceeded)
 }
 
 // classifyError maps network/context errors to Quark sentinel errors.

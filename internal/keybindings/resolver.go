@@ -15,6 +15,7 @@ type Keybindings struct {
 	PaneNext      string `toml:"pane_next"`
 	PanePrev      string `toml:"pane_prev"`
 	ImportCurl    string `toml:"import_curl"`
+	JumpMode      string `toml:"jump_mode"`
 
 	// Sidebar
 	SidebarDown          string `toml:"sidebar_down"`
@@ -26,6 +27,8 @@ type Keybindings struct {
 	SidebarRename        string `toml:"sidebar_rename"`
 	SidebarAddRequest    string `toml:"sidebar_add_request"`
 	SidebarImportPostman string `toml:"sidebar_import_postman"`
+	// SidebarCollectionSettings opens the collection's auth and default headers.
+	SidebarCollectionSettings string `toml:"sidebar_collection_settings"`
 
 	// Request pane
 	EditURL          string `toml:"edit_url"`
@@ -34,11 +37,21 @@ type Keybindings struct {
 	EditMethod       string `toml:"edit_method"`
 	SendRequest      string `toml:"send_request"`
 	EditBody         string `toml:"edit_body"`
+	BodyTypeNext     string `toml:"body_type_next"`
 	EditHeaders      string `toml:"edit_headers"`
+	EditParams       string `toml:"edit_params"`
+	EditPath         string `toml:"edit_path"`
 	RequestDelete    string `toml:"request_delete"`
+	MoveRequest      string `toml:"move_request"`
 	DuplicateRequest string `toml:"duplicate_request"`
 	ExportCurl       string `toml:"export_curl"`
 	EditAuth         string `toml:"edit_auth"`
+	EditExtract      string `toml:"edit_extract"`
+	EditAssert       string `toml:"edit_assert"`
+	EditScripts      string `toml:"edit_scripts"`
+	EditOptions      string `toml:"edit_options"`
+	EditCookies      string `toml:"edit_cookies"`
+	ClearCookies     string `toml:"clear_cookies"`
 	ScheduleRun      string `toml:"schedule_run"`
 	ToggleRequest    string `toml:"toggle_request"`
 	EnvOpen          string `toml:"env_open"`
@@ -85,6 +98,7 @@ type Keybindings struct {
 	HeaderSave        string `toml:"header_save"`
 	HeaderCancel      string `toml:"header_cancel"`
 	HeaderSwitchField string `toml:"header_switch_field"`
+	ParamToggle       string `toml:"param_toggle"`
 
 	// Auth editor
 	AuthDown       string `toml:"auth_down"`
@@ -94,6 +108,39 @@ type Keybindings struct {
 	AuthCancel     string `toml:"auth_cancel"`
 	AuthOptionNext string `toml:"auth_option_next"`
 	AuthOptionPrev string `toml:"auth_option_prev"`
+
+	// Extraction editor
+	ExtractDown        string `toml:"extract_down"`
+	ExtractUp          string `toml:"extract_up"`
+	ExtractAdd         string `toml:"extract_add"`
+	ExtractDelete      string `toml:"extract_delete"`
+	ExtractEdit        string `toml:"extract_edit"`
+	ExtractSave        string `toml:"extract_save"`
+	ExtractCancel      string `toml:"extract_cancel"`
+	ExtractSwitchField string `toml:"extract_switch_field"`
+
+	// Assertion editor
+	AssertDown   string `toml:"assert_down"`
+	AssertUp     string `toml:"assert_up"`
+	AssertAdd    string `toml:"assert_add"`
+	AssertDelete string `toml:"assert_delete"`
+	AssertEdit   string `toml:"assert_edit"`
+	AssertSave   string `toml:"assert_save"`
+	AssertCancel string `toml:"assert_cancel"`
+
+	// Script editor
+	ScriptSave   string `toml:"script_save"`
+	ScriptCancel string `toml:"script_cancel"`
+	ScriptSwitch string `toml:"script_switch"`
+
+	// Options editor
+	OptionsDown       string `toml:"options_down"`
+	OptionsUp         string `toml:"options_up"`
+	OptionsEdit       string `toml:"options_edit"`
+	OptionsSave       string `toml:"options_save"`
+	OptionsCancel     string `toml:"options_cancel"`
+	OptionsOptionNext string `toml:"options_option_next"`
+	OptionsOptionPrev string `toml:"options_option_prev"`
 
 	// Response pane
 	ResponseDown  string `toml:"response_down"`
@@ -184,7 +231,15 @@ type Resolver struct {
 	env         map[string]string
 	collection  map[string]string
 	auth        map[string]string
+	extract     map[string]string
+	assert      map[string]string
+	script      map[string]string
+	options     map[string]string
 	certificate map[string]string
+
+	// binds is the configuration the maps were built from. Hints read it through
+	// Binding, so they show the same keys that Resolve acts on.
+	binds Keybindings
 }
 
 // addAlias adds a key → action alias to a map, but only if the key is not
@@ -209,6 +264,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.PaneNext:      "pane_next",
 		binds.PanePrev:      "pane_prev",
 		binds.ImportCurl:    ActionImportCurl,
+		binds.JumpMode:      ActionJumpMode,
 		binds.EnvOpen:       ActionEnvOpen,
 		binds.ClientCerts:   ActionClientCerts,
 		binds.EnvNext:       ActionEnvNext,
@@ -217,18 +273,20 @@ func NewResolver(binds Keybindings) *Resolver {
 
 	// Sidebar
 	sidebar := map[string]string{
-		binds.SidebarDown:          "cursor_down",
-		binds.SidebarUp:            "cursor_up",
-		binds.SidebarExpand:        "expand",
-		binds.SidebarCollapse:      "collapse",
-		binds.SidebarAdd:           "add",
-		binds.SidebarDelete:        "delete",
-		binds.SidebarRename:        "rename",
-		binds.SidebarAddRequest:    "add_request",
-		binds.SidebarImportPostman: ActionImportPostman,
-		binds.RequestDelete:        ActionDeleteRequest,
-		binds.DuplicateRequest:     ActionDuplicateRequest,
-		binds.ToggleRequest:        ActionToggleRequest,
+		binds.SidebarDown:               "cursor_down",
+		binds.SidebarUp:                 "cursor_up",
+		binds.SidebarExpand:             "expand",
+		binds.SidebarCollapse:           "collapse",
+		binds.SidebarAdd:                "add",
+		binds.SidebarDelete:             "delete",
+		binds.SidebarRename:             "rename",
+		binds.SidebarAddRequest:         "add_request",
+		binds.SidebarImportPostman:      ActionImportPostman,
+		binds.SidebarCollectionSettings: ActionSidebarCollectionSettings,
+		binds.RequestDelete:             ActionDeleteRequest,
+		binds.MoveRequest:               ActionMoveRequest,
+		binds.DuplicateRequest:          ActionDuplicateRequest,
+		binds.ToggleRequest:             ActionToggleRequest,
 	}
 	// Arrow-key aliases mirror the hardcoded fallbacks in handleSidebarKey.
 	addAlias(sidebar, "down", "cursor_down")
@@ -245,10 +303,20 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.EditMethod:       ActionEditMethod,
 		binds.SendRequest:      ActionSendRequest,
 		binds.EditBody:         ActionEditBody,
+		binds.BodyTypeNext:     ActionBodyTypeNext,
 		binds.EditHeaders:      ActionEditHeaders,
+		binds.EditParams:       ActionEditParams,
+		binds.EditPath:         ActionEditPath,
 		binds.RequestDelete:    ActionDeleteRequest,
+		binds.MoveRequest:      ActionMoveRequest,
 		binds.ExportCurl:       ActionExportCurl,
 		binds.EditAuth:         ActionEditAuth,
+		binds.EditExtract:      ActionEditExtract,
+		binds.EditAssert:       ActionEditAssert,
+		binds.EditScripts:      ActionEditScripts,
+		binds.EditOptions:      ActionEditOptions,
+		binds.EditCookies:      ActionEditCookies,
+		binds.ClearCookies:     ActionClearCookies,
 		binds.ScheduleRun:      ActionScheduleRun,
 		binds.DuplicateRequest: ActionDuplicateRequest,
 		binds.ToggleRequest:    ActionToggleRequest,
@@ -340,6 +408,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.HeaderSave:        "save",
 		binds.HeaderCancel:      ActionCancel,
 		binds.HeaderSwitchField: "switch_field",
+		binds.ParamToggle:       ActionTogglePair,
 	}
 	addAlias(header, "down", ActionNavigateDown)
 	addAlias(header, "up", ActionNavigateUp)
@@ -367,6 +436,60 @@ func NewResolver(binds Keybindings) *Resolver {
 	addAlias(auth, "right", "option_next")
 	addAlias(auth, "enter", "save")
 
+	// Extraction editor
+	extract := map[string]string{
+		binds.ExtractDown:        ActionNavigateDown,
+		binds.ExtractUp:          ActionNavigateUp,
+		binds.ExtractAdd:         "add_rule",
+		binds.ExtractDelete:      "delete_rule",
+		binds.ExtractEdit:        "edit_rule",
+		binds.ExtractSave:        "save",
+		binds.ExtractCancel:      ActionCancel,
+		binds.ExtractSwitchField: "switch_field",
+	}
+	addAlias(extract, "down", ActionNavigateDown)
+	addAlias(extract, "up", ActionNavigateUp)
+	addAlias(extract, "enter", "save")
+	addAlias(extract, "tab", "switch_field")
+	addAlias(extract, "ctrl+s", "save")
+
+	// Assertion editor
+	assert := map[string]string{
+		binds.AssertDown:   ActionNavigateDown,
+		binds.AssertUp:     ActionNavigateUp,
+		binds.AssertAdd:    "add_rule",
+		binds.AssertDelete: "delete_rule",
+		binds.AssertEdit:   "edit_rule",
+		binds.AssertSave:   "save",
+		binds.AssertCancel: ActionCancel,
+	}
+	addAlias(assert, "down", ActionNavigateDown)
+	addAlias(assert, "up", ActionNavigateUp)
+	addAlias(assert, "enter", "save")
+	addAlias(assert, "ctrl+s", "save")
+
+	// Script editor: only save, cancel and phase switch; other keys edit text.
+	script := map[string]string{
+		binds.ScriptSave:   "save",
+		binds.ScriptCancel: ActionCancel,
+		binds.ScriptSwitch: "switch_phase",
+	}
+
+	options := map[string]string{
+		binds.OptionsDown:       ActionNavigateDown,
+		binds.OptionsUp:         ActionNavigateUp,
+		binds.OptionsEdit:       "edit",
+		binds.OptionsSave:       "save",
+		binds.OptionsCancel:     ActionCancel,
+		binds.OptionsOptionNext: "option_next",
+		binds.OptionsOptionPrev: "option_prev",
+	}
+	addAlias(options, "down", ActionNavigateDown)
+	addAlias(options, "up", ActionNavigateUp)
+	addAlias(options, "left", "option_prev")
+	addAlias(options, "right", "option_next")
+	addAlias(options, "enter", "save")
+
 	certificate := map[string]string{
 		binds.CertDown: "navigate_down", binds.CertUp: "navigate_up",
 		binds.CertAdd: "add", binds.CertEdit: "edit", binds.CertDelete: "delete",
@@ -378,6 +501,7 @@ func NewResolver(binds Keybindings) *Resolver {
 	addAlias(certificate, "enter", "edit")
 
 	return &Resolver{
+		binds:       binds,
 		global:      global,
 		sidebar:     sidebar,
 		request:     request,
@@ -390,8 +514,22 @@ func NewResolver(binds Keybindings) *Resolver {
 		env:         env,
 		collection:  collection,
 		auth:        auth,
+		extract:     extract,
+		assert:      assert,
+		script:      script,
+		options:     options,
 		certificate: certificate,
 	}
+}
+
+// Resolve returns the action name for a given key in a given mode.
+// Binding returns the configured key for action, or "" when the action is
+// unbound or r is nil.
+func (r *Resolver) Binding(action string) string {
+	if r == nil {
+		return ""
+	}
+	return GetAction(r.binds, action)
 }
 
 // Resolve returns the action name for a given key in a given mode.
@@ -400,7 +538,7 @@ func (r *Resolver) Resolve(mode Mode, pane Pane, msg tea.KeyMsg) (string, bool) 
 	key := msg.String()
 
 	// Validate mode.
-	if mode < ModeNormal || mode > ModeCertificate {
+	if mode < ModeNormal || mode > ModeOptions {
 		return "", false
 	}
 
@@ -479,6 +617,22 @@ func (r *Resolver) lookupOverlay(mode Mode, key string) (string, bool) {
 		if action, ok := r.certificate[key]; ok {
 			return action, true
 		}
+	case ModeExtract:
+		if action, ok := r.extract[key]; ok {
+			return action, true
+		}
+	case ModeAssert:
+		if action, ok := r.assert[key]; ok {
+			return action, true
+		}
+	case ModeScript:
+		if action, ok := r.script[key]; ok {
+			return action, true
+		}
+	case ModeOptions:
+		if action, ok := r.options[key]; ok {
+			return action, true
+		}
 	}
 	return "", false
 }
@@ -499,6 +653,7 @@ func Validate(binds Keybindings) map[string][]string {
 		{binds.FocusSidebar, ActionFocusSidebar}, {binds.FocusRequest, ActionFocusRequest},
 		{binds.FocusResponse, ActionFocusResponse}, {binds.PaneNext, "pane_next"},
 		{binds.PanePrev, "pane_prev"}, {binds.ImportCurl, ActionImportCurl},
+		{binds.JumpMode, ActionJumpMode},
 		{binds.ClientCerts, ActionClientCerts},
 	}
 	modes := [][]binding{
@@ -516,6 +671,7 @@ func Validate(binds Keybindings) map[string][]string {
 			},
 			{binds.SidebarAddRequest, "sidebar_add_request"},
 			{binds.SidebarImportPostman, ActionImportPostman},
+			{binds.SidebarCollectionSettings, ActionSidebarCollectionSettings},
 			{binds.DuplicateRequest, ActionDuplicateRequest},
 			{binds.ToggleRequest, ActionToggleRequest},
 		},
@@ -523,8 +679,14 @@ func Validate(binds Keybindings) map[string][]string {
 			{binds.MethodPrev, ActionMethodPrev}, {binds.EditMethod, ActionEditMethod},
 			{binds.SendRequest, ActionSendRequest},
 			{binds.EditBody, ActionEditBody}, {binds.EditHeaders, ActionEditHeaders},
+			{binds.BodyTypeNext, ActionBodyTypeNext},
+			{binds.EditParams, ActionEditParams}, {binds.EditPath, ActionEditPath},
 			{binds.RequestDelete, ActionDeleteRequest},
+			{binds.MoveRequest, ActionMoveRequest},
 			{binds.EditAuth, ActionEditAuth}, {binds.ScheduleRun, ActionScheduleRun},
+			{binds.EditExtract, ActionEditExtract}, {binds.EditAssert, ActionEditAssert},
+			{binds.EditScripts, ActionEditScripts}, {binds.EditOptions, ActionEditOptions},
+			{binds.EditCookies, ActionEditCookies}, {binds.ClearCookies, ActionClearCookies},
 			{binds.ExportCurl, ActionExportCurl},
 			{binds.DuplicateRequest, ActionDuplicateRequest},
 			{binds.ToggleRequest, ActionToggleRequest}},
@@ -550,7 +712,8 @@ func Validate(binds Keybindings) map[string][]string {
 			{binds.HeaderAdd, "header_add"}, {binds.HeaderDelete, "header_delete"},
 			{binds.HeaderEdit, "header_edit"}, {binds.HeaderSave, "header_save"},
 			{binds.HeaderCancel, "header_cancel"},
-			{binds.HeaderSwitchField, "header_switch_field"}},
+			{binds.HeaderSwitchField, "header_switch_field"},
+			{binds.ParamToggle, "param_toggle"}},
 		{{binds.EnvSave, "env_save"}, {binds.EnvCancel, "env_cancel"},
 			{binds.EnvCreate, "env_create"}, {binds.EnvTabNext, "env_tab_next"},
 			{binds.EnvTabPrev, "env_tab_prev"}, {binds.EnvDown, "env_down"},
@@ -563,6 +726,22 @@ func Validate(binds Keybindings) map[string][]string {
 			{binds.AuthEdit, "auth_edit"}, {binds.AuthSave, "auth_save"},
 			{binds.AuthCancel, "auth_cancel"}, {binds.AuthOptionNext, "auth_option_next"},
 			{binds.AuthOptionPrev, "auth_option_prev"}},
+		{{binds.OptionsDown, "options_down"}, {binds.OptionsUp, "options_up"},
+			{binds.OptionsEdit, "options_edit"}, {binds.OptionsSave, "options_save"},
+			{binds.OptionsCancel, "options_cancel"},
+			{binds.OptionsOptionNext, "options_option_next"},
+			{binds.OptionsOptionPrev, "options_option_prev"}},
+		{{binds.ScriptSave, "script_save"}, {binds.ScriptCancel, "script_cancel"},
+			{binds.ScriptSwitch, "script_switch"}},
+		{{binds.AssertDown, "assert_down"}, {binds.AssertUp, "assert_up"},
+			{binds.AssertAdd, "assert_add"}, {binds.AssertDelete, "assert_delete"},
+			{binds.AssertEdit, "assert_edit"}, {binds.AssertSave, "assert_save"},
+			{binds.AssertCancel, "assert_cancel"}},
+		{{binds.ExtractDown, "extract_down"}, {binds.ExtractUp, "extract_up"},
+			{binds.ExtractAdd, "extract_add"}, {binds.ExtractDelete, "extract_delete"},
+			{binds.ExtractEdit, "extract_edit"}, {binds.ExtractSave, "extract_save"},
+			{binds.ExtractCancel, "extract_cancel"},
+			{binds.ExtractSwitchField, "extract_switch_field"}},
 		{{binds.CertDown, "cert_down"}, {binds.CertUp, "cert_up"},
 			{binds.CertAdd, "cert_add"}, {binds.CertEdit, "cert_edit"},
 			{binds.CertDelete, "cert_delete"}, {binds.CertClose, "cert_close"},

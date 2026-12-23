@@ -10,6 +10,13 @@ const (
 	AuthTypeBearer = "bearer"
 	AuthTypeBasic  = "basic"
 	AuthTypeAPIKey = "api_key"
+	// AuthTypeDigest is HTTP Digest authentication (RFC 7616). The request is
+	// sent once without credentials; a 401 Digest challenge is answered with a
+	// single retry that carries the computed Authorization header.
+	AuthTypeDigest = "digest"
+	// AuthTypeInherit takes the auth of the nearest ancestor collection that
+	// sets one. See exec.ApplyCollectionDefaults.
+	AuthTypeInherit = "inherit"
 	// AuthTypeOAuth2ClientCredentials fetches an access token from TokenURL
 	// with the client_credentials grant and caches it until it expires.
 	//nolint:gosec // G101 matches the word "Credentials"; this is an auth type name.
@@ -48,6 +55,10 @@ func NormalizeAuthType(authType string) string {
 		return AuthTypeBasic
 	case AuthTypeAPIKey:
 		return AuthTypeAPIKey
+	case AuthTypeDigest:
+		return AuthTypeDigest
+	case AuthTypeInherit:
+		return AuthTypeInherit
 	case AuthTypeOAuth2ClientCredentials:
 		return AuthTypeOAuth2ClientCredentials
 	case AuthTypeOAuth2AuthorizationCode:

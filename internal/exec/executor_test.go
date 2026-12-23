@@ -1097,6 +1097,111 @@ func TestExecutor_RequestAuth_APIKeyQueryKeepsExistingQuery(t *testing.T) {
 	assert.Equal(t, "z=1&a=2&filter=a%20b,c&api+key=s%26cret", rawQuery)
 }
 
+// sendBodyType sends req to a test server and returns what the server saw.
+func sendBodyType(t *testing.T, req *domain.Request) (body, contentType string) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		body = string(data)
+		contentType = r.Header.Get("Content-Type")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+
+	req.URL = srv.URL + "/submit"
+	_, err := newTestExecutor(transport).Execute(context.Background(), req)
+	require.NoError(t, err)
+	return body, contentType
+}
+
+func TestExecutor_BodyTypeNoneSendsNoBody(t *testing.T) {
+	req := newTestRequest("POST", "", "stale text")
+	req.BodyType = domain.BodyTypeNone
+	body, contentType := sendBodyType(t, req)
+	assert.Empty(t, body)
+	assert.Empty(t, contentType)
+}
+
+func TestExecutor_BodyTypeRawSendsAsStoredWithoutContentType(t *testing.T) {
+	req := newTestRequest("POST", "", `{"a": 1}`)
+	req.BodyType = domain.BodyTypeRaw
+	body, contentType := sendBodyType(t, req)
+	assert.Equal(t, `{"a": 1}`, body)
+	assert.Empty(t, contentType)
+}
+
+func TestExecutor_BodyTypeJSONDefaultsContentType(t *testing.T) {
+	req := newTestRequest("POST", "", `{"a": 1}`)
+	req.BodyType = domain.BodyTypeJSON
+	body, contentType := sendBodyType(t, req)
+	assert.Equal(t, `{"a": 1}`, body)
+	assert.Equal(t, "application/json", contentType)
+}
+
+func TestExecutor_BodyTypeFormSendsEncodedWithContentType(t *testing.T) {
+	req := newTestRequest("POST", "", "grant_type=client+credentials&q=a%26b")
+	req.BodyType = domain.BodyTypeFormURLEncoded
+	body, contentType := sendBodyType(t, req)
+	assert.Equal(t, "grant_type=client+credentials&q=a%26b", body)
+	assert.Equal(t, "application/x-www-form-urlencoded", contentType)
+}
+
+func TestExecutor_BodyTypeKeepsExplicitContentType(t *testing.T) {
+	req := newTestRequest("POST", "", "a=1")
+	req.BodyType = domain.BodyTypeFormURLEncoded
+	req.Headers = `{"Content-Type":["application/x-custom"]}`
+	_, contentType := sendBodyType(t, req)
+	assert.Equal(t, "application/x-custom", contentType)
+}
+
+func TestExecutor_FormVariablesAreEncodedOnSend(t *testing.T) {
+	req := newTestRequest("POST", "", "q={{term}}&lang=en")
+	req.BodyType = domain.BodyTypeFormURLEncoded
+	prepared, err := exec.InterpolateRequest(req, map[string]string{"term": "a&b c=d"}, nil)
+	require.NoError(t, err)
+	body, _ := sendBodyType(t, prepared)
+	assert.Equal(t, "q=a%26b+c%3Dd&lang=en", body)
+}
+
+func TestExecutor_JSONVariablesAreNotEncoded(t *testing.T) {
+	req := newTestRequest("POST", "", `{"q":"{{term}}"}`)
+	req.BodyType = domain.BodyTypeJSON
+	prepared, err := exec.InterpolateRequest(req, map[string]string{"term": "a&b c"}, nil)
+	require.NoError(t, err)
+	body, _ := sendBodyType(t, prepared)
+	assert.Equal(t, `{"q":"a&b c"}`, body)
+}
+
+func TestExecutor_UnknownBodyTypeRefused(t *testing.T) {
+	req := newTestRequest("POST", "http://example.test/", "x")
+	req.BodyType = "xml"
+	_, err := newTestExecutor(&http.Transport{}).Execute(context.Background(), req)
+	assert.ErrorContains(t, err, `unsupported body type "xml"`)
+}
+
+func TestExecutor_PersistsBodyTypeInSnapshot(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+
+	writer := &recordingExecutionWriter{}
+	e := newTestExecutor(transport, exec.WithExecutionWriter(writer))
+	req := newTestRequest("POST", srv.URL, `a=1`)
+	req.BodyType = domain.BodyTypeFormURLEncoded
+	_, err := e.Execute(context.Background(), req)
+
+	require.NoError(t, err)
+	require.Len(t, writer.executions, 1)
+	assert.Contains(t, writer.executions[0].RequestSnapshot, `"body_type":"form-urlencoded"`)
+}
+
 func quarkTempFiles(t *testing.T) []string {
 	t.Helper()
 	matches, err := filepath.Glob(filepath.Join(os.TempDir(), "quark-response-*.tmp"))
@@ -1256,4 +1361,120 @@ func TestExecutor_RelativeFileRefsResolveFromBaseDir(t *testing.T) {
 	assert.Equal(t, `{"from":"base"}`, receivedBody)
 	assert.Equal(t, "base-token", receivedHeader)
 	assert.Equal(t, "@payload.json", req.Body, "the saved request keeps the relative reference")
+}
+
+func TestExecutor_GraphQLSendsQueryAndVariables(t *testing.T) {
+	var gotBody, gotContentType string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		gotBody = string(data)
+		gotContentType = r.Header.Get("Content-Type")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+
+	req := newTestRequest("POST", srv.URL+"/graphql", "")
+	req.BodyType = domain.BodyTypeGraphQL
+	req.Body = `{"query":"query U($id: ID!) { user(id: $id) { name } }","variables":"{\"id\": \"{{user_id}}\"}"}`
+	prepared, err := exec.InterpolateRequest(req, map[string]string{"user_id": "42"}, nil)
+	require.NoError(t, err)
+
+	_, err = newTestExecutor(transport).Execute(context.Background(), prepared)
+	require.NoError(t, err)
+	assert.Equal(t, "application/json", gotContentType)
+	assert.JSONEq(t,
+		`{"query":"query U($id: ID!) { user(id: $id) { name } }","variables":{"id":"42"}}`,
+		gotBody)
+}
+
+func TestExecutor_GraphQLVariablesMustBeObject(t *testing.T) {
+	req := newTestRequest("POST", "http://example.test/graphql", "")
+	req.BodyType = domain.BodyTypeGraphQL
+	req.Body = `{"query":"{ a }","variables":"[1]"}`
+	_, err := newTestExecutor(&http.Transport{}).Execute(context.Background(), req)
+	assert.ErrorContains(t, err, "variables must be a JSON object")
+}
+
+func TestExecutor_MultipartSendsTextAndFileParts(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "doc.txt")
+	require.NoError(t, os.WriteFile(path, []byte("hello file"), 0o600))
+
+	var gotTitle, gotFileName, gotFile, gotContentType string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotContentType = r.Header.Get("Content-Type")
+		reader, err := r.MultipartReader()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		for {
+			part, err := reader.NextPart()
+			if err != nil {
+				break
+			}
+			data, _ := io.ReadAll(io.LimitReader(part, 1<<20))
+			switch part.FormName() {
+			case "title":
+				gotTitle = string(data)
+			case "upload":
+				gotFile = string(data)
+				gotFileName = part.FileName()
+			}
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+
+	req := newTestRequest("POST", srv.URL+"/upload", "")
+	req.BodyType = domain.BodyTypeMultipart
+	req.Body = `[{"name":"title","value":"{{title}}"},{"name":"upload","file":"{{dir}}/doc.txt"}]`
+	req.Headers = `{"Content-Type":["multipart/form-data; boundary=stale"]}`
+	prepared, err := exec.InterpolateRequest(
+		req,
+		map[string]string{"title": "report", "dir": dir},
+		nil,
+	)
+	require.NoError(t, err)
+
+	_, err = newTestExecutor(transport).Execute(context.Background(), prepared)
+	require.NoError(t, err)
+	assert.Equal(t, "report", gotTitle)
+	assert.Equal(t, "doc.txt", gotFileName)
+	assert.Equal(t, "hello file", gotFile)
+	assert.Contains(t, gotContentType, "multipart/form-data; boundary=")
+	assert.NotContains(t, gotContentType, "stale", "the send replaces the stored boundary")
+}
+
+func TestExecutor_MultipartMissingFileFailsBeforeSend(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+	}))
+	defer srv.Close()
+
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+
+	req := newTestRequest("POST", srv.URL+"/upload", "")
+	req.BodyType = domain.BodyTypeMultipart
+	req.Body = `[{"name":"upload","file":"/nonexistent/quark-missing.bin"}]`
+	_, err := newTestExecutor(transport).Execute(context.Background(), req)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `multipart file "/nonexistent/quark-missing.bin"`)
+	assert.Zero(t, hits)
+}
+
+func TestExecutor_MultipartInvalidBodyRefused(t *testing.T) {
+	req := newTestRequest("POST", "http://example.test/", "")
+	req.BodyType = domain.BodyTypeMultipart
+	req.Body = "not json"
+	_, err := newTestExecutor(&http.Transport{}).Execute(context.Background(), req)
+	assert.ErrorContains(t, err, "multipart body is not a JSON list of parts")
 }

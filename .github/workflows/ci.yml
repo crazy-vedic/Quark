@@ -289,7 +289,7 @@ jobs:
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           install-only: true
-          version: v1.26.2
+          version: v2.20.3
 
       - name: Validate GoReleaser config
         run: goreleaser check
@@ -612,12 +612,12 @@ jobs:
         run: go build -o bin/quark.exe ./cmd/quark
 
       - name: Run CLI e2e tests
-        run: gotestsum --format pkgname -- -tags e2e -v ./tests/e2e/cli/...
+        run: gotestsum --format pkgname -- -tags e2e,quarktest -v ./tests/e2e/cli/...
         env:
           QUARK_BINARY: ${{ github.workspace }}/bin/quark.exe
 
       - name: Run TUI e2e tests
-        run: gotestsum --format pkgname -- -tags e2e -v ./tests/e2e/tui/...
+        run: gotestsum --format pkgname -- -tags e2e,quarktest -v ./tests/e2e/tui/...
 
       - name: Upload binary on failure
         if: failure()
@@ -691,12 +691,12 @@ jobs:
         run: go build -o bin/quark ./cmd/quark
 
       - name: Run CLI e2e tests
-        run: gotestsum --format pkgname -- -tags e2e -v ./tests/e2e/cli/...
+        run: gotestsum --format pkgname -- -tags e2e,quarktest -v ./tests/e2e/cli/...
         env:
           QUARK_BINARY: ${{ github.workspace }}/bin/quark
 
       - name: Run TUI e2e tests
-        run: gotestsum --format pkgname -- -tags e2e -v ./tests/e2e/tui/...
+        run: gotestsum --format pkgname -- -tags e2e,quarktest -v ./tests/e2e/tui/...
 
       - name: Upload binary on failure
         if: failure()

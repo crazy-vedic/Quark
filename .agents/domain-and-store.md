@@ -14,14 +14,19 @@ type Request struct {
     Headers                  string  // JSON object
     AuthType                 string
     AuthConfig               string  // JSON AuthConfig
+    Options                  RequestOptions // per-request timeout, redirects, proxy, TLS verify
     Body                     string
+    BodyType                 string  // none, raw, json, form-urlencoded, graphql, multipart (domain/body_type.go); "" means raw
+    Params                   string  // JSON RequestParams: disabled query params and path values (see request_params.go)
     SortOrder                int
     Disabled                 bool   // zero value = enabled; run, schedule and TUI-scheduled runs refuse disabled requests
     CreatedAt, UpdatedAt     time.Time
 }
 ```
 
-Unique constraint: `(collection_id, name)`.
+`RequestOptions` (`request_options.go`) is stored as JSON in `requests.options` (migration 10). Every zero field means "use the configured default". `ParseRequestOptions` rejects unknown fields and out-of-range values; the store refuses to save invalid options and fails to load stored options it cannot apply, so a request is never sent differently from how it was saved.
+
+Unique constraint: `(collection_id, name)`. A request with an empty `CollectionID` is a scratch request: stored with `collection_id` NULL (migration v20), listed by `ListRequests("")`, and unique among scratch requests by a partial index on `name`. `ResolveRequestPath` skips scratch requests.
 
 `domain.ValidMethod` checks that a method is a non-empty RFC 9110 token; `Store.SaveRequest` and
 `Transaction.SaveRequest` call it and return `domain.ErrInvalidMethod` otherwise. The database
@@ -101,14 +106,14 @@ Indexed by `(status, run_at ASC)` for due-run queries.
 ```go
 type AuthConfig struct {
     Token    string  // Bearer
-    Username, Password string  // Basic
+    Username, Password string  // Basic, Digest
     Key, Value string  // API key
     In       string  // "header" or "query" for API key
     AuthURL, TokenURL, ClientID, ClientSecret, Scope string  // OAuth 2.0
 }
 ```
 
-Auth types: `AuthTypeNone`, `AuthTypeBearer`, `AuthTypeBasic`, `AuthTypeAPIKey`,
+Auth types: `AuthTypeNone`, `AuthTypeBearer`, `AuthTypeBasic`, `AuthTypeAPIKey`, `AuthTypeDigest`, `AuthTypeInherit`,
 `AuthTypeOAuth2ClientCredentials`, `AuthTypeOAuth2AuthorizationCode`.
 
 Helpers: `NormalizeAuthType`, `ParseAuthConfig`, `MustAuthConfigJSON`.
@@ -158,6 +163,14 @@ Config directory and backup files use restrictive permissions (`0700` dir, `0600
 | 9 | `canonical_global_environment` | single Global environment |
 | 10 | `drop_request_method_check` | rebuilds `requests` without the method `CHECK` |
 | 12 | `execution_body_size` | `response_size`, `response_body_truncated` on executions |
+| 13 | `add_request_params` | `params` column on requests |
+| 14 | `add_request_extractions` | `extractions` column on requests |
+| 15 | `add_request_assertions` | `assertions` column on requests |
+| 16 | `add_request_scripts` | `pre_script`, `post_script` columns on requests |
+| 17 | `add_request_body_type` | `body_type` column on requests |
+| 18 | `collection_auth_headers` | `auth_type`, `auth_config`, `headers` on collections |
+| 19 | `request_options` | `options` column on requests (per-request HTTP settings) |
+| 20 | `scratch_requests` | rebuilds `requests` so `collection_id` may be NULL (scratch requests) |
 
 Migrations are idempotent and applied in transactions. To add schema changes: append a new `migration{version: N+1, ...}` entry. Table rebuilds (v8, v10) need `PRAGMA foreign_keys = OFF` outside the transaction so dropping the old table does not cascade.
 

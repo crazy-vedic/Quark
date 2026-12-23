@@ -59,8 +59,18 @@ var helpActionLabels = map[string]string{
 	keybindings.ActionSendRequest:        "send request",
 	keybindings.ActionEditBody:           "edit body",
 	keybindings.ActionEditHeaders:        "edit headers",
+	keybindings.ActionEditParams:         "edit query params",
+	keybindings.ActionEditPath:           "edit path params",
+	keybindings.ActionEditExtract:        "edit extract",
+	keybindings.ActionBodyTypeNext:       "cycle body type",
+	keybindings.ActionEditAssert:         "edit assertions",
+	keybindings.ActionEditScripts:        "edit scripts",
+	keybindings.ActionEditOptions:        "edit options",
 	"edit_auth":                          "edit auth",
+	keybindings.ActionEditCookies:        "edit cookies",
+	keybindings.ActionClearCookies:       "clear session cookies",
 	keybindings.ActionScheduleRun:        "schedule request",
+	keybindings.ActionMoveRequest:        "move to collection",
 	keybindings.ActionDuplicateRequest:   "duplicate request",
 	keybindings.ActionToggleRequest:      "enable/disable request",
 	keybindings.ActionExportCurl:         "copy as curl",
@@ -111,6 +121,14 @@ var helpActionLabels = map[string]string{
 	"header_save":                        "save headers",
 	"header_cancel":                      "cancel header edit",
 	"header_switch_field":                "switch field",
+	"param_toggle":                       "enable/disable query param",
+	"options_down":                       helpLabelMoveDown,
+	"options_up":                         helpLabelMoveUp,
+	"options_edit":                       "edit option row",
+	"options_save":                       "save options",
+	"options_cancel":                     "cancel options edit",
+	"options_option_next":                "next option",
+	"options_option_prev":                "prev option",
 	"auth_down":                          helpLabelMoveDown,
 	"auth_up":                            helpLabelMoveUp,
 	"auth_edit":                          "edit auth row",
@@ -164,8 +182,14 @@ func (m Model) View() string {
 			out = m.viewClientCertModal()
 		case postmanImportMode:
 			out = m.viewPostmanImportModal()
+		case collectionSettingsMode:
+			out = m.viewCollectionSettingsModal()
+		case wsMode:
+			out = m.viewWSModal()
 		case overdueRunsMode:
 			out = m.viewOverdueRunsModal()
+		case jumpMode:
+			out = m.viewJumpMode()
 		default:
 			out = m.viewByDim()
 		}
@@ -328,25 +352,26 @@ func (m Model) viewSidebar(w, h int) string {
 		row := rows[i]
 		switch row.kind {
 		case sidebarCollectionRow:
-			col := m.collections[row.colIndex]
+			colID, colName := m.sidebar.collection(row.colIndex)
 			indent := strings.Repeat("  ", row.depth)
 			branch := ""
 			if row.depth > 0 {
 				branch = "└─ "
 			}
 			cursor := indent + "  "
-			if row.colIndex == m.colCursor && m.reqCursor == -1 && m.focus == sidebarPane {
+			if row.colIndex == m.sidebar.colCursor && m.sidebar.reqCursor == -1 &&
+				m.focus == sidebarPane {
 				cursor = indent + "▸ "
 			}
-			expanded := m.expanded[col.ID]
+			expanded := m.sidebar.expanded[colID]
 			icon := "▶ "
 			if expanded {
 				icon = "▼ "
 			}
 			innerW := max(1, w-2)
-			name := truncate(col.Name, innerW-4)
+			name := truncate(colName, innerW-4)
 			line := cursor + branch + icon + name
-			if row.colIndex == m.colCursor && m.reqCursor == -1 {
+			if row.colIndex == m.sidebar.colCursor && m.sidebar.reqCursor == -1 {
 				line = lipgloss.NewStyle().Foreground(m.styles.accent).Bold(true).Render(line)
 			} else {
 				line = lipgloss.NewStyle().Foreground(m.styles.foreground).Render(line)
@@ -354,9 +379,9 @@ func (m Model) viewSidebar(w, h int) string {
 			sb.WriteString(line)
 			sb.WriteString("\n")
 		case sidebarRequestRow:
-			col := m.collections[row.colIndex]
-			req := m.collectionRequests[col.ID][row.reqIndex]
-			isSelected := row.colIndex == m.colCursor && row.reqIndex == m.reqCursor
+			colID, _ := m.sidebar.collection(row.colIndex)
+			req := m.sidebar.collectionRequests[colID][row.reqIndex]
+			isSelected := row.colIndex == m.sidebar.colCursor && row.reqIndex == m.sidebar.reqCursor
 			cursor := strings.Repeat("  ", row.depth) + "  "
 			if isSelected {
 				cursor = strings.Repeat("  ", row.depth) + "▸ "
@@ -388,7 +413,7 @@ func (m Model) viewSidebar(w, h int) string {
 		sb.WriteString("\n")
 	}
 
-	if len(m.collections) == 0 {
+	if len(m.sidebar.collections) == 0 {
 		addCollection := m.renderHintKeys([]string{"sidebar_add"}, false)
 		sb.WriteString("\n")
 		sb.WriteString(m.styles.mutedStyle.Render(
@@ -449,13 +474,17 @@ func (m Model) requestTitleRightChromeWidth() int {
 func (m Model) viewHeadersPreview(w int) string {
 	var preview strings.Builder
 	if m.headerEditing {
-		preview.WriteString("Key:\n")
+		if m.cookieEditing {
+			preview.WriteString("Name:\n")
+		} else {
+			preview.WriteString("Key:\n")
+		}
 		keyDisplay := textedit.RenderInput(
 			&m.headerKeyInput, m.headerKeySelection, m.styles.selectionStyle,
 		)
 		preview.WriteString(keyDisplay)
 		preview.WriteString("\n\n")
-		if m.headerKeyInput.Focused() {
+		if m.headerKeyInput.Focused() && m.activeField == headersField {
 			if suggestion := headerNameSuggestion(m.headerKeyInput.Value()); suggestion != "" {
 				preview.WriteString(m.styles.mutedStyle.Render("  Tab → " + suggestion))
 				preview.WriteString("\n")
@@ -479,8 +508,12 @@ func (m Model) viewHeadersPreview(w int) string {
 	} else {
 		if len(m.headerPairs) == 0 {
 			var msg strings.Builder
-			msg.WriteString("  No headers. Press ")
-			msg.WriteString(m.renderHintKeys([]string{"header_add"}, false))
+			if m.cookieEditing {
+				msg.WriteString("  No cookies. Press ")
+			} else {
+				msg.WriteString("  No headers. Press ")
+			}
+			msg.WriteString(m.renderHintKeys([]string{actionHeaderAdd}, false))
 			msg.WriteString(" to add.\n")
 			preview.WriteString(m.styles.mutedStyle.Render(msg.String()))
 		} else {
@@ -489,7 +522,11 @@ func (m Model) viewHeadersPreview(w int) string {
 				if i == m.headerCursor {
 					cursor = "▸ "
 				}
-				plain := truncate(cursor+p.Key+": "+p.Value, w-4)
+				separator := ": "
+				if m.cookieEditing {
+					separator = "="
+				}
+				plain := truncate(cursor+p.Key+separator+p.Value, w-4)
 				var line string
 				if i == m.headerCursor {
 					line = lipgloss.NewStyle().Bold(true).Render(plain)
@@ -502,6 +539,44 @@ func (m Model) viewHeadersPreview(w int) string {
 		}
 	}
 	return preview.String()
+}
+
+// pairFieldPreviewActive reports whether the request pane shows the headers,
+// query params or path params preview.
+func (m Model) pairFieldPreviewActive() bool {
+	if m.activeRequest == nil {
+		return false
+	}
+	switch m.activeField {
+	case headersField, paramsField, pathField, bodyFormField:
+		return true
+	}
+	return false
+}
+
+// viewPairFieldPreview renders the headers or query params preview, whichever
+// pair field is active.
+func (m Model) viewPairFieldPreview(w int) string {
+	switch m.activeField {
+	case paramsField:
+		return m.viewParamsPreview(w)
+	case pathField:
+		return m.viewPathPreview(w)
+	case bodyFormField:
+		return m.viewBodyFormPreview(w)
+	}
+	return m.viewHeadersPreview(w)
+}
+
+// loadingLine is the request pane's in-flight indicator, or "" when idle.
+func (m Model) loadingLine() string {
+	switch {
+	case m.loading && m.streaming:
+		return m.styles.warnStyle.Render("  ⟳ Streaming events…  [Esc] stop")
+	case m.loading:
+		return m.styles.warnStyle.Render("  ⟳ Sending…  [Esc] cancel")
+	}
+	return ""
 }
 
 func (m Model) viewRequestPane(w, h int) string {
@@ -616,8 +691,8 @@ func (m Model) viewRequestPane(w, h int) string {
 	}
 
 	// Loading indicator.
-	if m.loading {
-		top = append(top, m.styles.warnStyle.Render("  ⟳ Sending…  [Esc] cancel"))
+	if line := m.loadingLine(); line != "" {
+		top = append(top, line)
 	}
 
 	var content string
@@ -634,8 +709,14 @@ func (m Model) viewRequestPane(w, h int) string {
 		// Render after measuring the request pane so the auth editor can keep
 		// its selected row inside the available content viewport.
 		content = ""
-	case m.activeField == headersField && m.activeRequest != nil:
-		content = m.viewHeadersPreview(w)
+	case m.activeField == assertField && m.activeRequest != nil:
+		// Rendered after the chrome is measured, like the extraction editor.
+		content = ""
+	case m.activeField == extractField && m.activeRequest != nil:
+		// Rendered after the chrome is measured, like the auth editor.
+		content = ""
+	case m.pairFieldPreviewActive():
+		content = m.viewPairFieldPreview(w)
 	case m.activeRequest != nil:
 		// The read-only preview is formatted lazily by requestText below.
 		content = ""
@@ -700,9 +781,12 @@ func (m Model) viewRequestPane(w, h int) string {
 			{Label: "send", Actions: []string{keybindings.ActionSendRequest}, IncludeAliases: true},
 			{Label: "body", Actions: []string{keybindings.ActionEditBody}},
 			{Label: "headers", Actions: []string{keybindings.ActionEditHeaders}},
+			{Label: "params", Actions: []string{keybindings.ActionEditParams}},
 			{Label: "auth", Actions: []string{"edit_auth"}},
 			{Label: "env", Actions: []string{keybindings.ActionEnvOpen}},
 			{Label: "cycle env", Actions: []string{"env_prev", "env_next"}},
+			{Label: "extract", Actions: []string{keybindings.ActionEditExtract}},
+			{Label: "options", Actions: []string{keybindings.ActionEditOptions}},
 		})
 	}
 	hints := m.styles.mutedStyle.Render(truncate(hintsPlain, innerWidth))
@@ -727,32 +811,47 @@ func (m Model) viewRequestPane(w, h int) string {
 		renderedContent = m.requestText.View(innerWidth, contentLines, timingSpan)
 	case m.activeField == authField && m.activeRequest != nil:
 		renderedContent = m.viewAuthEditor(contentLines, innerWidth)
+	case m.activeField == optionsField && m.activeRequest != nil:
+		renderedContent = m.viewOptionsEditor(contentLines, innerWidth)
 	default:
-		renderedContent = limitLines(content, innerWidth, contentLines)
+		renderedContent = m.requestPaneListEditorOr(content, contentLines, innerWidth)
 	}
-	paddingLines := contentLines - visualRows(renderedContent, innerWidth)
-	if paddingLines < 0 {
-		paddingLines = 0
-	}
-
 	var sb strings.Builder
 	sb.WriteString(chromeTop)
 	sb.WriteString("\n")
-	if renderedContent != "" {
-		sb.WriteString(renderedContent)
-		if !strings.HasSuffix(renderedContent, "\n") {
-			sb.WriteString("\n")
-		}
-	}
-	if paddingLines > 0 {
-		sb.WriteString(strings.Repeat("\n", paddingLines))
-	}
+	writeBodyRows(&sb, renderedContent, contentLines-visualRows(renderedContent, innerWidth))
 	sb.WriteString(sepAndHints)
 
 	return border.Width(w).Height(h).MaxHeight(h + 2).Render(clipToRows(sb.String(), innerWidth, h))
 }
 
+// writeBodyRows writes content followed by newline padding so the pane keeps
+// its height. A negative padding is treated as none.
+func writeBodyRows(sb *strings.Builder, content string, padding int) {
+	if content != "" {
+		sb.WriteString(content)
+		if !strings.HasSuffix(content, "\n") {
+			sb.WriteString("\n")
+		}
+	}
+	if padding > 0 {
+		sb.WriteString(strings.Repeat("\n", padding))
+	}
+}
+
 func (m Model) requestBodyPreviewContent(parent ...*timing.Span) string {
+	body := m.requestBodyPreviewBody(parent...)
+	if m.activeRequest == nil || m.activeRequest.Options.IsZero() {
+		return body
+	}
+	line := "  Options: " + m.activeRequest.Options.Summary()
+	if body == "" {
+		return line
+	}
+	return body + "\n\n" + line
+}
+
+func (m Model) requestBodyPreviewBody(parent ...*timing.Span) string {
 	timingSpan := m.timing.Track("tui.request_body_preview_content", timingParent(parent))
 	defer timingSpan.Done()
 	started := time.Now()
@@ -765,6 +864,36 @@ func (m Model) requestBodyPreviewContent(parent ...*timing.Span) string {
 	}
 	if past, ok := m.pastRunRequest(); ok {
 		return fullRequestPreview(past)
+	}
+	switch requestBodyType(m.activeRequest) {
+	case domain.BodyTypeNone:
+		return "  No body is sent (body type is none)"
+	case domain.BodyTypeGraphQL:
+		graphQL, err := domain.ParseGraphQLBody(m.activeRequest.Body)
+		if err == nil {
+			lines := strings.Split(domain.GraphQLEditorText(graphQL), "\n")
+			for i := range lines {
+				lines[i] = "  " + lines[i]
+			}
+			return strings.Join(lines, "\n")
+		}
+	case domain.BodyTypeFormURLEncoded:
+		if m.activeRequest.Body != "" {
+			var lines []string
+			for _, f := range domain.ParseFormBody(m.activeRequest.Body) {
+				lines = append(lines, "  "+f.Key+" = "+f.Value)
+			}
+			return strings.Join(lines, "\n")
+		}
+	case domain.BodyTypeMultipart:
+		parts, err := domain.ParseMultipartParts(m.activeRequest.Body)
+		if err == nil {
+			var lines []string
+			for _, part := range parts {
+				lines = append(lines, "  "+part.Name+" = "+multipartRowValue(part))
+			}
+			return strings.Join(lines, "\n")
+		}
 	}
 	if m.activeRequest.Body != "" {
 		lines := strings.Split(m.activeRequest.Body, "\n")
@@ -995,7 +1124,8 @@ func (m Model) requestBodyPreviewSourceKey() string {
 	// invalidate the formatted preview cache. Keep the key bounded while making
 	// body/header edits visible on the next render.
 	shown := m.shownRequest()
-	source := shown.Body + "\x00" + shown.Headers
+	options, _ := shown.Options.JSON()
+	source := shown.Body + "\x00" + shown.BodyType + "\x00" + shown.Headers + "\x00" + options
 	if _, ok := m.pastRunRequest(); ok {
 		source += "\x00past:" + m.selectedExecution().ID
 	}
@@ -1158,6 +1288,10 @@ func (m Model) viewTabBar(maxWidth int) string {
 }
 
 func (m Model) selectedExecution() *domain.Execution {
+	// A live event stream is shown in place of the saved history.
+	if m.streaming {
+		return nil
+	}
 	if len(m.executions) == 0 || m.execCursor < 0 || m.execCursor >= len(m.executions) {
 		return nil
 	}
@@ -1178,6 +1312,12 @@ func (m Model) viewLiveResponseStatus(maxWidth int) string {
 		statusColor = m.styles.errorStyle
 	} else if r.StatusCode >= 300 {
 		statusColor = m.styles.warnStyle
+	}
+	if m.streaming {
+		return statusColor.Render(fmt.Sprintf("  %s", r.Status)) +
+			"  " + m.styles.mutedStyle.Render(
+			fmt.Sprintf("streaming  %d events  %d bytes", m.streamEvents, r.Size),
+		)
 	}
 	summary := fmt.Sprintf("%v  %d bytes", r.Duration.Round(time.Millisecond), r.Size)
 	if phases := r.Timing.Compact(); phases != "" {
@@ -1371,6 +1511,7 @@ func (m Model) viewExecutionHeaders(ex *domain.Execution) string {
 
 func (m Model) renderHTTPHeaders(headers http.Header) string {
 	var sb strings.Builder
+	sb.WriteString(m.renderSetCookies(headers))
 	for _, k := range sortedHeaderKeys(headers) {
 		vals := headers[k]
 		for _, v := range vals {
@@ -1656,7 +1797,8 @@ func (m Model) viewStatusBar(statusOverride string) string {
 		rightStyle = m.styles.errorStyle
 	case m.tmuxDetected && m.showTmuxWarning:
 		// BUG-010: only show tmux warning briefly (first N renders), not permanently.
-		rightPlain = "  ⚠ tmux: Ctrl+w intercepted — use " + m.renderHintKeys(
+		rightPlain = "  ⚠ tmux: " + m.keyLabelOr(keybindings.ActionDeleteWord, "some keys") +
+			" intercepted — use " + m.renderHintKeys(
 			[]string{
 				keybindings.ActionFocusSidebar,
 				keybindings.ActionFocusRequest,
@@ -1998,7 +2140,7 @@ func (m Model) collectionNameForSearchHit(hit *search.SearchHit) string {
 	if request == nil || request.CollectionID == "" {
 		return ""
 	}
-	for _, col := range m.collections {
+	for _, col := range m.sidebar.collections {
 		if col != nil && col.ID == request.CollectionID {
 			return col.Name
 		}
@@ -2262,7 +2404,7 @@ func (m Model) viewImportModal() string {
 		}
 		sb.WriteString(
 			"\n" + m.styles.mutedStyle.Render(
-				"Ctrl+V: read clipboard   Ctrl+S: parse   Esc: cancel",
+				m.importKeyLegend(),
 			),
 		)
 		box := lipgloss.NewStyle().
@@ -2398,6 +2540,39 @@ func (m Model) hintKeys(actions []string, includeAliases bool) []string {
 		}
 	}
 	return dedupeHintKeys(keys)
+}
+
+// keyLabel returns the label of the key the resolver binds to action, or ""
+// when the action has no binding. Callers that write a key into running text
+// use it so that rebinding changes the text, and an unbound action shows no
+// shortcut.
+func (m Model) keyLabel(action string) string {
+	return keybindings.FormatKey(m.goos, m.resolver.Binding(action))
+}
+
+// keyLabelOr is keyLabel with a fallback for when the action has no binding.
+func (m Model) keyLabelOr(action, fallback string) string {
+	if key := m.keyLabel(action); key != "" {
+		return key
+	}
+	return fallback
+}
+
+// importKeyLegend lists the import dialog's keys from the resolver, skipping
+// any action that has no binding.
+func (m Model) importKeyLegend() string {
+	legend := []struct{ action, text string }{
+		{keybindings.ActionPaste, "read clipboard"},
+		{keybindings.ActionImportParse, "parse"},
+		{keybindings.ActionImportCancel, "cancel"},
+	}
+	parts := make([]string, 0, len(legend))
+	for _, item := range legend {
+		if key := m.keyLabel(item.action); key != "" {
+			parts = append(parts, key+": "+item.text)
+		}
+	}
+	return strings.Join(parts, "   ")
 }
 
 func dedupeHintKeys(keys []string) []string {
@@ -2877,6 +3052,9 @@ func (m Model) viewCollectionPromptModal() string {
 	case promptAddRequest:
 		title = "New Request"
 		hint = "Enter name"
+	case promptMoveRequest:
+		title = "Move Request"
+		hint = "Collection name, blank for none"
 	case promptAddEnv:
 		title = "New Environment"
 		hint = "Enter name"
@@ -2891,14 +3069,14 @@ func (m Model) viewCollectionPromptModal() string {
 		// Tiny confirmation: repeat the request-delete key without text input.
 		name := m.promptTargetID
 		if m.promptTargetCollectionID == "" {
-			for _, col := range m.collections {
+			for _, col := range m.sidebar.collections {
 				if col != nil && col.ID == m.promptTargetID {
 					name = col.Name
 					break
 				}
 			}
 			if name == m.promptTargetID {
-				if col := m.selectedCollection(); col != nil {
+				if col := m.sidebar.selectedCollection(); col != nil {
 					name = col.Name
 				}
 			}
@@ -2966,3 +3144,18 @@ const (
 	actionHelpClose   = "help_close"
 	requestTitleLabel = "Request"
 )
+
+// requestPaneListEditorOr renders the extraction or assertion list editor when
+// one is open, and otherwise the limited content.
+func (m Model) requestPaneListEditorOr(content string, maxRows, width int) string {
+	switch {
+	case m.activeRequest == nil:
+	case m.activeField == extractField:
+		return m.viewExtractEditor(maxRows, width)
+	case m.activeField == assertField:
+		return m.viewAssertEditor(maxRows, width)
+	case m.activeField == scriptField:
+		return m.viewScriptEditor(maxRows, width)
+	}
+	return limitLines(content, width, maxRows)
+}

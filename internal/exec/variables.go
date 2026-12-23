@@ -170,6 +170,13 @@ func InterpolateRequestWithOverrides(
 	if req == nil {
 		return nil, errors.New("interpolate: nil request")
 	}
+	// Path placeholders go first so that their values can use {{variables}}.
+	withPath, err := ApplyPathParams(req)
+	if err != nil {
+		return nil, fmt.Errorf("interpolate: %w", err)
+	}
+	req = withPath
+
 	resolve := newPlaceholderResolver(positionals, named, colEnv, globalEnv)
 	out, err := interpolateFields(req, resolve)
 	if err != nil && errors.Is(err, ErrUnresolvedVariable) &&
@@ -188,7 +195,23 @@ func interpolateFields(req *domain.Request, resolve placeholderResolver) (*domai
 	if err != nil {
 		return nil, fmt.Errorf("interpolate URL: %w", err)
 	}
-	out.Body, err = expandTemplate(out.Body, resolve)
+	// Body. A form body is urlencoded text, so each substituted value is
+	// escaped: a value with '&' or a space must not change the fields.
+	bodyResolve := resolve
+	if out.BodyType == domain.BodyTypeFormURLEncoded {
+		bodyResolve = func(expr string) (string, bool) {
+			value, ok := resolve(expr)
+			return domain.EncodeFormValue(value), ok
+		}
+	}
+	switch out.BodyType {
+	case domain.BodyTypeGraphQL:
+		out.Body, err = substituteGraphQLBody(out.Body, resolve)
+	case domain.BodyTypeMultipart:
+		out.Body, err = substituteMultipartBody(out.Body, resolve)
+	default:
+		out.Body, err = expandTemplate(out.Body, bodyResolve)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("interpolate body: %w", err)
 	}
@@ -278,6 +301,46 @@ func expandTemplate(s string, resolve placeholderResolver) (string, error) {
 }
 
 // substituteHeaders parses the JSON header map, substitutes values, and re-serializes.
+// substituteGraphQLBody substitutes {{variables}} in the query and in the
+// variables text. Both are text, so values are not escaped; a value placed in
+// the variables must keep them valid JSON.
+func substituteGraphQLBody(stored string, resolve placeholderResolver) (string, error) {
+	body, err := domain.ParseGraphQLBody(stored)
+	if err != nil {
+		return "", err
+	}
+	if body.Query, err = expandTemplate(body.Query, resolve); err != nil {
+		return "", err
+	}
+	if body.Variables, err = expandTemplate(body.Variables, resolve); err != nil {
+		return "", err
+	}
+	return domain.MarshalGraphQLBody(body)
+}
+
+// substituteMultipartBody substitutes {{variables}} in each text of a
+// multipart body: field names and values, file paths and file names. The
+// texts are not escaped, since multipart bodies are not urlencoded.
+func substituteMultipartBody(stored string, resolve placeholderResolver) (string, error) {
+	parts, err := domain.ParseMultipartParts(stored)
+	if err != nil {
+		return "", err
+	}
+	if len(parts) == 0 {
+		return stored, nil
+	}
+	for i := range parts {
+		for _, field := range []*string{
+			&parts[i].Name, &parts[i].Value, &parts[i].File, &parts[i].Filename, &parts[i].ContentType,
+		} {
+			if *field, err = expandTemplate(*field, resolve); err != nil {
+				return "", err
+			}
+		}
+	}
+	return domain.MarshalMultipartParts(parts)
+}
+
 func substituteHeaders(headersJSON string, resolve placeholderResolver) (string, error) {
 	if headersJSON == "" || headersJSON == "{}" || !strings.Contains(headersJSON, "{{") {
 		return headersJSON, nil
@@ -369,6 +432,11 @@ func ResolveEnvVars(
 	globalEnv, err = global.DecodeVars()
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: decode Global: %w", ErrEnvironmentResolution, err)
+	}
+
+	if collectionID == "" {
+		// A scratch request belongs to no collection, so only Global applies.
+		return make(map[string]string), globalEnv, nil
 	}
 
 	scopes, err := LoadEnvironmentHierarchy(ctx, r, collectionID)
@@ -463,19 +531,6 @@ func mergeEnvironmentVars(
 
 // copyRequest returns a shallow copy of req. The string fields are immutable.
 func copyRequest(req *domain.Request) *domain.Request {
-	return &domain.Request{
-		ID:           req.ID,
-		CollectionID: req.CollectionID,
-		Name:         req.Name,
-		Method:       req.Method,
-		URL:          req.URL,
-		Headers:      req.Headers,
-		AuthType:     req.AuthType,
-		AuthConfig:   req.AuthConfig,
-		Body:         req.Body,
-		SortOrder:    req.SortOrder,
-		Disabled:     req.Disabled,
-		CreatedAt:    req.CreatedAt,
-		UpdatedAt:    req.UpdatedAt,
-	}
+	cp := *req
+	return &cp
 }
