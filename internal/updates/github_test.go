@@ -181,10 +181,10 @@ func TestGitHubSource_LatestVersion_Redirects(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 
-			available, _, err := source.IsUpdateAvailable(context.Background(), "v1.0.0")
+			available, _, err := updates.IsUpdateAvailable(context.Background(), source, "v1.0.0")
 			require.NoError(t, err)
 			assert.True(t, available)
-			available, _, err = source.IsUpdateAvailable(context.Background(), "v1.2.3")
+			available, _, err = updates.IsUpdateAvailable(context.Background(), source, "v1.2.3")
 			require.NoError(t, err)
 			assert.False(t, available)
 		})

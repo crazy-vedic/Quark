@@ -59,8 +59,8 @@ func TestUpdateAndViewHelpers(t *testing.T) {
 	require.Equal(t, 2, visualRows("a\nb", 20))
 	require.Equal(t, "", clipToRows("a", 1, 0))
 	require.Equal(t, "", truncate("abc", 0))
-	require.False(t, isCredentialHeader("X-Request-ID"))
-	require.True(t, isCredentialHeader("Authorization"))
+	require.False(t, domain.IsCredentialHeader("X-Request-ID"))
+	require.True(t, domain.IsCredentialHeader("Authorization"))
 	require.Equal(t, []string{"a", "b"}, dedupeHintKeys([]string{"a", "a", "b"}))
 	require.Equal(t, "quit", helpActionLabel("quit"))
 	searchMatch := highlightSearchMatch(

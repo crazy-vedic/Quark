@@ -44,27 +44,6 @@ func (s *NpmSource) LatestVersion(ctx context.Context) (string, error) {
 	return version, nil
 }
 
-// IsUpdateAvailable checks if a newer version is available via npm.
-func (s *NpmSource) IsUpdateAvailable(
-	ctx context.Context,
-	current string,
-) (bool, string, error) {
-	latest, err := s.LatestVersion(ctx)
-	if err != nil {
-		return false, "", err
-	}
-
-	cmp, err := CompareVersions(latest, current)
-	if err != nil {
-		return false, "", err
-	}
-
-	if cmp > 0 {
-		return true, latest, nil
-	}
-	return false, latest, nil
-}
-
 // UpgradeCommand returns the npm upgrade command.
 func (s *NpmSource) UpgradeCommand() string {
 	return fmt.Sprintf("npm i -g %s@latest", s.packageName)

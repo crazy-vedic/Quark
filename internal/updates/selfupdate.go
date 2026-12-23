@@ -24,9 +24,9 @@ type SelfUpdater struct {
 }
 
 // NewSelfUpdater creates a new self-updater for the binary channel.
-func NewSelfUpdater(repo string, currentPath string, currentVersion string) *SelfUpdater {
+func NewSelfUpdater(currentPath string, currentVersion string) *SelfUpdater {
 	return &SelfUpdater{
-		gh:             NewGitHubSource(repo),
+		gh:             NewGitHubSource(githubRepo),
 		currentPath:    currentPath,
 		currentVersion: currentVersion,
 	}
@@ -40,7 +40,7 @@ func (su *SelfUpdater) SetBaseURL(baseURL string) {
 
 // CheckUpdate checks if an update is available without downloading.
 func (su *SelfUpdater) CheckUpdate(ctx context.Context) (bool, string, error) {
-	return su.gh.IsUpdateAvailable(ctx, su.currentVersion)
+	return IsUpdateAvailable(ctx, su.gh, su.currentVersion)
 }
 
 // Update downloads, verifies, and installs the new binary.

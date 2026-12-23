@@ -2318,7 +2318,7 @@ func (m Model) viewImportModal() string {
 		keys := sortedHeaderKeys(p.Headers)
 		for _, key := range keys {
 			for _, headerValue := range p.Headers.Values(key) {
-				if isCredentialHeader(key) {
+				if domain.IsCredentialHeader(key) {
 					headerValue = redactedText
 				}
 				fmt.Fprintf(&sb, "  %s\n", truncate(key+": "+headerValue, innerW))
@@ -2661,16 +2661,6 @@ func cleanError(msg string) string {
 		msg = strings.TrimPrefix(msg, p)
 	}
 	return msg
-}
-
-// isCredentialHeader reports whether a header key holds sensitive credentials.
-func isCredentialHeader(key string) bool {
-	lower := strings.ToLower(key)
-	switch lower {
-	case "authorization", "cookie", "x-api-key", "x-auth-token", "api-key":
-		return true
-	}
-	return false
 }
 
 // --- Env modal ---

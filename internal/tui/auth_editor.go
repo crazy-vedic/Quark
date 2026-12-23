@@ -199,8 +199,8 @@ func (e authEditor) config() domain.AuthConfig {
 	}
 }
 
-func (e authEditor) summary() string {
-	switch e.authType {
+func authTypeLabel(authType string) string {
+	switch authType {
 	case domain.AuthTypeDigest:
 		return "Digest"
 	case domain.AuthTypeBearer:
@@ -208,11 +208,7 @@ func (e authEditor) summary() string {
 	case domain.AuthTypeBasic:
 		return "Basic"
 	case domain.AuthTypeAPIKey:
-		name := strings.TrimSpace(e.apiKeyNameInput.Value())
-		if name == "" {
-			return "API Key"
-		}
-		return fmt.Sprintf("API Key (%s:%s)", e.apiKeyIn, name)
+		return "API Key"
 	case domain.AuthTypeInherit:
 		return "Inherit"
 	case domain.AuthTypeOAuth2ClientCredentials:
@@ -224,115 +220,48 @@ func (e authEditor) summary() string {
 	}
 }
 
+func (e authEditor) summary() string {
+	label := authTypeLabel(e.authType)
+	if name := strings.TrimSpace(e.apiKeyNameInput.Value()); name != "" &&
+		e.authType == domain.AuthTypeAPIKey {
+		return fmt.Sprintf("%s (%s:%s)", label, e.apiKeyIn, name)
+	}
+	return label
+}
+
 func (e authEditor) valueForRow(row authRowID, editing bool, muted lipgloss.Style) string {
 	switch row {
 	case authRowType:
-		switch e.authType {
-		case domain.AuthTypeDigest:
-			return "Digest"
-		case domain.AuthTypeBearer:
-			return "Bearer"
-		case domain.AuthTypeBasic:
-			return "Basic"
-		case domain.AuthTypeAPIKey:
-			return "API Key"
-		case domain.AuthTypeInherit:
-			return "Inherit"
-		case domain.AuthTypeOAuth2ClientCredentials:
-			return "OAuth2 Client Credentials"
-		case domain.AuthTypeOAuth2AuthorizationCode:
-			return "OAuth2 Auth Code"
-		default:
-			return "None"
-		}
-	case authRowAuthURL:
-		return authTextDisplay(&e.authURLInput, editing, muted, false)
-	case authRowTokenURL:
-		return authTextDisplay(&e.tokenURLInput, editing, muted, false)
-	case authRowClientID:
-		return authTextDisplay(&e.clientIDInput, editing, muted, false)
-	case authRowClientSecret:
-		return authTextDisplay(&e.clientSecretInput, editing, muted, true)
-	case authRowScope:
-		return authTextDisplay(&e.scopeInput, editing, muted, false)
-	case authRowToken:
-		if editing && e.tokenInput.Focused() {
-			return e.tokenInput.View()
-		}
-		if e.tokenInput.Value() == "" {
-			return muted.Render("(empty)")
-		}
-		return redactedText
-	case authRowUsername:
-		if editing && e.usernameInput.Focused() {
-			return e.usernameInput.View()
-		}
-		if e.usernameInput.Value() == "" {
-			return muted.Render("(empty)")
-		}
-		return e.usernameInput.Value()
-	case authRowPassword:
-		if editing && e.passwordInput.Focused() {
-			return e.passwordInput.View()
-		}
-		if e.passwordInput.Value() == "" {
-			return muted.Render("(empty)")
-		}
-		return redactedText
+		return authTypeLabel(e.authType)
 	case authRowAPIKeyIn:
 		if e.apiKeyIn == domain.AuthAPIKeyInQuery {
 			return "Query"
 		}
 		return "Header"
-	case authRowAPIKeyName:
-		if editing && e.apiKeyNameInput.Focused() {
-			return e.apiKeyNameInput.View()
-		}
-		if e.apiKeyNameInput.Value() == "" {
-			return muted.Render("(empty)")
-		}
-		return e.apiKeyNameInput.Value()
-	case authRowAPIKeyValue:
-		if editing && e.apiKeyValueInput.Focused() {
-			return e.apiKeyValueInput.View()
-		}
-		if e.apiKeyValueInput.Value() == "" {
-			return muted.Render("(empty)")
-		}
-		return redactedText
-	default:
+	}
+	_, in := e.activeInput(row)
+	if in == nil {
 		return ""
 	}
+	return authTextDisplay(in, editing, muted, isSecretAuthRow(row))
+}
+
+func isSecretAuthRow(row authRowID) bool {
+	switch row {
+	case authRowToken, authRowPassword, authRowAPIKeyValue, authRowClientSecret:
+		return true
+	}
+	return false
 }
 
 // singleLineValue returns the underlying value for warning/validation UI.
 // valueForRow intentionally redacts secrets, so it must not be used for length
 // checks on auth fields.
 func (e authEditor) singleLineValue(row authRowID) string {
-	switch row {
-	case authRowToken:
-		return e.tokenInput.Value()
-	case authRowUsername:
-		return e.usernameInput.Value()
-	case authRowPassword:
-		return e.passwordInput.Value()
-	case authRowAPIKeyName:
-		return e.apiKeyNameInput.Value()
-	case authRowAPIKeyValue:
-		return e.apiKeyValueInput.Value()
-	case authRowAuthURL:
-		return e.authURLInput.Value()
-	case authRowTokenURL:
-		return e.tokenURLInput.Value()
-	case authRowClientID:
-		return e.clientIDInput.Value()
-	case authRowClientSecret:
-		return e.clientSecretInput.Value()
-	case authRowScope:
-		return e.scopeInput.Value()
-	default:
-		return ""
+	if _, in := e.activeInput(row); in != nil {
+		return in.Value()
 	}
+	return ""
 }
 
 func authRowLabel(row authRowID) string {
@@ -412,8 +341,7 @@ func (e authEditor) oauth2Config(authURL string) domain.AuthConfig {
 	}
 }
 
-// authTextDisplay renders a text row the way the other auth rows do. Secrets
-// are redacted when not being edited.
+// authTextDisplay renders a text row. Secrets are redacted when not being edited.
 func authTextDisplay(in *textinput.Model, editing bool, muted lipgloss.Style, secret bool) string {
 	if editing && in.Focused() {
 		return in.View()

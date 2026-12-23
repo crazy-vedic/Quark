@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -276,6 +277,7 @@ func newScheduleRunDueCmd(st ScheduleStore, e *exec.Executor, now func() time.Ti
 				claimed, err := st.ClaimScheduledRun(cmd.Context(), run.ID)
 				if err != nil {
 					fmt.Fprintf(cmd.OutOrStdout(), "failed %s: %v\n", shortScheduleID(run.ID), err)
+					failed++
 					continue
 				}
 				if !claimed {
@@ -285,50 +287,7 @@ func newScheduleRunDueCmd(st ScheduleStore, e *exec.Executor, now func() time.Ti
 				run.Status = domain.ScheduledRunRunning
 				run.LastError = ""
 
-				req, err := st.GetRequest(cmd.Context(), run.RequestID)
-				if err == nil {
-					err = req.CheckEnabled()
-				}
-				if err != nil {
-					_ = markScheduledRunFailed(cmd.Context(), st, run, err)
-					fmt.Fprintf(cmd.OutOrStdout(), "failed %s: %v\n", shortScheduleID(run.ID), err)
-					failed++
-					continue
-				}
-				var prepared *domain.Request
-				var colEnv, globalEnv map[string]string
-				if err == nil {
-					req, err = exec.ApplyCollectionDefaults(cmd.Context(), st, req)
-					if err != nil {
-						err = fmt.Errorf("collection defaults: %w", err)
-					}
-				}
-				if err == nil {
-					colEnv, globalEnv, err = exec.ResolveEnvVars(
-						cmd.Context(), st, req.CollectionID,
-					)
-				}
-				if err != nil {
-					err = fmt.Errorf("resolve environments: %w", err)
-				}
-				if err == nil {
-					prepared, err = exec.InterpolateRequestWithOverrides(
-						req, nil, nil, colEnv, globalEnv,
-					)
-				}
-				var result *exec.ExecuteResult
-				if err == nil {
-					result, err = e.Execute(cmd.Context(), prepared)
-				}
-				if result != nil {
-					// run-due never shows the body. A large response is streamed
-					// to a temp file that only Cleanup removes.
-					_ = result.Cleanup()
-				}
-				if err != nil || (result != nil && result.StatusCode >= 500) {
-					if err == nil {
-						err = fmt.Errorf("HTTP %d", result.StatusCode)
-					}
+				if err := sendScheduledRun(cmd.Context(), st, e, run); err != nil {
 					_ = markScheduledRunFailed(cmd.Context(), st, run, err)
 					fmt.Fprintf(cmd.OutOrStdout(), "failed %s: %v\n", shortScheduleID(run.ID), err)
 					failed++
@@ -356,6 +315,46 @@ func newScheduleRunDueCmd(st ScheduleStore, e *exec.Executor, now func() time.Ti
 			return nil
 		},
 	}
+}
+
+// sendScheduledRun resolves and sends the request of a claimed run. An HTTP 5xx
+// is an error.
+func sendScheduledRun(
+	ctx context.Context,
+	st ScheduleStore,
+	e *exec.Executor,
+	run *domain.ScheduledRun,
+) error {
+	req, err := st.GetRequest(ctx, run.RequestID)
+	if err != nil {
+		return err
+	}
+	if err := req.CheckEnabled(); err != nil {
+		return err
+	}
+	req, err = exec.ApplyCollectionDefaults(ctx, st, req)
+	if err != nil {
+		return fmt.Errorf("collection defaults: %w", err)
+	}
+	colEnv, globalEnv, err := exec.ResolveEnvVars(ctx, st, req.CollectionID)
+	if err != nil {
+		return fmt.Errorf("resolve environments: %w", err)
+	}
+	prepared, err := exec.InterpolateRequestWithOverrides(req, nil, nil, colEnv, globalEnv)
+	if err != nil {
+		return err
+	}
+	result, err := e.Execute(ctx, prepared)
+	if err != nil {
+		return err
+	}
+	// run-due never shows the body. A large response is streamed to a temp
+	// file that only Cleanup removes.
+	_ = result.Cleanup()
+	if result.StatusCode >= http.StatusInternalServerError {
+		return fmt.Errorf("HTTP %d", result.StatusCode)
+	}
+	return nil
 }
 
 func shortScheduleID(id string) string { return shortID(id) }
