@@ -316,8 +316,21 @@ func (e *tomlEdit) appendBlock(lines ...string) {
 // An existing pair keeps its position, indentation and trailing comment; a new
 // pair goes after the last pair of its table, or in a new table at the end.
 func (e *tomlEdit) setString(path []string, value string) {
+	e.setValue(path, quoteString(value))
+}
+
+// setStrings sets the key path to an array of strings, placed as in setString.
+func (e *tomlEdit) setStrings(path []string, values []string) {
+	quoted := make([]string, len(values))
+	for i, v := range values {
+		quoted[i] = quoteString(v)
+	}
+	e.setValue(path, "["+strings.Join(quoted, ", ")+"]")
+}
+
+// setValue sets the key path to val, which is already TOML.
+func (e *tomlEdit) setValue(path []string, val string) {
 	stmts := e.scan()
-	val := quoteString(value)
 	for _, s := range stmts {
 		if s.kind == stmtKeyValue && !s.inArray && slices.Equal(s.path, path) {
 			e.splice(s.start, s.end+1, s.prefix+val+s.tail)

@@ -86,6 +86,8 @@ func TestCLI_Keybindings_List_Defaults(t *testing.T) {
 	assert.Contains(t, out, "search")
 	assert.Contains(t, out, "send_request")
 	assert.Contains(t, out, "sidebar_down")
+	assert.Regexp(t, `request_tab_open\s.*ctrl\+t`, out)
+	assert.Regexp(t, `request_tab_close\s.*W`, out)
 }
 
 // --- keybindings set + list roundtrip ---

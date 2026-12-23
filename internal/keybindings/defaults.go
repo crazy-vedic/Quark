@@ -23,6 +23,12 @@ func DefaultKeybindings() Keybindings {
 		ImportCurl:    "i",
 		JumpMode:      "g",
 
+		// Request tabs (normal mode, any pane)
+		RequestTabOpen:  "ctrl+t",
+		RequestTabPrev:  "[",
+		RequestTabNext:  "]",
+		RequestTabClose: "W",
+
 		// Sidebar
 		SidebarDown:               "j",
 		SidebarUp:                 "k",

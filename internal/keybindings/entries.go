@@ -25,6 +25,9 @@ var groups = []struct {
 		ActionFocusSidebar, ActionFocusRequest, ActionFocusResponse,
 		"pane_next", "pane_prev", ActionClientCerts, ActionImportCurl, ActionJumpMode,
 	}},
+	{"Request Tabs", []string{
+		ActionRequestTabOpen, ActionRequestTabPrev, ActionRequestTabNext, ActionRequestTabClose,
+	}},
 	{"Client Certificates", []string{
 		"cert_down", "cert_up", "cert_add", "cert_edit", "cert_delete", "cert_close",
 		"cert_next_field", "cert_prev_field", "cert_save",

@@ -37,7 +37,13 @@ const (
 	ActionImportCurl         = "import_curl"
 	ActionJumpMode           = "jump_mode"
 	ActionExportCurl         = "export_curl"
-	ActionImportPostman      = "sidebar_import_postman"
+	// The request tab actions open, switch and close tabs. They are not the
+	// response pane's tab_next and tab_prev.
+	ActionRequestTabOpen  = "request_tab_open"
+	ActionRequestTabNext  = "request_tab_next"
+	ActionRequestTabPrev  = "request_tab_prev"
+	ActionRequestTabClose = "request_tab_close"
+	ActionImportPostman   = "sidebar_import_postman"
 	// ActionSidebarCollectionSettings opens the selected collection's inherited
 	// auth and headers.
 	ActionSidebarCollectionSettings = "sidebar_collection_settings"
@@ -74,4 +80,6 @@ const (
 	KeyShiftEnter = "shift+enter"
 	KeyAltEnter   = "alt+enter"
 	KeyCtrlJ      = "ctrl+j"
+	KeyCtrlPgUp   = "ctrl+pgup"
+	KeyCtrlPgDown = "ctrl+pgdown"
 )

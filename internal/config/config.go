@@ -43,6 +43,9 @@ type UI struct {
 	DefaultMethod string `toml:"default_method"`            // GET
 	Editor        string `toml:"editor"`                    // empty = $EDITOR, fallback vim
 	LastRequestID string `toml:"last_request_id,omitempty"` // last request opened in the TUI
+	// OpenTabs lists the saved requests open in TUI tabs, in tab order. It is
+	// empty with a single tab.
+	OpenTabs []string `toml:"open_tabs,omitempty"`
 }
 
 // HTTP configures request defaults. CookieJar, when true, keeps cookies set by
@@ -246,6 +249,9 @@ func LoadWithWarnings(configDir string) (Config, []string, error) {
 	if md.IsDefined("ui", "last_request_id") {
 		cfg.UI.LastRequestID = override.UI.LastRequestID
 	}
+	if md.IsDefined("ui", "open_tabs") {
+		cfg.UI.OpenTabs = override.UI.OpenTabs
+	}
 	if md.IsDefined("http", "timeout") {
 		cfg.HTTP.Timeout = override.HTTP.Timeout
 	}
@@ -401,6 +407,22 @@ func SaveLastRequestID(configDir, requestID string) error {
 	})
 }
 
+// SaveOpenTabs persists the requests open in TUI tabs and the one being shown,
+// preserving all other config.toml sections and values. An empty activeID
+// leaves the stored last request unchanged.
+func SaveOpenTabs(configDir string, requestIDs []string, activeID string) error {
+	return updateConfig(configDir, func(c *configChange) {
+		if len(requestIDs) == 0 {
+			c.deleteKey("ui", "open_tabs")
+		} else {
+			c.setStrings(requestIDs, "ui", "open_tabs")
+		}
+		if activeID != "" {
+			c.setString(activeID, "ui", "last_request_id")
+		}
+	})
+}
+
 // mergeKeybindings copies non-empty fields from src into dst.
 func mergeKeybindings(dst, src keybindings.Keybindings) keybindings.Keybindings {
 	v := reflect.ValueOf(&dst).Elem()
@@ -502,6 +524,20 @@ func (c *configChange) setString(value string, path ...string) {
 	}
 	t[key] = value
 	c.text.setString(path, value)
+}
+
+func (c *configChange) setStrings(values []string, path ...string) {
+	list := make([]any, len(values))
+	for i, v := range values {
+		list[i] = v
+	}
+	t := c.table(path[:len(path)-1])
+	key := path[len(path)-1]
+	if reflect.DeepEqual(t[key], list) {
+		return // unchanged: keep the user's layout
+	}
+	t[key] = list
+	c.text.setStrings(path, values)
 }
 
 func (c *configChange) deleteKey(path ...string) {
