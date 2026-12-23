@@ -428,6 +428,9 @@ func launchTUI(
 	resize.Bind(p.Send)
 	motion.Bind(p.Send)
 	_, err = p.Run()
+	if saveErr := model.SaveKeyUsage(); saveErr != nil {
+		fmt.Fprintf(os.Stderr, "quark: warning: %v\n", saveErr)
+	}
 
 	if timingEnabled {
 		// Print the opt-in timing summary after the alternate screen is closed.

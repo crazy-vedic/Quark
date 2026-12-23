@@ -354,13 +354,6 @@ func (m Model) viewClientCertModal() string {
 		sb.WriteString("Password: ")
 		sb.WriteString(m.certs.password.View())
 		sb.WriteString("\n")
-		sb.WriteString(m.styles.mutedStyle.Render(m.renderHints([]hintItem{
-			{Label: "next field", Actions: []string{"cert_next_field"}},
-			{Label: "previous field", Actions: []string{"cert_prev_field"}},
-			{Label: "save", Actions: []string{"cert_save"}},
-			{Label: "cancel", Actions: []string{"cert_close"}},
-		})))
-		sb.WriteString("\n")
 	}
 	if m.certs.errMsg != "" {
 		sb.WriteString("\n")
@@ -368,13 +361,7 @@ func (m Model) viewClientCertModal() string {
 		sb.WriteString("\n")
 	}
 	sb.WriteString("\n")
-	sb.WriteString(m.styles.mutedStyle.Render(m.renderHints([]hintItem{
-		{Label: "add", Actions: []string{"cert_add"}},
-		{Label: "edit", Actions: []string{"cert_edit"}, IncludeAliases: true},
-		{Label: "delete", Actions: []string{"cert_delete"}},
-		{Label: "move", Actions: []string{"cert_up", "cert_down"}, IncludeAliases: true},
-		{Label: "close", Actions: []string{"cert_close"}},
-	})))
+	sb.WriteString(m.modalHints(max(1, min(m.width-4, 110)) - 4))
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(m.styles.accent).

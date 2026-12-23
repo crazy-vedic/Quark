@@ -200,29 +200,28 @@ func copyCurlCommandCmd(content string) tea.Cmd {
 }
 
 func (m Model) viewViewer() string {
-	keys := m.textKeys()
-	help := "[" + keys.ViewerFind[0] + "] find  [" + keys.ViewerFilter[0] + "] jq filter  [" +
-		keys.ViewerCopy[0] + "] copy body  [" +
-		strings.Join(keys.ViewerClose, "/") + "] close  [shift+click] terminal select"
-	matchStatus := m.viewer.matchStatus()
+	// The input or status leads the footer so a narrow terminal keeps it.
+	lead := ""
 	switch {
 	case m.viewer.filter.open:
-		help = "jq: " + m.viewer.filter.input.View() + m.viewer.filterStatus() +
-			"  [enter] keep  [" + strings.Join(keys.ViewerClose, "/") + "] clear"
-	case m.viewer.findOpen:
-		help = "Find: " + m.viewer.find.View() + matchStatus + "  [" + keys.FindNext[0] +
-			"] next  [" + keys.FindPrev[0] + "] previous  [" + strings.Join(keys.ViewerClose, "/") + "] close"
+		lead = "jq: " + m.viewer.filter.input.View() + m.viewer.filterStatus() + "  "
 	default:
-		help += matchStatus
-	}
-	if !m.viewer.filter.open {
-		// The filter status leads the footer so a narrow terminal keeps it.
 		if status := m.viewer.filterStatus(); status != "" {
-			help = strings.TrimPrefix(status, "  ") + "  " + help
+			lead = strings.TrimPrefix(status, "  ") + "  "
+		}
+		if m.viewer.findOpen {
+			lead += "Find: " + m.viewer.find.View()
+		}
+		if status := m.viewer.matchStatus(); status != "" {
+			lead += status
+		}
+		if m.viewer.findOpen {
+			lead += "  "
 		}
 	}
-	help = truncate(stripANSI(help), max(1, m.width))
-	help = m.styles.mutedStyle.Render(help)
+	lead = truncate(stripANSI(lead), max(1, m.width))
+	help := m.modalHints(m.width - lipgloss.Width(lead))
+	help = m.styles.mutedStyle.Render(lead) + help
 	textHeight := max(1, m.height-1)
 	body := m.viewer.text.View(max(1, m.width), textHeight)
 	if query := strings.TrimSpace(m.viewer.find.Value()); query != "" {

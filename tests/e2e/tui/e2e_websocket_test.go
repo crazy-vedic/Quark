@@ -176,7 +176,7 @@ func TestE2E_WebSocketEchoRoundTripAndTranscript(t *testing.T) {
 	loop, _ := newWSModel(t, 0, "", wsEchoHandler(t))
 	loop.until(func(m tui.Model) bool { return strings.Contains(m.View(), "connected: 101") })
 	assertViewContains(t, loop.m, "WebSocket")
-	assertViewContains(t, loop.m, "Enter send")
+	assertViewContains(t, loop.m, "[Enter] send")
 
 	loop.typeText("ping")
 	loop.key(tea.KeyMsg{Type: tea.KeyEnter})
@@ -186,7 +186,7 @@ func TestE2E_WebSocketEchoRoundTripAndTranscript(t *testing.T) {
 	// Esc closes the modal and leaves the transcript in the response pane.
 	loop.key(tea.KeyMsg{Type: tea.KeyEsc})
 	loop.settle()
-	assertViewNotContains(t, loop.m, "Enter send")
+	assertViewNotContains(t, loop.m, "[Enter] send")
 	assert.Equal(t, tui.ResponsePane, loop.m.Focus())
 	assertViewContains(t, loop.m, "connected: 101")
 	assertViewContains(t, loop.m, "→ ping")

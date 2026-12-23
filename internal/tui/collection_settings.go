@@ -414,7 +414,6 @@ func (m Model) viewCollectionSettingsModal() string {
 	if s.err != "" {
 		sb.WriteString("\n" + m.styles.mutedStyle.Render("Error: "+s.err) + "\n")
 	}
-	sb.WriteString("\n" + m.styles.mutedStyle.Render(
-		"enter edit · ←/→ type · a add header · d delete header · s save · esc cancel"))
+	sb.WriteString("\n" + m.modalHints(m.width))
 	return sb.String()
 }

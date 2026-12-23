@@ -56,12 +56,21 @@ func TestView_EnvModal_UsesConfiguredBindings(t *testing.T) {
 	view := m.View()
 	assert.Contains(t, view, "Press [z] to add")
 	assert.Contains(t, view, "[u/o] tabs")
-	assert.Contains(t, view, "[p/n] nav")
 	assert.Contains(t, view, "[z] add var")
 	assert.Contains(t, view, "[G] new env")
+	assert.Contains(t, view, "[v] save")
+	assert.Contains(t, view, "[x] close")
+	assert.NotContains(t, view, "[i] edit", "there is no variable to edit yet")
+	assert.NotContains(t, view, "[D] delete", "there is no variable to delete yet")
+
+	for range 2 {
+		m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
+		m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	}
+	view = m.View()
+	assert.Contains(t, view, "[p/n] nav")
 	assert.Contains(t, view, "[i] edit")
-	assert.Contains(t, view, "[D]")
-	assert.Contains(t, view, "delete")
+	assert.Contains(t, view, "[D] delete")
 	assert.Contains(t, view, "[v] save")
 	assert.Contains(t, view, "[x] close")
 
@@ -70,6 +79,7 @@ func TestView_EnvModal_UsesConfiguredBindings(t *testing.T) {
 	assert.Contains(t, view, "[w] switch")
 	assert.Contains(t, view, "[c] confirm")
 	assert.Contains(t, view, "[x] cancel")
+	assert.NotContains(t, view, "[v] save", "list keys are typed into the open row")
 }
 
 func TestUpdate_EnvModal_InheritedTabsAreReadOnlyAndEditCopiesToChildDefault(t *testing.T) {

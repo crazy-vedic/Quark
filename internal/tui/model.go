@@ -346,6 +346,10 @@ type Model struct {
 	envNameCache *envNameCache
 	envEditor    envEditor // env editor modal state
 
+	// hints counts the hinted actions the user runs and ranks the key hints.
+	// Nil when [ui] track_key_usage is off.
+	hints *hintTracker
+
 	// resolver maps keys to actions. Immutable after construction; replaced on rebinding.
 	resolver *keybindings.Resolver
 }
@@ -631,12 +635,19 @@ func New(deps Deps) Model {
 		) + " bindings may be intercepted"
 	}
 
+	var usageErr error
+	if deps.Config.UI.TrackKeyUsage {
+		m.hints, usageErr = newHintTracker(deps.ConfigDir, now())
+	}
 	m.cacheTextKeys()
 	m.terminalDark = lipgloss.HasDarkBackground()
 	selected, err := theme.Resolve(deps.ConfigDir, deps.Config.UI.Theme, m.terminalDark)
 	if err != nil {
 		selected, _ = theme.Resolve(deps.ConfigDir, "auto", m.terminalDark)
 		m.statusErr = err.Error()
+	}
+	if usageErr != nil && m.statusErr == "" {
+		m = m.status("warn", usageErr.Error())
 	}
 	if len(deps.ConfigWarnings) > 0 && m.statusErr == "" {
 		m = m.status("warn", strings.Join(deps.ConfigWarnings, "; "))

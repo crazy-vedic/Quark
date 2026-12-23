@@ -405,5 +405,10 @@ func TestWebSocketViewShowsStatusAndHints(t *testing.T) {
 	view := m.View()
 	assert.Contains(t, view, "wss://example.test/live")
 	assert.Contains(t, view, "connected")
-	assert.Contains(t, view, "Enter send")
+	assert.Contains(t, view, "[Enter] send")
+	assert.Contains(t, view, "[PgUp/PgDn] scroll")
+	assert.Contains(t, view, "[Esc] close")
+
+	m.ws.closed = true
+	assert.NotContains(t, m.View(), "[Enter] send", "a closed session cannot send")
 }

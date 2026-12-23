@@ -157,12 +157,5 @@ func (m Model) viewBodyFormPreview(w int) string {
 		preview.WriteString(line)
 		preview.WriteString("\n")
 	}
-	preview.WriteString(m.styles.mutedStyle.Render(truncate(m.renderHints([]hintItem{
-		{Label: "add", Actions: []string{actionHeaderAdd}},
-		{Label: "edit", Actions: []string{"header_edit"}},
-		{Label: "delete", Actions: []string{"header_delete"}},
-		{Label: "save", Actions: []string{"header_save"}},
-	}), w-4)))
-	preview.WriteString("\n")
 	return preview.String()
 }
