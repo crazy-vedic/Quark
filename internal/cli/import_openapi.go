@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/crazy-vedic/quark/internal/domain"
+	"github.com/crazy-vedic/quark/internal/importkit"
 	"github.com/crazy-vedic/quark/internal/openapi"
 	"github.com/crazy-vedic/quark/internal/store"
 )
@@ -24,18 +25,19 @@ func NewImportOpenAPICmd(st ImportOpenAPIStore) *cobra.Command {
 	var collectionName, onDuplicate string
 	cmd := &cobra.Command{
 		Use:   "import-openapi <file>",
-		Short: "Import an OpenAPI 3.x document (JSON or YAML) as a collection",
-		Long: "Import an OpenAPI 3.x document as a collection. Each tag becomes a folder, the\n" +
-			"first server becomes the baseUrl variable of the default environment, and path\n" +
-			"parameters become {{name}} placeholders. JSON request bodies are generated from\n" +
-			"examples or schemas. Constructs that cannot be mapped are listed as warnings.",
+		Short: "Import an OpenAPI 3.x or Swagger 2.0 document (JSON or YAML) as a collection",
+		Long: "Import an OpenAPI 3.x or Swagger 2.0 document as a collection. Each tag becomes a\n" +
+			"folder, the first server becomes the baseUrl variable of the default environment,\n" +
+			"and path parameters become {{name}} placeholders. JSON request bodies are\n" +
+			"generated from examples or schemas. Constructs that cannot be mapped are listed\n" +
+			"as warnings.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			action, err := parseOpenAPIDuplicate(onDuplicate)
 			if err != nil {
 				return err
 			}
-			data, err := os.ReadFile(args[0]) //nolint:gosec // The user chose the file to import.
+			data, err := readOpenAPIFile(args[0])
 			if err != nil {
 				return fmt.Errorf("import-openapi: %w", err)
 			}
@@ -65,6 +67,16 @@ func NewImportOpenAPICmd(st ImportOpenAPIStore) *cobra.Command {
 		return nil, cobra.ShellCompDirectiveFilterFileExt
 	}
 	return cmd
+}
+
+// readOpenAPIFile reads path, which may be a pipe such as <(curl ...).
+func readOpenAPIFile(path string) ([]byte, error) {
+	f, err := os.Open(path) //nolint:gosec // The user chose the file to import.
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return importkit.ReadLimited(f, importkit.MaxFileSize)
 }
 
 // openAPIDuplicate says what happens when a root collection has the same name.

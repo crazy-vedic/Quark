@@ -541,8 +541,8 @@ import, look at these:
 
 ## Import an OpenAPI Document
 
-`quark import-openapi <file>` turns an OpenAPI 3.x document (JSON or YAML) into a
-collection. Tags become folders, the first server becomes `{{baseUrl}}` in the
+`quark import-openapi <file>` turns an OpenAPI 3.x or Swagger 2.0 document (JSON or
+YAML) into a collection. Tags become folders, the first server becomes `{{baseUrl}}` in the
 default environment, and path parameters become `{{name}}` placeholders filled
 with their example values. JSON request bodies are generated from examples or
 schemas, and bearer, basic and API key security map to Quark auth.
@@ -553,8 +553,9 @@ quark import-openapi ./openapi.json --collection-name "Shop API" --on-duplicate 
 ```
 
 OAuth2 and OpenID Connect security, cookie parameters, callbacks and non-JSON
-request bodies are not mapped; each one is printed as a warning. Swagger 2.0 is
-not supported.
+request bodies are not mapped; each one is printed as a warning. For Swagger 2.0,
+form parameters do become a form or multipart body. A file field has no file in
+the document, so add it in the body editor.
 
 ## Export a Collection
 

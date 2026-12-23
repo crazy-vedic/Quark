@@ -75,7 +75,7 @@ Keys to know in the TUI:
 - **Auth:** Bearer, Basic, Digest, API key, OAuth 2.0 and client certificates
 - **Variables:** environments per collection, and values extracted from responses
 - **Testing:** assertions, JavaScript hooks, and JUnit or TAP reports for CI
-- **Import:** cURL, Postman, Bruno, Insomnia and OpenAPI
+- **Import:** cURL, Postman, Bruno, Insomnia, OpenAPI and Swagger
 - **Export:** cURL, Postman, HAR, and YAML files you can keep in git
 - **History:** past runs with diffs and timing
 - **Themes and keys:** built-in or custom themes, and remappable keys

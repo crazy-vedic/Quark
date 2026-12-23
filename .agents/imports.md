@@ -182,6 +182,10 @@ quark import-insomnia <file> [--collection-name <name>] [--on-duplicate replace|
 
 **Untrusted input:** a file may hold 64 MiB and expand to 5 million values, which stops YAML alias bombs. Folders may nest 64 deep. A missing parent, a repeated ID or a loop of folders is an error, and nothing is saved.
 
+## OpenAPI and Swagger Import (`internal/openapi/`)
+
+`openapi.Convert(data)` accepts OpenAPI 3.x and Swagger 2.0. `swagger.go` rewrites a Swagger 2.0 document in memory to the OpenAPI 3 form, and the same converter then builds the requests. `definitions` and `parameters` stay in place, so local `$ref`s resolve. A `collectionFormat` other than `csv` is reported, since the values are joined with commas. See [cli-commands.md](cli-commands.md#import-openapi) for the mapping.
+
 ## Shared Patterns
 
 All importers:

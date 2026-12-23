@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/crazy-vedic/quark/internal/exec"
 	"github.com/crazy-vedic/quark/internal/fileformat"
 	"github.com/crazy-vedic/quark/internal/insomnia"
+	"github.com/crazy-vedic/quark/internal/openapi"
 	"github.com/crazy-vedic/quark/internal/store"
 	"github.com/crazy-vedic/quark/internal/tui"
 )
@@ -229,4 +231,49 @@ func TestE2E_InsomniaImport_Version4Workspaces(t *testing.T) {
 	app.setVars(t, "Books", map[string]string{"base_url": app.url})
 	got := app.send(t, "Inner/Get book")
 	assert.Equal(t, "/books/7?lang=en", got.uri)
+}
+
+// openAPITree gives a converted document the form that openImported saves.
+func openAPITree(c *openapi.Collection) *fileformat.Collection {
+	tree := &fileformat.Collection{Name: c.Name, Requests: c.Requests}
+	if c.Vars != nil {
+		tree.Environments = []fileformat.Environment{{Name: "default", Vars: c.Vars}}
+	}
+	for _, child := range c.Children {
+		tree.Children = append(tree.Children, openAPITree(child))
+	}
+	return tree
+}
+
+// A Swagger 2.0 document gives requests that can be sent once baseUrl and the
+// credentials are set.
+func TestE2E_SwaggerImport_BrowseAndSend(t *testing.T) {
+	data, err := os.ReadFile(
+		filepath.Join("..", "..", "..", "internal", "openapi", "testdata", "swagger.json"))
+	require.NoError(t, err)
+	res, err := openapi.Convert(data)
+	require.NoError(t, err)
+	app := openImported(t, openAPITree(res.Collection))
+	assertViewContains(t, app.m, "Depot")
+	assertViewContains(t, app.m, "Print label")
+	assertViewContains(t, app.m, "crates")
+	app.setVars(t, res.Collection.Name, map[string]string{
+		"baseUrl": app.url, "apiKey": "k-1", "username": "ada", "password": "pw",
+	})
+
+	got := app.send(t, "crates/List crates")
+	assert.Equal(t, "/sites/s-1/crates?state=full%2Copen&k=k-1", got.uri)
+	assert.Equal(t, "t-1", got.header.Get("X-Trace"))
+
+	got = app.send(t, "crates/Add crate")
+	assert.JSONEq(t, `{"label":"Apples","weight":12.5,"lid":{"open":false}}`, got.body)
+	assert.Equal(t, "Basic YWRhOnB3", got.header.Get("Authorization"))
+
+	got = app.send(t, res.Collection.Name+"/Print label")
+	assert.Equal(t, "text=Top+%26+bottom&copies=2", got.body)
+	assert.Equal(t, "application/x-www-form-urlencoded", got.header.Get("Content-Type"))
+
+	got = app.send(t, res.Collection.Name+"/Upload label")
+	assert.Contains(t, got.header.Get("Content-Type"), "multipart/form-data; boundary=")
+	assert.Contains(t, got.body, `name="note"`)
 }
