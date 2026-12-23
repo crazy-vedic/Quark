@@ -22,13 +22,13 @@ func finishConfigSave(t *testing.T, m Model, cmd tea.Cmd) (Model, tea.Cmd) {
 func TestConfigWriteGateBlocksSecondWriteWhileSaving(t *testing.T) {
 	dir := t.TempDir()
 	m := New(Deps{Config: config.Default(dir), ConfigDir: dir})
-	m.helpEditState = helpConfirmResetAll
+	m.help.edit = helpConfirmResetAll
 
 	updated, cmd := m.handleHelpKey(tea.KeyMsg{Type: tea.KeyEnter})
 	m = requireModel(t, updated)
 	require.NotNil(t, cmd)
 	require.True(t, m.configSaving)
-	require.Equal(t, helpConfirmResetAll, m.helpEditState, "state changes only after the write")
+	require.Equal(t, helpConfirmResetAll, m.help.edit, "state changes only after the write")
 
 	updated, second := m.handleHelpKey(tea.KeyMsg{Type: tea.KeyEnter})
 	m = requireModel(t, updated)
@@ -37,6 +37,6 @@ func TestConfigWriteGateBlocksSecondWriteWhileSaving(t *testing.T) {
 
 	m, _ = finishConfigSave(t, m, cmd)
 	require.False(t, m.configSaving)
-	require.Equal(t, helpViewing, m.helpEditState)
+	require.Equal(t, helpViewing, m.help.edit)
 	require.Equal(t, "Reset all keybindings to defaults", m.statusSuccess)
 }

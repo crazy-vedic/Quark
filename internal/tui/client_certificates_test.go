@@ -48,10 +48,10 @@ func certEditModel(dir string, manager *certificateManagerStub) Model {
 }
 
 func setCertFields(m Model, host, typ, file, ca string) Model {
-	m.clientCertHost.SetValue(host)
-	m.clientCertType.SetValue(typ)
-	m.clientCertFile.SetValue(file)
-	m.clientCertCAFile.SetValue(ca)
+	m.certs.host.SetValue(host)
+	m.certs.kind.SetValue(typ)
+	m.certs.file.SetValue(file)
+	m.certs.caFile.SetValue(ca)
 	return m
 }
 
@@ -70,15 +70,15 @@ func TestClientCertEmptyHintFollowsRebinding(t *testing.T) {
 
 func TestClientCertPlaceholdersFollowOS(t *testing.T) {
 	windows := New(Deps{GOOS: "windows"})
-	assert.Equal(t, `C:\path\client.p12 or client.pem`, windows.clientCertFile.Placeholder)
-	assert.Equal(t, `C:\path\client-key.pem (PEM)`, windows.clientCertKeyFile.Placeholder)
-	assert.Equal(t, `C:\path\ca.pem (optional)`, windows.clientCertCAFile.Placeholder)
+	assert.Equal(t, `C:\path\client.p12 or client.pem`, windows.certs.file.Placeholder)
+	assert.Equal(t, `C:\path\client-key.pem (PEM)`, windows.certs.keyFile.Placeholder)
+	assert.Equal(t, `C:\path\ca.pem (optional)`, windows.certs.caFile.Placeholder)
 
 	for _, goos := range []string{"darwin", "linux"} {
 		m := New(Deps{GOOS: goos}).openClientCertModal().beginClientCertEdit(-1)
-		assert.Equal(t, "/path/to/client.p12 or client.pem", m.clientCertFile.Placeholder, goos)
-		assert.Equal(t, "/path/to/client-key.pem (PEM)", m.clientCertKeyFile.Placeholder, goos)
-		assert.Equal(t, "/path/to/ca.pem (optional)", m.clientCertCAFile.Placeholder, goos)
+		assert.Equal(t, "/path/to/client.p12 or client.pem", m.certs.file.Placeholder, goos)
+		assert.Equal(t, "/path/to/client-key.pem (PEM)", m.certs.keyFile.Placeholder, goos)
+		assert.Equal(t, "/path/to/ca.pem (optional)", m.certs.caFile.Placeholder, goos)
 	}
 }
 
@@ -87,7 +87,7 @@ func TestClientCertificateModalNavigationAndEditing(t *testing.T) {
 	_, _ = m.handleClientCertKey(tea.KeyMsg{Type: tea.KeyDown})
 	updated, _ := m.handleClientCertKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
 	m = updatedCertificateModel(t, updated)
-	require.True(t, m.clientCertEditing)
+	require.True(t, m.certs.editing)
 	for _, key := range []tea.KeyMsg{
 		{Type: tea.KeyTab}, {Type: tea.KeyTab}, {Type: tea.KeyTab},
 		{Type: tea.KeyTab}, {Type: tea.KeyTab}, {Type: tea.KeyTab},
@@ -96,10 +96,10 @@ func TestClientCertificateModalNavigationAndEditing(t *testing.T) {
 		updated, _ = m.Update(key)
 		m = updatedCertificateModel(t, updated)
 	}
-	require.NotEmpty(t, m.clientCertPassword.Value())
+	require.NotEmpty(t, m.certs.password.Value())
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	m = updatedCertificateModel(t, updated)
-	require.False(t, m.clientCertEditing)
+	require.False(t, m.certs.editing)
 	updated, _ = m.handleClientCertKey(tea.KeyMsg{Type: tea.KeyEsc})
 	require.Equal(t, normalMode, updatedCertificateModel(t, updated).mode)
 }
@@ -110,26 +110,26 @@ func TestClientCertificateSaveValidationDefaultsAndReplace(t *testing.T) {
 	m := certEditModel(dir, manager)
 	updated, _ := m.saveClientCert()
 	m = updatedCertificateModel(t, updated)
-	require.Contains(t, m.clientCertError, "Host and a certificate")
+	require.Contains(t, m.certs.errMsg, "Host and a certificate")
 
 	m = setCertFields(m, " API.Example.COM ", "", "client.P12", "")
 	updated, _ = m.saveClientCert()
 	m = updatedCertificateModel(t, updated)
-	require.Equal(t, "api.example.com", m.clientCerts[0].Host)
-	require.Equal(t, "P12", m.clientCerts[0].Type)
+	require.Equal(t, "api.example.com", m.certs.items[0].Host)
+	require.Equal(t, "P12", m.certs.items[0].Type)
 
 	m = m.beginClientCertEdit(0)
 	m = setCertFields(m, "api.example.com", "bogus", "client.pem", "")
 	updated, _ = m.saveClientCert()
-	require.Contains(t, updatedCertificateModel(t, updated).clientCertError, "must be P12 or PEM")
+	require.Contains(t, updatedCertificateModel(t, updated).certs.errMsg, "must be P12 or PEM")
 
 	m = m.beginClientCertEdit(0)
 	m = setCertFields(m, " API.EXAMPLE.COM ", "pem", "client.pem", "")
 	updated, _ = m.saveClientCert()
 	m = updatedCertificateModel(t, updated)
-	require.Len(t, m.clientCerts, 1)
-	require.Equal(t, "PEM", m.clientCerts[0].Type)
-	require.Empty(t, m.clientCertError)
+	require.Len(t, m.certs.items, 1)
+	require.Equal(t, "PEM", m.certs.items[0].Type)
+	require.Empty(t, m.certs.errMsg)
 }
 
 func TestClientCertificateSaveAndDeleteFailureRecovery(t *testing.T) {
@@ -138,23 +138,23 @@ func TestClientCertificateSaveAndDeleteFailureRecovery(t *testing.T) {
 	m := setCertFields(certEditModel(dir, manager), "api.example.com", "pem", "client.pem", "")
 	updated, _ := m.saveClientCert()
 	m = updatedCertificateModel(t, updated)
-	require.Contains(t, m.clientCertError, "bad certificate")
-	require.Empty(t, m.clientCerts)
+	require.Contains(t, m.certs.errMsg, "bad certificate")
+	require.Empty(t, m.certs.items)
 
 	manager.err = nil
 	m = setCertFields(m, "api.example.com", "pem", "client.pem", "")
 	updated, _ = m.saveClientCert()
 	m = updatedCertificateModel(t, updated)
-	require.Len(t, m.clientCerts, 1)
+	require.Len(t, m.certs.items, 1)
 
 	blocker := filepath.Join(t.TempDir(), "not-a-directory")
 	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0o600))
 	m.configDir = filepath.Join(blocker, "child")
-	m.clientCertCursor = 0
+	m.certs.cursor = 0
 	updated, _ = m.deleteClientCert()
 	m = updatedCertificateModel(t, updated)
-	require.Contains(t, m.clientCertError, "Save failed")
-	require.Len(t, m.clientCerts, 1)
+	require.Contains(t, m.certs.errMsg, "Save failed")
+	require.Len(t, m.certs.items, 1)
 	require.GreaterOrEqual(t, len(manager.reloads), 3)
 }
 
@@ -163,14 +163,14 @@ func TestClientCertificateDeleteAndViewBoundaries(t *testing.T) {
 	_, _ = m.deleteClientCert()
 	require.Contains(t, m.viewClientCertModal(), "No certificates configured")
 
-	m.clientCerts = []config.ClientCertificate{
+	m.certs.items = []config.ClientCertificate{
 		{Host: "a.example", Type: "PEM", CAFile: "ca.pem"},
 		{Host: "b.example", Type: "P12", File: "b.p12"},
 	}
-	m.clientCertCursor = 1
+	m.certs.cursor = 1
 	require.Contains(t, m.viewClientCertModal(), "b.p12")
-	m.clientCertEditing = true
-	m.clientCertError = "invalid"
+	m.certs.editing = true
+	m.certs.errMsg = "invalid"
 	require.Contains(t, m.viewClientCertModal(), "Password:")
 	require.Contains(t, m.viewClientCertModal(), "invalid")
 }
@@ -193,9 +193,9 @@ func TestClientCertificateSavePersistsAndReloads(t *testing.T) {
 	m := New(Deps{Config: cfg, ConfigDir: dir, CertificateManager: manager})
 	m = m.openClientCertModal()
 	m = m.beginClientCertEdit(-1)
-	m.clientCertHost.SetValue("access.dev.example.com")
-	m.clientCertFile.SetValue(`C:\certs\dev.p12`)
-	m.clientCertPassword.SetValue("secret")
+	m.certs.host.SetValue("access.dev.example.com")
+	m.certs.file.SetValue(`C:\certs\dev.p12`)
+	m.certs.password.SetValue("secret")
 
 	updated, _ := m.saveClientCert()
 	got, ok := updated.(Model)
@@ -224,10 +224,10 @@ func TestClientCertificateConfiguredBindingsDriveModal(t *testing.T) {
 	require.Equal(t, clientCertMode, got.mode)
 	updated, _ = got.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
 	got = requireModel(t, updated)
-	require.True(t, got.clientCertEditing)
+	require.True(t, got.certs.editing)
 	updated, _ = got.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
 	got = requireModel(t, updated)
-	require.False(t, got.clientCertEditing)
+	require.False(t, got.certs.editing)
 	view := got.View()
 	require.Contains(t, view, "[x] add")
 	require.Contains(t, view, "[q] close")
@@ -239,13 +239,13 @@ func TestClientCertificateSaveValidatesAndInfersPEM(t *testing.T) {
 	m = m.openClientCertModal().beginClientCertEdit(-1)
 	updated, _ := m.saveClientCert()
 	got := requireModel(t, updated)
-	require.Contains(t, got.clientCertError, "Host and a certificate")
+	require.Contains(t, got.certs.errMsg, "Host and a certificate")
 
-	got.clientCertHost.SetValue(" API.Example.COM ")
-	got.clientCertFile.SetValue("client.pem")
+	got.certs.host.SetValue(" API.Example.COM ")
+	got.certs.file.SetValue("client.pem")
 	updated, _ = got.saveClientCert()
 	got = requireModel(t, updated)
 	require.Equal(t, "api.example.com", got.cfg.HTTP.ClientCertificates[0].Host)
 	require.Equal(t, "PEM", got.cfg.HTTP.ClientCertificates[0].Type)
-	require.False(t, got.clientCertEditing)
+	require.False(t, got.certs.editing)
 }

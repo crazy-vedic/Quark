@@ -18,11 +18,11 @@ import (
 func selectThemeCommand(t *testing.T, m Model, name string) Model {
 	t.Helper()
 	m.mode = searchMode
-	m.searchInput.SetValue("> theme")
-	m.commands = m.filterCommandPalette("theme")
-	for i, item := range m.commands {
+	m.search.input.SetValue("> theme")
+	m.search.commands = m.filterCommandPalette("theme")
+	for i, item := range m.search.commands {
 		if item.ThemeName == name {
-			m.searchCursor = i
+			m.search.cursor = i
 			return m.previewCommandTheme()
 		}
 	}

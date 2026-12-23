@@ -69,8 +69,8 @@ func TestImportCurlKeyOpensDedicatedMultilineModal(t *testing.T) {
 	require.True(t, ok)
 
 	require.Equal(t, importMode, m.mode)
-	require.Nil(t, m.importPreview)
-	require.True(t, m.importInput.Focused())
+	require.Nil(t, m.curlImport.preview)
+	require.True(t, m.curlImport.input.Focused())
 }
 
 func TestURLFieldNeverAutoImportsCurl(t *testing.T) {
@@ -124,39 +124,39 @@ func TestCompleteClipboardValueParsesExactIAMCommand(t *testing.T) {
 	updated, _ = m.Update(res)
 	m, ok = updated.(Model)
 	require.True(t, ok)
-	require.Equal(t, exactIAMCurl, m.importInput.Value())
+	require.Equal(t, exactIAMCurl, m.curlImport.input.Value())
 
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
 	m, ok = updated.(Model)
 	require.True(t, ok)
-	require.NotNil(t, m.importPreview)
-	require.Equal(t, http.MethodPost, m.importPreview.Method)
+	require.NotNil(t, m.curlImport.preview)
+	require.Equal(t, http.MethodPost, m.curlImport.preview.Method)
 	require.Equal(
 		t,
 		"https://access.dev.wealthcareadmin.com/access/connect/token",
-		m.importPreview.URL,
+		m.curlImport.preview.URL,
 	)
 	require.Equal(
 		t,
 		"application/x-www-form-urlencoded",
-		m.importPreview.Headers.Get("Content-Type"),
+		m.curlImport.preview.Headers.Get("Content-Type"),
 	)
-	require.Contains(t, m.importPreview.Body, "user_id=3n1kl3DpdbiW3OANNDq6PA%3D%3D")
-	require.Contains(t, m.importPreview.Body, "scope=mbi_api%20offline_access")
-	require.Equal(t, "P12", m.importPreview.Certificate.Type)
+	require.Contains(t, m.curlImport.preview.Body, "user_id=3n1kl3DpdbiW3OANNDq6PA%3D%3D")
+	require.Contains(t, m.curlImport.preview.Body, "scope=mbi_api%20offline_access")
+	require.Equal(t, "P12", m.curlImport.preview.Certificate.Type)
 }
 
 func TestImportInputEnterInsertsNewlineWithoutPartialParse(t *testing.T) {
 	importer := &pasteImporter{}
 	m := New(Deps{Importer: importer}).openCurlImport()
-	m.importInput.SetValue("curl https://example.com \\")
+	m.curlImport.input.SetValue("curl https://example.com \\")
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m = requireImportModel(t, updated)
 
-	require.Nil(t, m.importPreview)
+	require.Nil(t, m.curlImport.preview)
 	require.Equal(t, 0, importer.calls)
-	require.Contains(t, m.importInput.Value(), "\n")
+	require.Contains(t, m.curlImport.input.Value(), "\n")
 }
 
 func TestImportModalAllowsUppercaseIInCommandAndSaveName(t *testing.T) {
@@ -165,13 +165,13 @@ func TestImportModalAllowsUppercaseIInCommandAndSaveName(t *testing.T) {
 		tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("curl https://example.com/I")},
 	)
 	m = requireImportModel(t, updated)
-	require.Contains(t, m.importInput.Value(), "/I")
+	require.Contains(t, m.curlImport.input.Value(), "/I")
 
-	m.importPreview = &curl.ImportResult{Method: http.MethodGet, URL: "https://example.com"}
-	m.importName.Focus()
+	m.curlImport.preview = &curl.ImportResult{Method: http.MethodGet, URL: "https://example.com"}
+	m.curlImport.name.Focus()
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'I'}})
 	m = requireImportModel(t, updated)
-	require.Equal(t, "I", m.importName.Value())
+	require.Equal(t, "I", m.curlImport.name.Value())
 }
 
 func TestImportConfirmationPersistsHeadersBodyAndCertificate(t *testing.T) {
@@ -182,8 +182,8 @@ func TestImportConfirmationPersistsHeadersBodyAndCertificate(t *testing.T) {
 		Writer: writer, Importer: curl.NewImporter(), CertificateManager: manager,
 		Config: config.Default(configDir), ConfigDir: configDir,
 	})
-	m.importColID = "collection-1"
-	m.importPreview = &curl.ImportResult{
+	m.curlImport.colID = "collection-1"
+	m.curlImport.preview = &curl.ImportResult{
 		Method: http.MethodPost,
 		URL:    "https://example.com/token",
 		Headers: http.Header{
@@ -227,8 +227,8 @@ func TestImportConfirmationPersistsDigestAuth(t *testing.T) {
 	m := New(Deps{
 		Writer: writer, Importer: curl.NewImporter(), Config: config.Default(t.TempDir()),
 	})
-	m.importColID = "collection-1"
-	m.importPreview = &curl.ImportResult{
+	m.curlImport.colID = "collection-1"
+	m.curlImport.preview = &curl.ImportResult{
 		Method:     http.MethodGet,
 		URL:        "https://example.com/private",
 		Headers:    http.Header{},
@@ -252,7 +252,7 @@ func TestImportCancelDoesNotChangeCurrentURL(t *testing.T) {
 	m := New(Deps{Importer: curl.NewImporter()})
 	m.editor.url.SetValue("https://current.example")
 	m = m.openCurlImport()
-	m.importInput.SetValue(strings.ReplaceAll(exactIAMCurl, "access.dev", "other.dev"))
+	m.curlImport.input.SetValue(strings.ReplaceAll(exactIAMCurl, "access.dev", "other.dev"))
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	m = requireImportModel(t, updated)
@@ -271,8 +271,8 @@ func TestImportCertificateSaveFailureKeepsModalAndRestoresCertificates(t *testin
 		Writer: writer, Importer: curl.NewImporter(), CertificateManager: manager,
 		Config: config.Default(configDir), ConfigDir: badConfig,
 	})
-	m.importColID = "collection-1"
-	m.importPreview = &curl.ImportResult{
+	m.curlImport.colID = "collection-1"
+	m.curlImport.preview = &curl.ImportResult{
 		Method: http.MethodGet,
 		URL:    "https://example.com/token",
 		Certificate: &curl.CertificateSpec{
@@ -287,7 +287,7 @@ func TestImportCertificateSaveFailureKeepsModalAndRestoresCertificates(t *testin
 	require.Nil(t, next, "no request is saved when the certificate write fails")
 	require.Nil(t, writer.request)
 	require.Equal(t, importMode, m.mode)
-	require.Contains(t, m.importError, "Certificate configuration failed")
+	require.Contains(t, m.curlImport.errMsg, "Certificate configuration failed")
 	require.False(t, m.configSaving)
 	require.Empty(t, manager.cfg.HTTP.ClientCertificates,
 		"certificate manager restored to the previous config")

@@ -22,44 +22,95 @@ const (
 	clientCertFieldCount
 )
 
+// clientCertEditor is the client certificate modal: the configured certificates
+// and the form that adds or edits one. Model holds one as m.certs.
+type clientCertEditor struct {
+	items   []config.ClientCertificate
+	cursor  int
+	editing bool
+	field   int // the focused form field, a clientCert*Field constant
+	errMsg  string
+
+	host, file, kind, keyFile, caFile, password textinput.Model
+}
+
+// input returns the focused form field.
+func (e *clientCertEditor) input() *textinput.Model {
+	switch e.field {
+	case clientCertHostField:
+		return &e.host
+	case clientCertTypeField:
+		return &e.kind
+	case clientCertFileField:
+		return &e.file
+	case clientCertKeyFileField:
+		return &e.keyFile
+	case clientCertCAFileField:
+		return &e.caFile
+	case clientCertPasswordField:
+		return &e.password
+	}
+	return nil
+}
+
+func (e *clientCertEditor) blur() {
+	e.host.Blur()
+	e.kind.Blur()
+	e.file.Blur()
+	e.keyFile.Blur()
+	e.caFile.Blur()
+	e.password.Blur()
+}
+
+// moveField focuses the form field step places away, wrapping around.
+func (e *clientCertEditor) moveField(step int) {
+	e.field = (e.field + step + clientCertFieldCount) % clientCertFieldCount
+	e.blur()
+	if input := e.input(); input != nil {
+		input.Focus()
+	}
+}
+
+func (e clientCertEditor) endEdit() clientCertEditor {
+	e.editing = false
+	e.errMsg = ""
+	e.blur()
+	return e
+}
+
 func (m Model) openClientCertModal() Model {
 	m.mode = clientCertMode
-	m.clientCerts = append([]config.ClientCertificate(nil), m.cfg.HTTP.ClientCertificates...)
-	m.clientCertCursor = 0
-	m.clientCertEditing = false
-	m.clientCertError = ""
+	m.certs.items = append([]config.ClientCertificate(nil), m.cfg.HTTP.ClientCertificates...)
+	m.certs.cursor = 0
+	m.certs.editing = false
+	m.certs.errMsg = ""
 	return m
 }
 
 func (m Model) closeClientCertModal() Model {
 	m.mode = normalMode
-	m.clientCertEditing = false
-	m.clientCertError = ""
-	m.clientCertHost.Blur()
-	m.clientCertType.Blur()
-	m.clientCertFile.Blur()
-	m.clientCertKeyFile.Blur()
-	m.clientCertCAFile.Blur()
-	m.clientCertPassword.Blur()
+	m.certs = m.certs.endEdit()
 	return m
 }
 
 func (m Model) handleClientCertKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	action, ok := m.resolver.Resolve(keybindings.ModeCertificate, keybindings.PaneSidebar, msg)
 	if !ok {
-		if m.clientCertEditing {
+		if m.certs.editing {
 			return m.updateClientCertInput(msg)
 		}
 		return m, nil
 	}
-	if m.clientCertEditing {
+	if m.certs.editing {
 		switch action {
 		case "close":
 			return m.cancelClientCertEdit(), nil
 		case "next_field":
-			return m.moveClientCertField(1), nil
+			m.certs.moveField(1)
+			return m, nil
 		case "prev_field":
-			return m.moveClientCertField(-1), nil
+			m.certs.moveField(-1)
+			return m, nil
 		case "save":
 			return m.saveClientCert()
 		default:
@@ -70,18 +121,18 @@ func (m Model) handleClientCertKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "close":
 		return m.closeClientCertModal(), nil
 	case "navigate_down":
-		if m.clientCertCursor < len(m.clientCerts)-1 {
-			m.clientCertCursor++
+		if m.certs.cursor < len(m.certs.items)-1 {
+			m.certs.cursor++
 		}
 	case "navigate_up":
-		if m.clientCertCursor > 0 {
-			m.clientCertCursor--
+		if m.certs.cursor > 0 {
+			m.certs.cursor--
 		}
 	case "add":
 		return m.beginClientCertEdit(-1), nil
 	case "edit":
-		if len(m.clientCerts) > 0 {
-			return m.beginClientCertEdit(m.clientCertCursor), nil
+		if len(m.certs.items) > 0 {
+			return m.beginClientCertEdit(m.certs.cursor), nil
 		}
 	case "delete":
 		return m.deleteClientCert()
@@ -103,111 +154,64 @@ func clientCertPlaceholders(goos string) (file, key, ca string) {
 }
 
 func (m Model) beginClientCertEdit(index int) Model {
-	m.clientCertEditing = true
-	m.clientCertField = clientCertHostField
-	m.clientCertError = ""
-	m.clientCertHost = textinput.New()
-	m.clientCertHost.Placeholder = "api.example.com"
-	m.clientCertHost.CharLimit = 253
-	m.clientCertType = textinput.New()
-	m.clientCertType.Placeholder = "P12 or PEM"
-	m.clientCertType.CharLimit = 8
+	m.certs.editing = true
+	m.certs.field = clientCertHostField
+	m.certs.errMsg = ""
+	m.certs.host = textinput.New()
+	m.certs.host.Placeholder = "api.example.com"
+	m.certs.host.CharLimit = 253
+	m.certs.kind = textinput.New()
+	m.certs.kind.Placeholder = "P12 or PEM"
+	m.certs.kind.CharLimit = 8
 	certFileHint, certKeyHint, certCAHint := clientCertPlaceholders(m.goos)
-	m.clientCertFile = textinput.New()
-	m.clientCertFile.Placeholder = certFileHint
-	m.clientCertFile.CharLimit = 2048
-	m.clientCertKeyFile = textinput.New()
-	m.clientCertKeyFile.Placeholder = certKeyHint
-	m.clientCertKeyFile.CharLimit = 2048
-	m.clientCertCAFile = textinput.New()
-	m.clientCertCAFile.Placeholder = certCAHint
-	m.clientCertCAFile.CharLimit = 2048
-	m.clientCertPassword = textinput.New()
-	m.clientCertPassword.EchoMode = textinput.EchoPassword
-	m.clientCertPassword.CharLimit = 512
+	m.certs.file = textinput.New()
+	m.certs.file.Placeholder = certFileHint
+	m.certs.file.CharLimit = 2048
+	m.certs.keyFile = textinput.New()
+	m.certs.keyFile.Placeholder = certKeyHint
+	m.certs.keyFile.CharLimit = 2048
+	m.certs.caFile = textinput.New()
+	m.certs.caFile.Placeholder = certCAHint
+	m.certs.caFile.CharLimit = 2048
+	m.certs.password = textinput.New()
+	m.certs.password.EchoMode = textinput.EchoPassword
+	m.certs.password.CharLimit = 512
 	m.styleInputs()
-	if index >= 0 && index < len(m.clientCerts) {
-		cert := m.clientCerts[index]
-		m.clientCertHost.SetValue(cert.Host)
-		m.clientCertType.SetValue(cert.Type)
-		m.clientCertFile.SetValue(cert.File)
-		m.clientCertKeyFile.SetValue(cert.KeyFile)
-		m.clientCertCAFile.SetValue(cert.CAFile)
-		m.clientCertPassword.SetValue(cert.Password)
+	if index >= 0 && index < len(m.certs.items) {
+		cert := m.certs.items[index]
+		m.certs.host.SetValue(cert.Host)
+		m.certs.kind.SetValue(cert.Type)
+		m.certs.file.SetValue(cert.File)
+		m.certs.keyFile.SetValue(cert.KeyFile)
+		m.certs.caFile.SetValue(cert.CAFile)
+		m.certs.password.SetValue(cert.Password)
 	}
-	m.clientCertHost.Focus()
+	m.certs.host.Focus()
 	return m
 }
 
 func (m Model) cancelClientCertEdit() Model {
-	m.clientCertEditing = false
-	m.clientCertError = ""
-	m.clientCertHost.Blur()
-	m.clientCertType.Blur()
-	m.clientCertFile.Blur()
-	m.clientCertKeyFile.Blur()
-	m.clientCertCAFile.Blur()
-	m.clientCertPassword.Blur()
-	return m
-}
-
-func (m Model) moveClientCertField(step int) Model {
-	m.clientCertField = (m.clientCertField + step + clientCertFieldCount) % clientCertFieldCount
-	m.focusClientCertField()
+	m.certs = m.certs.endEdit()
 	return m
 }
 
 func (m Model) updateClientCertInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
-	switch m.clientCertField {
-	case clientCertHostField:
-		m.clientCertHost, cmd = m.clientCertHost.Update(msg)
-	case clientCertTypeField:
-		m.clientCertType, cmd = m.clientCertType.Update(msg)
-	case clientCertFileField:
-		m.clientCertFile, cmd = m.clientCertFile.Update(msg)
-	case clientCertKeyFileField:
-		m.clientCertKeyFile, cmd = m.clientCertKeyFile.Update(msg)
-	case clientCertCAFileField:
-		m.clientCertCAFile, cmd = m.clientCertCAFile.Update(msg)
-	case clientCertPasswordField:
-		m.clientCertPassword, cmd = m.clientCertPassword.Update(msg)
+	if input := m.certs.input(); input != nil {
+		*input, cmd = input.Update(msg)
 	}
 	return m, cmd
 }
 
-func (m *Model) focusClientCertField() {
-	m.clientCertHost.Blur()
-	m.clientCertType.Blur()
-	m.clientCertFile.Blur()
-	m.clientCertKeyFile.Blur()
-	m.clientCertCAFile.Blur()
-	m.clientCertPassword.Blur()
-	switch m.clientCertField {
-	case clientCertHostField:
-		m.clientCertHost.Focus()
-	case clientCertTypeField:
-		m.clientCertType.Focus()
-	case clientCertFileField:
-		m.clientCertFile.Focus()
-	case clientCertKeyFileField:
-		m.clientCertKeyFile.Focus()
-	case clientCertCAFileField:
-		m.clientCertCAFile.Focus()
-	case clientCertPasswordField:
-		m.clientCertPassword.Focus()
-	}
-}
-
 func (m Model) saveClientCert() (tea.Model, tea.Cmd) {
-	host := strings.ToLower(strings.TrimSpace(m.clientCertHost.Value()))
-	file := strings.TrimSpace(m.clientCertFile.Value())
-	certType := strings.ToUpper(strings.TrimSpace(m.clientCertType.Value()))
-	keyFile := strings.TrimSpace(m.clientCertKeyFile.Value())
-	caFile := strings.TrimSpace(m.clientCertCAFile.Value())
-	password := m.clientCertPassword.Value()
+	host := strings.ToLower(strings.TrimSpace(m.certs.host.Value()))
+	file := strings.TrimSpace(m.certs.file.Value())
+	certType := strings.ToUpper(strings.TrimSpace(m.certs.kind.Value()))
+	keyFile := strings.TrimSpace(m.certs.keyFile.Value())
+	caFile := strings.TrimSpace(m.certs.caFile.Value())
+	password := m.certs.password.Value()
 	if host == "" || (file == "" && caFile == "") {
-		m.clientCertError = "Host and a certificate or CA file are required"
+		m.certs.errMsg = "Host and a certificate or CA file are required"
 		return m, nil
 	}
 	if certType == "" && file != "" {
@@ -219,10 +223,10 @@ func (m Model) saveClientCert() (tea.Model, tea.Cmd) {
 		}
 	}
 	if certType != "" && certType != "P12" && certType != "PEM" {
-		m.clientCertError = "Certificate type must be P12 or PEM"
+		m.certs.errMsg = "Certificate type must be P12 or PEM"
 		return m, nil
 	}
-	next := append([]config.ClientCertificate(nil), m.clientCerts...)
+	next := append([]config.ClientCertificate(nil), m.certs.items...)
 	entry := config.ClientCertificate{
 		Host:     host,
 		File:     file,
@@ -235,20 +239,20 @@ func (m Model) saveClientCert() (tea.Model, tea.Cmd) {
 	for i := range next {
 		if strings.EqualFold(next[i].Host, host) {
 			next[i] = entry
-			m.clientCertCursor = i
+			m.certs.cursor = i
 			updated = true
 			break
 		}
 	}
 	if !updated {
 		next = append(next, entry)
-		m.clientCertCursor = len(next) - 1
+		m.certs.cursor = len(next) - 1
 	}
 	nextCfg := m.cfg
 	nextCfg.HTTP.ClientCertificates = next
 	if m.certificateManager != nil {
 		if err := m.certificateManager.Reload(nextCfg); err != nil {
-			m.clientCertError = fmt.Sprintf("Certificate failed: %v", err)
+			m.certs.errMsg = fmt.Sprintf("Certificate failed: %v", err)
 			return m, nil
 		}
 	}
@@ -256,35 +260,28 @@ func (m Model) saveClientCert() (tea.Model, tea.Cmd) {
 		if m.certificateManager != nil {
 			_ = m.certificateManager.Reload(m.cfg)
 		}
-		m.clientCertError = fmt.Sprintf("Save failed: %v", err)
+		m.certs.errMsg = fmt.Sprintf("Save failed: %v", err)
 		return m, nil
 	}
 	m.cfg = nextCfg
 	m.cacheTextKeys()
-	m.clientCerts = next
-	m.clientCertEditing = false
-	m.clientCertError = ""
-	m.clientCertHost.Blur()
-	m.clientCertType.Blur()
-	m.clientCertFile.Blur()
-	m.clientCertKeyFile.Blur()
-	m.clientCertCAFile.Blur()
-	m.clientCertPassword.Blur()
+	m.certs.items = next
+	m.certs = m.certs.endEdit()
 	m.statusSuccess = "Client certificate saved"
 	return m, nil
 }
 
 func (m Model) deleteClientCert() (tea.Model, tea.Cmd) {
-	if len(m.clientCerts) == 0 || m.clientCertCursor >= len(m.clientCerts) {
+	if len(m.certs.items) == 0 || m.certs.cursor >= len(m.certs.items) {
 		return m, nil
 	}
-	next := append([]config.ClientCertificate(nil), m.clientCerts[:m.clientCertCursor]...)
-	next = append(next, m.clientCerts[m.clientCertCursor+1:]...)
+	next := append([]config.ClientCertificate(nil), m.certs.items[:m.certs.cursor]...)
+	next = append(next, m.certs.items[m.certs.cursor+1:]...)
 	nextCfg := m.cfg
 	nextCfg.HTTP.ClientCertificates = next
 	if m.certificateManager != nil {
 		if err := m.certificateManager.Reload(nextCfg); err != nil {
-			m.clientCertError = fmt.Sprintf("Certificate reload failed: %v", err)
+			m.certs.errMsg = fmt.Sprintf("Certificate reload failed: %v", err)
 			return m, nil
 		}
 	}
@@ -292,14 +289,14 @@ func (m Model) deleteClientCert() (tea.Model, tea.Cmd) {
 		if m.certificateManager != nil {
 			_ = m.certificateManager.Reload(m.cfg)
 		}
-		m.clientCertError = fmt.Sprintf("Save failed: %v", err)
+		m.certs.errMsg = fmt.Sprintf("Save failed: %v", err)
 		return m, nil
 	}
 	m.cfg = nextCfg
 	m.cacheTextKeys()
-	m.clientCerts = next
-	if m.clientCertCursor >= len(next) && m.clientCertCursor > 0 {
-		m.clientCertCursor--
+	m.certs.items = next
+	if m.certs.cursor >= len(next) && m.certs.cursor > 0 {
+		m.certs.cursor--
 	}
 	m.statusSuccess = "Client certificate deleted"
 	return m, nil
@@ -311,16 +308,16 @@ func (m Model) viewClientCertModal() string {
 	sb.WriteString(
 		m.styles.mutedStyle.Render("Certificates are selected by request hostname.") + "\n\n",
 	)
-	if len(m.clientCerts) == 0 {
+	if len(m.certs.items) == 0 {
 		empty := "No certificates configured."
 		if key := m.keyLabel(keybindings.ActionCertAdd); key != "" {
 			empty += " Press " + key + " to add one."
 		}
 		sb.WriteString(m.styles.mutedStyle.Render(empty) + "\n")
 	} else {
-		for i, cert := range m.clientCerts {
+		for i, cert := range m.certs.items {
 			cursor := "  "
-			if i == m.clientCertCursor {
+			if i == m.certs.cursor {
 				cursor = "▸ "
 			}
 			material := cert.File
@@ -328,34 +325,34 @@ func (m Model) viewClientCertModal() string {
 				material = cert.CAFile
 			}
 			line := fmt.Sprintf("%s%-35s %-4s %s", cursor, cert.Host, cert.Type, material)
-			if i == m.clientCertCursor {
+			if i == m.certs.cursor {
 				sb.WriteString(lipgloss.NewStyle().Bold(true).Render(line) + "\n")
 			} else {
 				sb.WriteString(m.styles.mutedStyle.Render(line) + "\n")
 			}
 		}
 	}
-	if m.clientCertEditing {
+	if m.certs.editing {
 		sb.WriteString("\n")
 		sb.WriteString(m.styles.titleStyle.Render("Add / Edit Certificate"))
 		sb.WriteString("\n")
 		sb.WriteString("Host:     ")
-		sb.WriteString(m.clientCertHost.View())
+		sb.WriteString(m.certs.host.View())
 		sb.WriteString("\n")
 		sb.WriteString("Type:     ")
-		sb.WriteString(m.clientCertType.View())
+		sb.WriteString(m.certs.kind.View())
 		sb.WriteString("\n")
 		sb.WriteString("Cert:     ")
-		sb.WriteString(m.clientCertFile.View())
+		sb.WriteString(m.certs.file.View())
 		sb.WriteString("\n")
 		sb.WriteString("Key:      ")
-		sb.WriteString(m.clientCertKeyFile.View())
+		sb.WriteString(m.certs.keyFile.View())
 		sb.WriteString("\n")
 		sb.WriteString("CA:       ")
-		sb.WriteString(m.clientCertCAFile.View())
+		sb.WriteString(m.certs.caFile.View())
 		sb.WriteString("\n")
 		sb.WriteString("Password: ")
-		sb.WriteString(m.clientCertPassword.View())
+		sb.WriteString(m.certs.password.View())
 		sb.WriteString("\n")
 		sb.WriteString(m.styles.mutedStyle.Render(m.renderHints([]hintItem{
 			{Label: "next field", Actions: []string{"cert_next_field"}},
@@ -365,9 +362,9 @@ func (m Model) viewClientCertModal() string {
 		})))
 		sb.WriteString("\n")
 	}
-	if m.clientCertError != "" {
+	if m.certs.errMsg != "" {
 		sb.WriteString("\n")
-		sb.WriteString(m.styles.errorStyle.Render("✗ " + m.clientCertError))
+		sb.WriteString(m.styles.errorStyle.Render("✗ " + m.certs.errMsg))
 		sb.WriteString("\n")
 	}
 	sb.WriteString("\n")

@@ -17,7 +17,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/crazy-vedic/quark/internal/config"
-	"github.com/crazy-vedic/quark/internal/curl"
 	"github.com/crazy-vedic/quark/internal/domain"
 	"github.com/crazy-vedic/quark/internal/exec"
 	"github.com/crazy-vedic/quark/internal/keybindings"
@@ -281,14 +280,6 @@ type Model struct {
 	// configSaving is true while a config.toml write runs in a tea.Cmd.
 	configSaving bool
 
-	// --- Help overlay editor state ---
-	helpCursor       int
-	helpEditState    helpEditState
-	helpEditAction   string
-	helpEditErrMsg   string
-	helpScrollOffset int
-	helpSearch       bool
-
 	// --- Sidebar state (collection tree, cursor, scroll) ---
 	sidebar sidebarState
 
@@ -321,65 +312,18 @@ type Model struct {
 	statusSuccess         string            // Tier 3 — body/headers saved, etc.
 	updateStatus          string            // update available notification (e.g., "update: v1.2.3")
 
-	// --- Search modal ---
-	searchInput      textinput.Model
-	searchResults    []*search.SearchHit
-	searchCursor     int
-	searchScroll     int
-	searchCancel     context.CancelFunc // cancel func for the in-flight search goroutine
-	searched         bool               // true once the first searchResultsMsg arrives
-	commands         []commandPaletteItem
-	themePreviewBase *theme.Theme
-
-	// --- Import modal ---
-	importPreview *curl.ImportResult
-	importReplace bool // dialog replaces the active request instead of creating one
-	importInput   textarea.Model
-	importError   string
-	importID      string
-	importName    textinput.Model
-	importColID   string
-	postmanPath   textinput.Model
-	postmanBusy   bool
-	postmanOutput string
-
-	// --- Collection prompt modal ---
-	promptMode               promptType
-	promptInput              textinput.Model
-	promptTargetID           string // collection ID for rename/delete; empty for add
-	promptTargetCollectionID string // collection ID when the target is a request
-
-	// --- Schedule modal ---
-	scheduleInput    textinput.Model
-	scheduleTimerSeq int
-
-	// --- Overdue scheduled runs prompt (shown once at startup) ---
-	overdueRuns   []overdueRun
-	overdueCursor int
-	// deferredRuns holds IDs of overdue runs the user chose to decide on
-	// later. They stay pending in the store but never fire this session.
-	deferredRuns map[string]bool
-
-	// --- Client certificate modal ---
-	clientCerts        []config.ClientCertificate
-	clientCertCursor   int
-	clientCertEditing  bool
-	clientCertField    int
-	clientCertHost     textinput.Model
-	clientCertFile     textinput.Model
-	clientCertType     textinput.Model
-	clientCertKeyFile  textinput.Model
-	clientCertCAFile   textinput.Model
-	clientCertPassword textinput.Model
-	clientCertError    string
+	// --- Modals ---
+	help       helpState
+	search     searchState
+	curlImport curlImportState
+	postman    postmanState
+	prompt     promptState
+	schedule   scheduleState
+	certs      clientCertEditor
 
 	// --- Request editor ---
 	editor requestEditor
 	pairs  pairEditor
-
-	// --- Text selection state (keyboard and mouse) ---
-	searchSelection      textedit.Selection // selection in search input
-	importInputSelection textedit.Selection // selection in import textarea
 
 	// --- Misc ---
 	tmuxDetected    bool
@@ -605,7 +549,7 @@ func New(deps Deps) Model {
 		cfg:             deps.Config,
 		goos:            goos,
 		ctx:             rootCtx,
-		searchInput:     searchInput,
+		search:          searchState{input: searchInput},
 		editor: requestEditor{
 			method:      deps.Config.UI.DefaultMethod,
 			url:         urlInput,
@@ -625,11 +569,25 @@ func New(deps Deps) Model {
 			filter: viewerFilterState{input: viewerFilterInput},
 			text:   scrollableText{cache: &scrollableTextCache{}},
 		},
-		importName:  importName,
-		postmanPath: postmanPath,
-		importInput: importTA,
-		promptInput: promptInput,
-		response:    responseState{text: scrollableText{cache: &scrollableTextCache{}}},
+		postman: postmanState{path: postmanPath},
+		prompt:  promptState{input: promptInput},
+		curlImport: curlImportState{
+			name:  importName,
+			input: importTA,
+		},
+		schedule: scheduleState{
+			input:    scheduleInput,
+			timerSeq: 1,
+		},
+		certs: clientCertEditor{
+			host:     clientCertHost,
+			file:     clientCertFile,
+			kind:     clientCertType,
+			keyFile:  clientCertKeyFile,
+			caFile:   clientCertCAFile,
+			password: clientCertPassword,
+		},
+		response: responseState{text: scrollableText{cache: &scrollableTextCache{}}},
 		pairs: pairEditor{
 			key:   headerKeyInput,
 			value: headerValueInput,
@@ -655,14 +613,6 @@ func New(deps Deps) Model {
 		scheduler:          deps.Scheduler,
 		activeEnv:          make(map[string]string),
 		now:                now,
-		scheduleInput:      scheduleInput,
-		clientCertHost:     clientCertHost,
-		clientCertFile:     clientCertFile,
-		clientCertType:     clientCertType,
-		clientCertKeyFile:  clientCertKeyFile,
-		clientCertCAFile:   clientCertCAFile,
-		clientCertPassword: clientCertPassword,
-		scheduleTimerSeq:   1,
 		version:            deps.Version,
 	}
 
@@ -729,7 +679,7 @@ func (m Model) Init() tea.Cmd {
 			m.lister,
 			m.reader,
 			m.now,
-			m.scheduleTimerSeq,
+			m.schedule.timerSeq,
 		))
 	}
 	return tea.Batch(cmds...)
@@ -1385,14 +1335,14 @@ func (m Model) armScheduleTimer() (Model, tea.Cmd) {
 	if m.scheduler == nil {
 		return m, nil
 	}
-	m.scheduleTimerSeq++
+	m.schedule.timerSeq++
 	return m, scheduleNextWakeCmd(
 		m.ctx,
 		m.scheduler,
 		m.reader,
 		m.now,
-		m.scheduleTimerSeq,
-		m.deferredRuns,
+		m.schedule.timerSeq,
+		m.schedule.deferred,
 	)
 }
 
@@ -1453,11 +1403,11 @@ func (m Model) startRawRequest(req *domain.Request) (Model, tea.Cmd) {
 // dispatchSearch cancels any stale search goroutine, then dispatches a new one.
 // Using context cancellation prevents nondeterministic result ordering.
 func (m Model) dispatchSearch(query string) (Model, tea.Cmd) {
-	if m.searchCancel != nil {
-		m.searchCancel()
+	if m.search.cancel != nil {
+		m.search.cancel()
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
-	m.searchCancel = cancel
+	m.search.cancel = cancel
 	collectionIDs := m.allCollectionIDs()
 	if searchAller, ok := m.searcher.(allCollectionsSearcher); ok && len(collectionIDs) > 0 {
 		return m, searchAllCmd(ctx, searchAller, collectionIDs, query)
@@ -1632,7 +1582,7 @@ func prevMethod(current string) string {
 }
 
 // HelpCursor returns the current cursor position in the help overlay.
-func (m Model) HelpCursor() int { return m.helpCursor }
+func (m Model) HelpCursor() int { return m.help.cursor }
 
 // searchPlaceholder is the hint shown in the empty search input.
 const searchPlaceholder = "search requests (optional)..."

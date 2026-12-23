@@ -37,7 +37,7 @@ func (m Model) debugCurl(format string, args ...any) {
 	if m.debugLog == nil {
 		return
 	}
-	importID := m.importID
+	importID := m.curlImport.id
 	if importID == "" {
 		importID = "-"
 	}
@@ -161,7 +161,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if theme.IsBuiltin(m.theme.Name) {
-			if m.themePreviewBase != nil && !theme.IsBuiltin(m.themePreviewBase.Name) {
+			if m.search.themeBefore != nil && !theme.IsBuiltin(m.search.themeBefore.Name) {
 				return m, themeWatchTick()
 			}
 			return m, nil
@@ -203,8 +203,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleExternalEditorDone(msg), nil
 
 	case postmanImportResultMsg:
-		m.postmanBusy = false
-		m.postmanOutput = formatPostmanImportResult(msg.result, msg.err)
+		m.postman.busy = false
+		m.postman.output = formatPostmanImportResult(msg.result, msg.err)
 		if msg.err != nil {
 			return m, nil
 		}
@@ -224,12 +224,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.editor.field == bodyField {
 			m = m.resizeBodyTextarea()
 		}
-		if m.mode == importMode && m.importPreview == nil {
-			m.importInput.SetWidth(max(20, min(m.width-12, 100)))
-			m.importInput.SetHeight(max(6, min(m.height/3, 14)))
+		if m.mode == importMode && m.curlImport.preview == nil {
+			m.curlImport.input.SetWidth(max(20, min(m.width-12, 100)))
+			m.curlImport.input.SetHeight(max(6, min(m.height/3, 14)))
 		}
 		if m.mode == postmanImportMode {
-			m.postmanPath.Width = max(20, min(m.width-12, 100))
+			m.postman.path.Width = max(20, min(m.width-12, 100))
 		}
 		return m, nil
 
@@ -243,12 +243,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.editor.field == bodyField {
 			m = m.resizeBodyTextarea()
 		}
-		if m.mode == importMode && m.importPreview == nil {
-			m.importInput.SetWidth(max(20, min(m.width-12, 100)))
-			m.importInput.SetHeight(max(6, min(m.height/3, 14)))
+		if m.mode == importMode && m.curlImport.preview == nil {
+			m.curlImport.input.SetWidth(max(20, min(m.width-12, 100)))
+			m.curlImport.input.SetHeight(max(6, min(m.height/3, 14)))
 		}
 		if m.mode == postmanImportMode {
-			m.postmanPath.Width = max(20, min(m.width-12, 100))
+			m.postman.path.Width = max(20, min(m.width-12, 100))
 		}
 		return m, nil
 
@@ -276,10 +276,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return msg.done(m, msg.err)
 
 	case searchResultsMsg:
-		m.searchResults = msg.hits
-		m.searchCursor = 0
-		m.searchScroll = 0
-		m.searched = true // BUG-008: mark that at least one search has completed
+		m.search.results = msg.hits
+		m.search.cursor = 0
+		m.search.scroll = 0
+		m.search.done = true // BUG-008: mark that at least one search has completed
 		if n := len(msg.failures); n > 0 {
 			m.statusErr = fmt.Sprintf(
 				"search skipped %d collection(s); results may be incomplete",
@@ -494,7 +494,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m = m.status("error", fmt.Sprintf("Schedule failed: %v", msg.err))
 		return m, nil
 	case scheduledRunMissedMsg:
-		if msg.seq != m.scheduleTimerSeq {
+		if msg.seq != m.schedule.timerSeq {
 			return m, nil
 		}
 		m = m.status(
@@ -503,7 +503,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		)
 		return m, scheduleWakeAfterCmd(m.ctx, 15*time.Second, msg.seq)
 	case scheduledRunWakeMsg:
-		if msg.seq != m.scheduleTimerSeq {
+		if msg.seq != m.schedule.timerSeq {
 			return m, nil
 		}
 		return m, executeDueScheduledRunsCmd(
@@ -516,7 +516,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.activeEnvStore,
 			m.activeEnv,
 			m.now,
-			m.deferredRuns,
+			m.schedule.deferred,
 		)
 	case overdueScheduledRunsMsg:
 		return m.openOverdueRuns(msg.runs), nil
@@ -539,9 +539,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.editor.methodInput, cmd = m.editor.methodInput.Update(msg)
 		return m, cmd
 	}
-	if m.mode == importMode && m.importPreview == nil {
+	if m.mode == importMode && m.curlImport.preview == nil {
 		var cmd tea.Cmd
-		m.importInput, cmd = m.importInput.Update(msg)
+		m.curlImport.input, cmd = m.curlImport.input.Update(msg)
 		return m, cmd
 	}
 	if m.editor.field == bodyField {
@@ -896,7 +896,7 @@ func (m Model) promptDeleteRequest() (tea.Model, tea.Cmd) {
 		return m.status("error", "Select a request first"), nil
 	}
 	m, cmd := m.enterCollectionPrompt(promptDeleteTiny, req.ID)
-	m.promptTargetCollectionID = req.CollectionID
+	m.prompt.targetCollectionID = req.CollectionID
 	return m, cmd
 }
 
@@ -1079,13 +1079,13 @@ func (m Model) triggerCurlImport(raw string) (Model, tea.Cmd) {
 	m.debugCurl("parse start input_bytes=%d", len(raw))
 	if m.importer == nil {
 		m.debugCurl("parse skipped: importer is nil")
-		m.importError = "curl importer is unavailable"
+		m.curlImport.errMsg = "curl importer is unavailable"
 		return m, nil
 	}
 	result, err := m.importer.Parse(strings.NewReader(strings.TrimSpace(raw)))
 	if err != nil {
 		m.debugCurl("parse failed")
-		m.importError = err.Error()
+		m.curlImport.errMsg = err.Error()
 		return m, nil
 	}
 	m.debugCurl(
@@ -1113,16 +1113,16 @@ func (m Model) triggerCurlImport(raw string) (Model, tea.Cmd) {
 
 func (m Model) handleSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	ed := m.newTextEditor()
-	b := textedit.Input(&m.searchInput)
+	b := textedit.Input(&m.search.input)
 	// Up/Down belong to the result list, so the editor must not collapse a
 	// selection on them. Only a text change re-runs the search.
 	action, resolved := m.resolver.Resolve(keybindings.ModeSearch, keybindings.PaneSidebar, msg)
 	vertical := resolved &&
 		(action == keybindings.ActionNavigateUp || action == keybindings.ActionNavigateDown)
 	if !vertical {
-		before := m.searchInput.Value()
-		if cmd, handled := ed.HandleKey(&m.searchSelection, b, msg); handled {
-			if m.searchInput.Value() == before {
+		before := m.search.input.Value()
+		if cmd, handled := ed.HandleKey(&m.search.selection, b, msg); handled {
+			if m.search.input.Value() == before {
 				return m, cmd
 			}
 			return m.searchQueryChanged(cmd)
@@ -1140,8 +1140,8 @@ func (m Model) handleSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if m.isCommandPalette() {
 				return m.executeSelectedCommand()
 			}
-			if len(m.searchResults) > 0 && m.searchCursor < len(m.searchResults) {
-				hit := m.searchResults[m.searchCursor]
+			if len(m.search.results) > 0 && m.search.cursor < len(m.search.results) {
+				hit := m.search.results[m.search.cursor]
 				m.focus = requestPane
 				var cmd tea.Cmd
 				m, cmd = m.selectRequest(hit.Request)
@@ -1151,26 +1151,26 @@ func (m Model) handleSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.closeSearch(), nil
 		case keybindings.ActionNavigateDown:
 			if m.isCommandPalette() {
-				if len(m.commands) > 0 && m.searchCursor < len(m.commands)-1 {
-					m.searchCursor++
+				if len(m.search.commands) > 0 && m.search.cursor < len(m.search.commands)-1 {
+					m.search.cursor++
 				}
 				return m.ensureCommandCursorVisible().previewCommandTheme(), nil
 			}
-			if len(m.searchResults) > 0 && m.searchCursor < len(m.searchResults)-1 {
-				m.searchCursor++
+			if len(m.search.results) > 0 && m.search.cursor < len(m.search.results)-1 {
+				m.search.cursor++
 				m = m.ensureSearchCursorVisible()
 			}
 			return m, nil
 		case keybindings.ActionNavigateUp:
 			if m.isCommandPalette() {
-				if m.searchCursor > 0 {
-					m.searchCursor--
+				if m.search.cursor > 0 {
+					m.search.cursor--
 				}
 				return m.ensureCommandCursorVisible().previewCommandTheme(), nil
 			}
-			m.searchCursor--
-			if m.searchCursor < 0 {
-				m.searchCursor = 0
+			m.search.cursor--
+			if m.search.cursor < 0 {
+				m.search.cursor = 0
 			}
 			m = m.ensureSearchCursorVisible()
 			return m, nil
@@ -1180,11 +1180,11 @@ func (m Model) handleSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	// Route character input to the search textinput.
-	beforeValue := m.searchInput.Value()
-	beforeCursor := m.searchInput.Position()
+	beforeValue := m.search.input.Value()
+	beforeCursor := m.search.input.Position()
 	var inputCmd tea.Cmd
-	m.searchInput, inputCmd = m.searchInput.Update(msg)
-	ed.Sync(&m.searchSelection, b)
+	m.search.input, inputCmd = m.search.input.Update(msg)
+	ed.Sync(&m.search.selection, b)
 	if m.debugLog != nil {
 		fmt.Fprintf(
 			m.debugLog,
@@ -1193,11 +1193,11 @@ func (m Model) handleSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			msg.String(),
 			beforeValue,
 			beforeCursor,
-			m.searchInput.Value(),
-			m.searchInput.Position(),
+			m.search.input.Value(),
+			m.search.input.Position(),
 		)
 	}
-	if m.searchInput.Value() == beforeValue {
+	if m.search.input.Value() == beforeValue {
 		// Cursor-only key: the query is unchanged, so keep the current results.
 		return m, inputCmd
 	}
@@ -1207,13 +1207,15 @@ func (m Model) handleSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // searchQueryChanged re-runs the search (or refreshes the command palette)
 // after the search input's text changed.
 func (m Model) searchQueryChanged(inputCmd tea.Cmd) (tea.Model, tea.Cmd) {
-	query := m.searchInput.Value()
+	query := m.search.input.Value()
 	if m.isCommandPaletteQuery(query) {
-		m.commands = m.filterCommandPalette(strings.TrimSpace(strings.TrimPrefix(query, ">")))
-		m.searchResults = nil
-		m.searchCursor = 0
-		m.searchScroll = 0
-		m.searched = true
+		m.search.commands = m.filterCommandPalette(
+			strings.TrimSpace(strings.TrimPrefix(query, ">")),
+		)
+		m.search.results = nil
+		m.search.cursor = 0
+		m.search.scroll = 0
+		m.search.done = true
 		return m.previewCommandTheme(), inputCmd
 	}
 	// dispatchSearch cancels any stale search goroutine before starting a new one.
@@ -1237,64 +1239,39 @@ func debugRuneCodes(runes []rune) string {
 
 func (m Model) openHelp() Model {
 	m.mode = helpMode
-	m.helpSearch = false
-	m.searchInput.Blur()
-	m.searchInput.SetValue("")
-	m.searchSelection.Collapse(0)
-	m.searchInput.Placeholder = searchPlaceholder
+	m.help.searching = false
+	m.search = m.search.resetInput()
 	return m
 }
 
 func (m Model) closeHelp() Model {
 	m.mode = normalMode
-	m.helpCursor = 0
-	m.helpScrollOffset = 0
-	m.helpEditState = helpViewing
-	m.helpEditAction = ""
-	m.helpEditErrMsg = ""
-	m.helpSearch = false
-	m.searchInput.Blur()
-	m.searchInput.SetValue("")
-	m.searchSelection.Collapse(0)
-	m.searchInput.Placeholder = searchPlaceholder
+	m.help = helpState{}
+	m.search = m.search.resetInput()
 	return m
 }
 
 func (m Model) openSearch() (Model, tea.Cmd) {
 	m.mode = searchMode
-	m.searchInput.SetValue("")
-	m.searchSelection.Collapse(0)
-	m.searchInput.Placeholder = searchPlaceholder
-	m.searchInput.Focus()
-	m.searchResults = nil
-	m.commands = nil
-	m.searchCursor = 0
-	m.searchScroll = 0
-	m.searchCancel = nil
-	m.searched = false
+	m.search = m.search.resetInput().clearResults()
+	m.search.input.Focus()
+	m.search.cancel = nil
 	searchM, searchCmd := m.dispatchSearch("")
 	return searchM, tea.Batch(textinput.Blink, searchCmd)
 }
 
 func (m Model) closeSearch() Model {
-	if m.themePreviewBase != nil {
-		m = m.useTheme(*m.themePreviewBase)
-		m.themePreviewBase = nil
+	if m.search.themeBefore != nil {
+		m = m.useTheme(*m.search.themeBefore)
+		m.search.themeBefore = nil
 	}
-	if m.searchCancel != nil {
-		m.searchCancel()
-		m.searchCancel = nil
+	if m.search.cancel != nil {
+		m.search.cancel()
+		m.search.cancel = nil
 	}
 	m.mode = normalMode
-	m.searchInput.Blur()
-	m.searchInput.SetValue("")
-	m.searchSelection.Collapse(0)
-	m.searchInput.Placeholder = searchPlaceholder
-	m.searchResults = nil
-	m.commands = nil
-	m.searchCursor = 0
-	m.searchScroll = 0
-	m.searched = false
+	m.search = m.search.resetInput()
+	m.search = m.search.clearResults()
 	return m
 }
 
@@ -1306,15 +1283,15 @@ func (m Model) openSchedulePrompt() (Model, tea.Cmd) {
 		return m.status("error", err.Error()), nil
 	}
 	m.mode = scheduleMode
-	m.scheduleInput.SetValue("")
-	m.scheduleInput.Focus()
+	m.schedule.input.SetValue("")
+	m.schedule.input.Focus()
 	return m, textinput.Blink
 }
 
 func (m Model) closeSchedulePrompt() Model {
 	m.mode = normalMode
-	m.scheduleInput.Blur()
-	m.scheduleInput.SetValue("")
+	m.schedule.input.Blur()
+	m.schedule.input.SetValue("")
 	return m
 }
 
@@ -1330,7 +1307,7 @@ func (m Model) handleScheduleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if req == nil || req.ID == "" {
 				return m.closeSchedulePrompt().status("error", "Select a saved request first"), nil
 			}
-			runAt, err := schedule.ParseWhen(m.scheduleInput.Value(), m.now())
+			runAt, err := schedule.ParseWhen(m.schedule.input.Value(), m.now())
 			if err != nil {
 				return m.status("error", err.Error()), nil
 			}
@@ -1340,7 +1317,7 @@ func (m Model) handleScheduleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	var cmd tea.Cmd
-	m.scheduleInput, cmd = m.scheduleInput.Update(msg)
+	m.schedule.input, cmd = m.schedule.input.Update(msg)
 	return m, cmd
 }
 
@@ -1445,7 +1422,7 @@ var commandPaletteItems = []commandPaletteItem{
 }
 
 func (m Model) isCommandPalette() bool {
-	return m.isCommandPaletteQuery(m.searchInput.Value())
+	return m.isCommandPaletteQuery(m.search.input.Value())
 }
 
 func (m Model) isCommandPaletteQuery(query string) bool {
@@ -1478,14 +1455,14 @@ func (m Model) filterCommandPalette(query string) []commandPaletteItem {
 }
 
 func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
-	if len(m.commands) == 0 || m.searchCursor >= len(m.commands) {
+	if len(m.search.commands) == 0 || m.search.cursor >= len(m.search.commands) {
 		return m.closeSearch(), nil
 	}
-	item := m.commands[m.searchCursor]
+	item := m.search.commands[m.search.cursor]
 	if item.ThemeName != "" {
 		wasWatching := !theme.IsBuiltin(m.theme.Name)
-		if m.themePreviewBase != nil {
-			wasWatching = !theme.IsBuiltin(m.themePreviewBase.Name)
+		if m.search.themeBefore != nil {
+			wasWatching = !theme.IsBuiltin(m.search.themeBefore.Name)
 		}
 		selected, err := theme.Resolve(m.configDir, item.ThemeName, m.terminalDark)
 		if err != nil {
@@ -1503,7 +1480,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 					return m.status("error", fmt.Sprintf("save theme: %v", err)), nil
 				}
 				m.cfg.UI.Theme = name
-				m.themePreviewBase = nil
+				m.search.themeBefore = nil
 				m = m.useTheme(selected)
 				m = m.closeSearch().status("success", "Theme: "+name)
 				if !wasWatching && !theme.IsBuiltin(name) {
@@ -1576,13 +1553,13 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 
 func (m Model) previewCommandTheme() Model {
 	name := ""
-	if m.searchCursor < len(m.commands) {
-		name = m.commands[m.searchCursor].ThemeName
+	if m.search.cursor < len(m.search.commands) {
+		name = m.search.commands[m.search.cursor].ThemeName
 	}
 	if name == "" {
-		if m.themePreviewBase != nil {
-			m = m.useTheme(*m.themePreviewBase)
-			m.themePreviewBase = nil
+		if m.search.themeBefore != nil {
+			m = m.useTheme(*m.search.themeBefore)
+			m.search.themeBefore = nil
 		}
 		return m
 	}
@@ -1593,13 +1570,13 @@ func (m Model) previewCommandTheme() Model {
 	if selected == m.theme {
 		return m
 	}
-	if m.themePreviewBase != nil && selected == *m.themePreviewBase {
-		m.themePreviewBase = nil
+	if m.search.themeBefore != nil && selected == *m.search.themeBefore {
+		m.search.themeBefore = nil
 		return m.useTheme(selected)
 	}
-	if m.themePreviewBase == nil {
+	if m.search.themeBefore == nil {
 		previous := m.theme
-		m.themePreviewBase = &previous
+		m.search.themeBefore = &previous
 	}
 	return m.useTheme(selected)
 }
@@ -1612,30 +1589,30 @@ func (m Model) openImport(preview *curl.ImportResult) (Model, tea.Cmd) {
 		len(preview.Headers),
 		len(preview.Body),
 	)
-	m.importPreview = preview
-	m.importReplace = false
-	m.importError = ""
-	m.importColID = m.activeCollectionID()
+	m.curlImport.preview = preview
+	m.curlImport.replace = false
+	m.curlImport.errMsg = ""
+	m.curlImport.colID = m.activeCollectionID()
 	m.mode = importMode
-	m.importInput.Blur()
-	m.importName.SetValue("")
-	m.importName.Focus()
+	m.curlImport.input.Blur()
+	m.curlImport.name.SetValue("")
+	m.curlImport.name.Focus()
 	return m, textinput.Blink
 }
 
 func (m Model) openCurlImport() Model {
 	m.mode = importMode
-	m.importPreview = nil
-	m.importReplace = false
-	m.importError = ""
-	m.importID = uuid.NewString()
-	m.importColID = m.activeCollectionID()
-	m.importName.SetValue("")
-	m.importName.Blur()
-	m.importInput.SetValue("")
-	m.importInput.SetWidth(max(20, min(m.width-12, 100)))
-	m.importInput.SetHeight(max(6, min(m.height/3, 14)))
-	m.importInput.Focus()
+	m.curlImport.preview = nil
+	m.curlImport.replace = false
+	m.curlImport.errMsg = ""
+	m.curlImport.id = uuid.NewString()
+	m.curlImport.colID = m.activeCollectionID()
+	m.curlImport.name.SetValue("")
+	m.curlImport.name.Blur()
+	m.curlImport.input.SetValue("")
+	m.curlImport.input.SetWidth(max(20, min(m.width-12, 100)))
+	m.curlImport.input.SetHeight(max(6, min(m.height/3, 14)))
+	m.curlImport.input.Focus()
 	m.editor.field = noneField
 	m.editor.url.Blur()
 	m.debugCurl("open input modal")
@@ -1644,13 +1621,13 @@ func (m Model) openCurlImport() Model {
 
 func (m Model) closeImport() Model {
 	m.mode = normalMode
-	m.importPreview = nil
-	m.importReplace = false
-	m.importError = ""
-	m.importID = ""
-	m.importInput.SetValue("")
-	m.importInput.Blur()
-	m.importName.Blur()
+	m.curlImport.preview = nil
+	m.curlImport.replace = false
+	m.curlImport.errMsg = ""
+	m.curlImport.id = ""
+	m.curlImport.input.SetValue("")
+	m.curlImport.input.Blur()
+	m.curlImport.name.Blur()
 	m.editor.field = noneField
 	m.editor.url.Blur()
 	return m
@@ -1672,10 +1649,10 @@ func (m Model) helpMaxLines() int {
 	boxHeight := max(m.height-helpModalMarginLines, helpMinimumBoxHeight)
 	// Reserve vertical budget for the title, instructions, footer, and modal chrome.
 	overhead := helpHeaderLines + helpInstructionLines + helpFooterLines + helpBorderAndPaddingLines
-	if m.helpEditState == helpRecording {
+	if m.help.edit == helpRecording {
 		overhead += helpRecordingHintLines
 	}
-	if m.helpEditState == helpError {
+	if m.help.edit == helpError {
 		overhead += helpErrorHintLines
 	}
 	maxLines := max(boxHeight-overhead, helpMinimumVisibleRows)
@@ -1683,29 +1660,28 @@ func (m Model) helpMaxLines() int {
 }
 
 func (m Model) adjustHelpScroll(entries []keybindings.Entry, direction int) Model {
-	rows, selectedRow := buildHelpRows(entries, m.helpCursor)
+	rows, selectedRow := buildHelpRows(entries, m.help.cursor)
 	if len(rows) == 0 {
-		m.helpCursor = 0
-		m.helpScrollOffset = 0
+		m.help = m.help.toTop()
 		return m
 	}
 
-	if m.helpCursor < 0 {
-		m.helpCursor = 0
+	if m.help.cursor < 0 {
+		m.help.cursor = 0
 	}
-	if m.helpCursor >= len(entries) {
-		m.helpCursor = len(entries) - 1
+	if m.help.cursor >= len(entries) {
+		m.help.cursor = len(entries) - 1
 	}
-	if m.helpScrollOffset < 0 {
-		m.helpScrollOffset = 0
+	if m.help.scroll < 0 {
+		m.help.scroll = 0
 	}
 	maxLines := m.helpMaxLines()
 	pad := max(1, maxLines/4)
 	if pad*2 >= maxLines {
 		pad = 1
 	}
-	m.helpScrollOffset = adjustListViewport(listViewport{
-		Scroll:      m.helpScrollOffset,
+	m.help.scroll = adjustListViewport(listViewport{
+		Scroll:      m.help.scroll,
 		SelectedRow: selectedRow,
 		TotalRows:   len(rows),
 		VisibleRows: maxLines,
@@ -1738,10 +1714,9 @@ func filterKeybindingEntries(entries []keybindings.Entry, query string) []keybin
 // handleHelpSearchKey handles keys while the keybinding reference search is open.
 func (m Model) handleHelpSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	ed := m.newTextEditor()
-	b := textedit.Input(&m.searchInput)
-	if cmd, handled := ed.HandleKey(&m.searchSelection, b, msg); handled {
-		m.helpCursor = 0
-		m.helpScrollOffset = 0
+	b := textedit.Input(&m.search.input)
+	if cmd, handled := ed.HandleKey(&m.search.selection, b, msg); handled {
+		m.help = m.help.toTop()
 		return m, cmd
 	}
 	if action, ok := m.resolver.Resolve(keybindings.ModeHelp, keybindings.PaneSidebar, msg); ok {
@@ -1749,12 +1724,11 @@ func (m Model) handleHelpSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case keybindings.ActionSearch:
 			// Don't consume "/" — let it be typed into the search input.
 		case keybindings.ActionClose:
-			m.helpSearch = false
-			m.searchInput.Blur()
-			m.searchInput.SetValue("")
-			m.searchSelection.Collapse(0)
-			m.helpCursor = 0
-			m.helpScrollOffset = 0
+			m.help.searching = false
+			m.search.input.Blur()
+			m.search.input.SetValue("")
+			m.search.selection.Collapse(0)
+			m.help = m.help.toTop()
 			return m, nil
 		case keybindings.ActionNavigateUp, keybindings.ActionNavigateDown:
 			// Let printable navigation keys (often j/k) become part of the
@@ -1762,13 +1736,13 @@ func (m Model) handleHelpSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if msg.Type != tea.KeyRunes {
 				entries := filterKeybindingEntries(
 					keybindings.ListEntries(m.cfg.Keybindings),
-					m.searchInput.Value(),
+					m.search.input.Value(),
 				)
-				if action == keybindings.ActionNavigateUp && m.helpCursor > 0 {
-					m.helpCursor--
+				if action == keybindings.ActionNavigateUp && m.help.cursor > 0 {
+					m.help.cursor--
 				}
-				if action == keybindings.ActionNavigateDown && m.helpCursor < len(entries)-1 {
-					m.helpCursor++
+				if action == keybindings.ActionNavigateDown && m.help.cursor < len(entries)-1 {
+					m.help.cursor++
 				}
 				direction := 1
 				if action == keybindings.ActionNavigateUp {
@@ -1779,10 +1753,9 @@ func (m Model) handleHelpSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	var inputCmd tea.Cmd
-	m.searchInput, inputCmd = m.searchInput.Update(msg)
-	ed.Sync(&m.searchSelection, b)
-	m.helpCursor = 0
-	m.helpScrollOffset = 0
+	m.search.input, inputCmd = m.search.input.Update(msg)
+	ed.Sync(&m.search.selection, b)
+	m.help = m.help.toTop()
 	return m, inputCmd
 }
 
@@ -1793,16 +1766,16 @@ func (m Model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return busy, nil
 	}
 	// Search is an inline, live filter over the keybinding reference.
-	if m.helpSearch {
+	if m.help.searching {
 		return m.handleHelpSearchKey(msg)
 	}
 
 	// Handle recording state first — capture the next keypress.
-	if m.helpEditState == helpRecording {
+	if m.help.edit == helpRecording {
 		switch msg.String() {
 		case m.cfg.Keybindings.HelpClose:
-			m.helpEditState = helpViewing
-			m.helpEditAction = ""
+			m.help.edit = helpViewing
+			m.help.action = ""
 			return m, nil
 		case m.cfg.Keybindings.HelpUnbind:
 			msg = tea.KeyMsg{}
@@ -1810,28 +1783,26 @@ func (m Model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 		key := msg.String()
 		// Apply change.
-		newBinds, err := keybindings.RecordBinding(m.cfg.Keybindings, m.helpEditAction, key)
+		newBinds, err := keybindings.RecordBinding(m.cfg.Keybindings, m.help.action, key)
 		if err != nil {
-			m.helpEditState = helpError
-			m.helpEditErrMsg = err.Error()
+			m.help = m.help.fail(err.Error())
 			return m, nil
 		}
 
 		// Persist, then apply the change in memory once the write succeeds.
-		action, dir := m.helpEditAction, m.configDir
+		action, dir := m.help.action, m.configDir
 		m.configSaving = true
 		return m, saveConfigCmd(
 			func() error { return config.SaveKeybindings(dir, newBinds) },
 			func(m Model, err error) (Model, tea.Cmd) {
 				if err != nil {
-					m.helpEditState = helpError
-					m.helpEditErrMsg = fmt.Sprintf("save failed: %v", err)
+					m.help = m.help.fail(fmt.Sprintf("save failed: %v", err))
 					return m, nil
 				}
 				m.cfg.Keybindings = newBinds
 				m.resolver = keybindings.NewResolver(newBinds)
-				m.helpEditState = helpViewing
-				m.helpEditAction = ""
+				m.help.edit = helpViewing
+				m.help.action = ""
 				if key == "" {
 					return m.status("success", fmt.Sprintf("Unbound %s", action)), nil
 				}
@@ -1840,7 +1811,7 @@ func (m Model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		)
 	}
 
-	if m.helpEditState == helpConfirmResetAll {
+	if m.help.edit == helpConfirmResetAll {
 		if msg.Type == tea.KeyEnter {
 			defaults, dir := keybindings.DefaultKeybindings(), m.configDir
 			m.configSaving = true
@@ -1848,15 +1819,13 @@ func (m Model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				func() error { return config.SaveKeybindings(dir, defaults) },
 				func(m Model, err error) (Model, tea.Cmd) {
 					if err != nil {
-						m.helpEditState = helpError
-						m.helpEditErrMsg = fmt.Sprintf("save failed: %v", err)
+						m.help = m.help.fail(fmt.Sprintf("save failed: %v", err))
 						return m, nil
 					}
 					m.cfg.Keybindings = defaults
 					m.resolver = keybindings.NewResolver(defaults)
-					m.helpEditState = helpViewing
-					m.helpCursor = 0
-					m.helpScrollOffset = 0
+					m.help.edit = helpViewing
+					m.help = m.help.toTop()
 					return m.status("success", "Reset all keybindings to defaults"), nil
 				},
 			)
@@ -1867,16 +1836,16 @@ func (m Model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			msg,
 		); ok &&
 			action == keybindings.ActionClose {
-			m.helpEditState = helpViewing
+			m.help.edit = helpViewing
 			return m, nil
 		}
 		return m, nil
 	}
 
 	// Error state — any key dismisses.
-	if m.helpEditState == helpError {
-		m.helpEditState = helpViewing
-		m.helpEditErrMsg = ""
+	if m.help.edit == helpError {
+		m.help.edit = helpViewing
+		m.help.errMsg = ""
 		return m, nil
 	}
 
@@ -1886,47 +1855,44 @@ func (m Model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if action, ok := m.resolver.Resolve(keybindings.ModeHelp, keybindings.PaneSidebar, msg); ok {
 		switch action {
 		case keybindings.ActionSearch:
-			m.helpSearch = true
-			m.searchInput.SetValue("")
-			m.searchSelection.Collapse(0)
-			m.searchInput.Placeholder = "search keybindings (optional)..."
-			m.searchInput.Focus()
-			m.helpCursor = 0
-			m.helpScrollOffset = 0
+			m.help.searching = true
+			m.search.input.SetValue("")
+			m.search.selection.Collapse(0)
+			m.search.input.Placeholder = "search keybindings (optional)..."
+			m.search.input.Focus()
+			m.help = m.help.toTop()
 			return m, textinput.Blink
 		case "quit":
 			return m, tea.Quit
 		case keybindings.ActionClose:
 			m.mode = normalMode
-			m.helpCursor = 0
-			m.helpScrollOffset = 0
+			m.help = m.help.toTop()
 			return m, nil
 		case keybindings.ActionNavigateUp:
-			if m.helpCursor > 0 {
-				m.helpCursor--
+			if m.help.cursor > 0 {
+				m.help.cursor--
 			}
 			return m.adjustHelpScroll(entries, -1), nil
 		case keybindings.ActionNavigateDown:
-			if m.helpCursor < len(entries)-1 {
-				m.helpCursor++
+			if m.help.cursor < len(entries)-1 {
+				m.help.cursor++
 			}
 			return m.adjustHelpScroll(entries, 1), nil
 		case "edit":
-			if m.helpCursor >= 0 && m.helpCursor < len(entries) {
-				m.helpEditState = helpRecording
-				m.helpEditAction = entries[m.helpCursor].Action
-				m.helpEditErrMsg = ""
+			if m.help.cursor >= 0 && m.help.cursor < len(entries) {
+				m.help.edit = helpRecording
+				m.help.action = entries[m.help.cursor].Action
+				m.help.errMsg = ""
 			}
 			return m, nil
 		case "reset":
-			if m.helpCursor >= 0 && m.helpCursor < len(entries) {
-				action := entries[m.helpCursor].Action
+			if m.help.cursor >= 0 && m.help.cursor < len(entries) {
+				action := entries[m.help.cursor].Action
 				defaults := keybindings.DefaultKeybindings()
 				key := keybindings.GetAction(defaults, action)
 				newBinds, err := keybindings.RecordBinding(m.cfg.Keybindings, action, key)
 				if err != nil {
-					m.helpEditState = helpError
-					m.helpEditErrMsg = err.Error()
+					m.help = m.help.fail(err.Error())
 					return m, nil
 				}
 				dir := m.configDir
@@ -1935,8 +1901,7 @@ func (m Model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					func() error { return config.SaveKeybindings(dir, newBinds) },
 					func(m Model, err error) (Model, tea.Cmd) {
 						if err != nil {
-							m.helpEditState = helpError
-							m.helpEditErrMsg = fmt.Sprintf("save failed: %v", err)
+							m.help = m.help.fail(fmt.Sprintf("save failed: %v", err))
 							return m, nil
 						}
 						m.cfg.Keybindings = newBinds
@@ -1951,7 +1916,7 @@ func (m Model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m = m.status("success", "All keybindings already match defaults")
 				return m, nil
 			}
-			m.helpEditState = helpConfirmResetAll
+			m.help.edit = helpConfirmResetAll
 			return m, nil
 		}
 	}
@@ -2000,37 +1965,37 @@ func (m Model) handleImportKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		action != keybindings.ActionImportCurl {
 		switch action {
 		case keybindings.ActionImportParse:
-			if m.importPreview == nil {
-				return m.triggerCurlImport(m.importInput.Value())
+			if m.curlImport.preview == nil {
+				return m.triggerCurlImport(m.curlImport.input.Value())
 			}
 		case keybindings.ActionConfirm:
-			if m.importPreview == nil {
+			if m.curlImport.preview == nil {
 				break // Enter remains a newline in the multiline input stage.
 			}
-			if m.importReplace {
+			if m.curlImport.replace {
 				return m.confirmCurlReplace()
 			}
-			if m.importPreview.Certificate != nil && m.writer == nil {
-				m.importError = "Cannot save imported request: request storage is unavailable"
+			if m.curlImport.preview.Certificate != nil && m.writer == nil {
+				m.curlImport.errMsg = "Cannot save imported request: request storage is unavailable"
 				return m, nil
 			}
 			previousConfig := m.cfg
-			previousCerts := append([]config.ClientCertificate(nil), m.clientCerts...)
-			if m.importPreview.Certificate != nil {
+			previousCerts := append([]config.ClientCertificate(nil), m.certs.items...)
+			if m.curlImport.preview.Certificate != nil {
 				if _, busy := m.configBusy(); busy {
-					m.importError = "Still saving config.toml, try again"
+					m.curlImport.errMsg = "Still saving config.toml, try again"
 					return m, nil
 				}
 				var certErr error
 				var certCmd tea.Cmd
 				m, certCmd, certErr = m.persistImportedCertificate(
-					m.importPreview.Certificate,
-					m.importPreview.URL,
+					m.curlImport.preview.Certificate,
+					m.curlImport.preview.URL,
 					previousConfig,
 					previousCerts,
 				)
 				if certErr != nil {
-					m.importError = "Certificate configuration failed: " + certErr.Error()
+					m.curlImport.errMsg = "Certificate configuration failed: " + certErr.Error()
 					m.debugCurl("confirm certificate failed: %v", certErr)
 					return m, nil
 				}
@@ -2044,30 +2009,30 @@ func (m Model) handleImportKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	// Check for edit action when naming the imported request.
-	if m.importPreview != nil && !m.importReplace {
+	if m.curlImport.preview != nil && !m.curlImport.replace {
 		if action, ok := m.resolver.Resolve(
 			keybindings.ModeImport,
 			keybindings.PaneSidebar,
 			msg,
 		); ok &&
 			action == keybindings.ActionImportEdit {
-			m.importPreview = nil
-			m.importError = ""
-			m.importName.Blur()
-			m.importInput.Focus()
+			m.curlImport.preview = nil
+			m.curlImport.errMsg = ""
+			m.curlImport.name.Blur()
+			m.curlImport.input.Focus()
 			return m, textarea.Blink
 		}
 	}
 
-	if m.importPreview != nil {
+	if m.curlImport.preview != nil {
 		var cmd tea.Cmd
-		m.importName, cmd = m.importName.Update(msg)
+		m.curlImport.name, cmd = m.curlImport.name.Update(msg)
 		return m, cmd
 	}
 
 	ed := m.newTextEditor()
-	b := textedit.Area(&m.importInput)
-	if cmd, handled := ed.HandleKey(&m.importInputSelection, b, msg); handled {
+	b := textedit.Area(&m.curlImport.input)
+	if cmd, handled := ed.HandleKey(&m.curlImport.selection, b, msg); handled {
 		return m, cmd
 	}
 	if m.textKeys().Copy.Match(msg.String()) {
@@ -2075,8 +2040,8 @@ func (m Model) handleImportKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.ctrlCNoSelection(), nil
 	}
 	var cmd tea.Cmd
-	m.importInput, cmd = m.importInput.Update(msg)
-	ed.Sync(&m.importInputSelection, b)
+	m.curlImport.input, cmd = m.curlImport.input.Update(msg)
+	ed.Sync(&m.curlImport.selection, b)
 	return m, cmd
 }
 
@@ -2138,13 +2103,13 @@ func (m Model) persistImportedCertificate(
 				if m.certificateManager != nil {
 					_ = m.certificateManager.Reload(m.cfg)
 				}
-				m.importError = "Certificate configuration failed: " + err.Error()
+				m.curlImport.errMsg = "Certificate configuration failed: " + err.Error()
 				m.debugCurl("confirm certificate failed: %v", err)
 				return m, nil
 			}
 			m.cfg = nextConfig
 			m.cacheTextKeys()
-			m.clientCerts = append([]config.ClientCertificate(nil), next...)
+			m.certs.items = append([]config.ClientCertificate(nil), next...)
 			return m.confirmImportRequest(previousConfig, previousCerts)
 		},
 	), nil
@@ -2159,16 +2124,16 @@ func (m Model) confirmImportRequest(
 ) (Model, tea.Cmd) {
 	var saveCmd tea.Cmd
 	if m.writer != nil {
-		if m.importColID == "" {
-			m.importError = "No collection available for import. Please create a collection first."
+		if m.curlImport.colID == "" {
+			m.curlImport.errMsg = "No collection available for import. Please create a collection first."
 			m.debugCurl("confirm failed: no collection available")
 			return m, nil
 		}
-		name := strings.TrimSpace(m.importName.Value())
+		name := strings.TrimSpace(m.curlImport.name.Value())
 		if name == "" {
-			name = m.importPreview.URL
+			name = m.curlImport.preview.URL
 		}
-		headersJSON, err := json.Marshal(m.importPreview.Headers)
+		headersJSON, err := json.Marshal(m.curlImport.preview.Headers)
 		if err != nil {
 			m.debugCurl("confirm failed marshaling headers: %v", err)
 			return m.status(
@@ -2177,23 +2142,23 @@ func (m Model) confirmImportRequest(
 			), nil
 		}
 		req := &domain.Request{
-			CollectionID: m.importColID,
+			CollectionID: m.curlImport.colID,
 			Name:         name,
-			Method:       m.importPreview.Method,
-			URL:          m.importPreview.URL,
+			Method:       m.curlImport.preview.Method,
+			URL:          m.curlImport.preview.URL,
 			Headers:      string(headersJSON),
-			Body:         m.importPreview.Body,
-			BodyType:     m.importPreview.BodyType,
-			Options:      m.importPreview.Options,
-			AuthType:     m.importPreview.AuthType,
-			AuthConfig:   m.importPreview.AuthConfig,
+			Body:         m.curlImport.preview.Body,
+			BodyType:     m.curlImport.preview.BodyType,
+			Options:      m.curlImport.preview.Options,
+			AuthType:     m.curlImport.preview.AuthType,
+			AuthConfig:   m.curlImport.preview.AuthConfig,
 		}
 		m.debugCurl(
 			"confirm save name=%q method=%s url=%q header_names=%q body_len=%d",
 			name,
 			req.Method,
 			req.URL,
-			debugHeaderKeys(m.importPreview.Headers),
+			debugHeaderKeys(m.curlImport.preview.Headers),
 			len(req.Body),
 		)
 		saveCmd = saveRequestCmdWithRollback(m.ctx, m.writer, m.reader, req, func() {
@@ -2588,9 +2553,9 @@ func parseHeadersJSON(raw string) []headerPair {
 // enterCollectionPrompt switches to collectionPromptMode with the given type and target.
 func (m Model) enterCollectionPrompt(pt promptType, targetID string) (Model, tea.Cmd) {
 	m.mode = collectionPromptMode
-	m.promptMode = pt
-	m.promptTargetID = targetID
-	m.promptInput.SetValue("")
+	m.prompt.mode = pt
+	m.prompt.targetID = targetID
+	m.prompt.input.SetValue("")
 	// Clear stale status from prior actions (e.g. 'a' with no collection) so it
 	// does not appear inside the new prompt overlay.
 	m.statusErr = ""
@@ -2598,32 +2563,28 @@ func (m Model) enterCollectionPrompt(pt promptType, targetID string) (Model, tea
 
 	switch pt {
 	case promptAdd:
-		m.promptInput.Placeholder = "Collection name"
+		m.prompt.input.Placeholder = "Collection name"
 	case promptAddRequest:
-		m.promptInput.Placeholder = "Request name"
+		m.prompt.input.Placeholder = "Request name"
 	case promptMoveRequest:
-		m.promptInput.Placeholder = "Collection name, blank for none"
+		m.prompt.input.Placeholder = "Collection name, blank for none"
 	case promptRename:
-		m.promptInput.Placeholder = "New name"
+		m.prompt.input.Placeholder = "New name"
 	case promptDeleteConfirm:
-		m.promptInput.Placeholder = "Type 'delete' to confirm"
+		m.prompt.input.Placeholder = "Type 'delete' to confirm"
 	case promptDeleteTiny:
-		m.promptInput.Placeholder = m.tinyDeletePlaceholder()
+		m.prompt.input.Placeholder = m.tinyDeletePlaceholder()
 	case promptDeleteRequestConfirm:
-		m.promptInput.Placeholder = "Type 'delete' to confirm"
+		m.prompt.input.Placeholder = "Type 'delete' to confirm"
 	}
 
-	m.promptInput.Focus()
+	m.prompt.input.Focus()
 	return m, textinput.Blink
 }
 
 func (m Model) closeCollectionPrompt() Model {
 	m.mode = normalMode
-	m.promptMode = promptNone
-	m.promptTargetID = ""
-	m.promptTargetCollectionID = ""
-	m.promptInput.SetValue("")
-	m.promptInput.Blur()
+	m.prompt = m.prompt.reset()
 	return m
 }
 
@@ -2652,8 +2613,8 @@ func (m Model) tinyDeletePlaceholder() string {
 // handleCollectionPromptKey handles key input in the collection prompt overlay.
 func (m Model) handleCollectionPromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// Tiny prompts confirm the action by requiring the same delete key again.
-	if m.promptMode == promptDeleteTiny && msg.String() == m.cfg.Keybindings.RequestDelete {
-		if m.promptTargetCollectionID != "" {
+	if m.prompt.mode == promptDeleteTiny && msg.String() == m.cfg.Keybindings.RequestDelete {
+		if m.prompt.targetCollectionID != "" {
 			if m.writer == nil {
 				m = m.status("error", "Request writer not available")
 				m = m.closeCollectionPrompt()
@@ -2662,8 +2623,8 @@ func (m Model) handleCollectionPromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, wrapPromptSuccess(deleteRequestCmd(
 				m.ctx,
 				m.writer,
-				m.promptTargetID,
-				m.promptTargetCollectionID,
+				m.prompt.targetID,
+				m.prompt.targetCollectionID,
 				m.reader,
 			))
 		}
@@ -2672,7 +2633,7 @@ func (m Model) handleCollectionPromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m = m.closeCollectionPrompt()
 			return m, nil
 		}
-		return m, deleteCollectionCmd(m.ctx, m.colWriter, m.promptTargetID)
+		return m, deleteCollectionCmd(m.ctx, m.colWriter, m.prompt.targetID)
 	}
 
 	if action, ok := m.resolver.Resolve(
@@ -2684,9 +2645,9 @@ func (m Model) handleCollectionPromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case keybindings.ActionCancel:
 			return m.closeCollectionPrompt(), nil
 		case keybindings.ActionConfirm:
-			val := strings.TrimSpace(m.promptInput.Value())
+			val := strings.TrimSpace(m.prompt.input.Value())
 
-			switch m.promptMode {
+			switch m.prompt.mode {
 			case promptAdd:
 				if val == "" {
 					m = m.status("error", "Collection name cannot be empty")
@@ -2709,7 +2670,7 @@ func (m Model) handleCollectionPromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 				return m, wrapPromptSuccess(
-					renameCollectionCmd(m.ctx, m.colWriter, m.promptTargetID, val),
+					renameCollectionCmd(m.ctx, m.colWriter, m.prompt.targetID, val),
 				)
 
 			case promptDeleteConfirm:
@@ -2722,7 +2683,7 @@ func (m Model) handleCollectionPromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 				return m, wrapPromptSuccess(
-					deleteCollectionCmd(m.ctx, m.colWriter, m.promptTargetID),
+					deleteCollectionCmd(m.ctx, m.colWriter, m.prompt.targetID),
 				)
 
 			case promptDeleteTiny:
@@ -2742,8 +2703,8 @@ func (m Model) handleCollectionPromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return m, wrapPromptSuccess(deleteRequestCmd(
 					m.ctx,
 					m.writer,
-					m.promptTargetID,
-					m.promptTargetCollectionID,
+					m.prompt.targetID,
+					m.prompt.targetCollectionID,
 					m.reader,
 				))
 
@@ -2762,7 +2723,7 @@ func (m Model) handleCollectionPromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 				return m, wrapPromptSuccess(moveRequestCmd(
-					m.ctx, m.writer, m.reader, m.promptTargetID, targetID, targetLabel,
+					m.ctx, m.writer, m.reader, m.prompt.targetID, targetID, targetLabel,
 				))
 
 			case promptAddRequest:
@@ -2775,7 +2736,7 @@ func (m Model) handleCollectionPromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 				req := &domain.Request{
-					CollectionID: m.promptTargetID,
+					CollectionID: m.prompt.targetID,
 					Name:         val,
 					Method:       m.editor.method,
 					URL:          "",
@@ -2799,7 +2760,7 @@ func (m Model) handleCollectionPromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				}
 				env := &domain.Environment{
 					ID:           uuid.New().String(),
-					CollectionID: m.promptTargetID,
+					CollectionID: m.prompt.targetID,
 					Name:         val,
 					Data:         "{}",
 				}
@@ -2812,7 +2773,7 @@ func (m Model) handleCollectionPromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	var cmd tea.Cmd
-	m.promptInput, cmd = m.promptInput.Update(msg)
+	m.prompt.input, cmd = m.prompt.input.Update(msg)
 	return m, cmd
 }
 
