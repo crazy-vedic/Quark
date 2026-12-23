@@ -42,7 +42,7 @@ jobs:
       - name: Install GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: v1.26.2
+          version: v2.20.3
           install-only: true
 
       - name: Build snapshot archives
@@ -60,8 +60,10 @@ jobs:
               mv binaries/quark "binaries/quark-${os}-${arch}"
             done
           done
-          unzip -o quark-windows-amd64.zip quark.exe -d binaries/
-          mv binaries/quark.exe binaries/quark-windows-amd64.exe
+          # pwsh, not unzip: the Windows runner image has no unzip.
+          pwsh -NoProfile -Command \
+            "Expand-Archive -ErrorAction Stop -Path quark-windows-amd64.zip -DestinationPath windows-zip"
+          mv windows-zip/quark.exe binaries/quark-windows-amd64.exe
           echo "✓ Binaries extracted"
           ls -lh binaries/
 
