@@ -24,6 +24,7 @@ var groups = []struct {
 		"quit", "help", ActionSearch,
 		ActionFocusSidebar, ActionFocusRequest, ActionFocusResponse,
 		"pane_next", "pane_prev", ActionClientCerts, ActionImportCurl, ActionJumpMode,
+		ActionPaneWider, ActionPaneNarrower, ActionPaneTaller, ActionPaneShorter, ActionPaneReset,
 	}},
 	{"Client Certificates", []string{
 		"cert_down", "cert_up", "cert_add", "cert_edit", "cert_delete", "cert_close",

@@ -22,6 +22,11 @@ func DefaultKeybindings() Keybindings {
 		PanePrev:      KeyShiftTab,
 		ImportCurl:    "i",
 		JumpMode:      "g",
+		PaneWider:     ">",
+		PaneNarrower:  "<",
+		PaneTaller:    "+",
+		PaneShorter:   "-",
+		PaneReset:     "=",
 
 		// Sidebar
 		SidebarDown:               "j",

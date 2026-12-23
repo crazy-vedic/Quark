@@ -12,6 +12,7 @@ or run `quark keybindings list` to see yours.
 - [Updates](#updates)
 - [Configuration](#configuration)
 - [Feature Notes](#feature-notes)
+- [Resize Panes](#resize-panes)
 - [Sending Requests From the CLI](#sending-requests-from-the-cli)
 - [Request history](#request-history)
 - [Edit a body in your own editor](#edit-a-body-in-your-own-editor)
@@ -115,7 +116,7 @@ Quark rejects invalid values (for example a negative `http.timeout` or a zero `u
 
 JSON formatting preserves the existing indent style (2-space, 4-space, tabs) and is applied when you save a request body that parses as valid JSON. Invalid JSON or non-JSON text is left unchanged.
 
-When Quark itself saves `config.toml` (theme, keybindings, client certificates,
+When Quark itself saves `config.toml` (theme, pane sizes, keybindings, client certificates,
 last opened request), it rewrites only the keys it changes; your comments,
 blank lines and key order are kept.
 
@@ -134,10 +135,34 @@ blank lines and key order are kept.
 - **Themes** — Terminal-aware dark and light palettes, local custom themes, live preview and reload
 - **Fuzzy search** — `/` to search across everything
 - **Jump mode** — `g` labels the panes, URL, body, response tabs and sidebar rows; type a label to focus it, `esc` cancels. The key is `jump_mode` in `[keybindings]`
+- **Pane sizes** — `<` / `>` change the focused pane's width and `-` / `+` its height; `=` restores the default sizes. You can also drag a border between two panes with the mouse. See [Resize panes](#resize-panes)
 - **Auto-backup** — Last 10 backups in `~/.quark/backup/`
 - **History limit** — Last 50 runs per request kept; tune with `[history] keep_last` in `config.toml` (`0` keeps all)
 - **Signal-aware** — SIGINT cancels in-flight, restores terminal
 - **Scheduling** — Persist due times with `quark schedule add` (list with `quark schedule list`, drop a pending run with `quark schedule cancel <run-id>`); Quark is **not** a background daemon. Runs fire when you invoke `quark schedule run-due` (cron/systemd/CI) or while the TUI is open (in-app timer). Runs that became due while Quark was closed are not sent silently: on startup the TUI lists them and asks whether to run them all, skip them (mark cancelled), or decide later (keep them pending without running them this session; this is preselected)
+
+## Resize Panes
+
+| Key | Action in `[keybindings]` | Effect on the focused pane |
+| --- | --- | --- |
+| `>` / `<` | `pane_wider` / `pane_narrower` | Width, 2 columns at a time |
+| `+` / `-` | `pane_taller` / `pane_shorter` | Height, 1 row at a time |
+| `=` | `pane_reset` | All panes back to the default sizes |
+
+The command palette (`/`, then `>`) has the same actions. With the mouse, drag
+the border between two panes; an open editor stays open. If a pane already uses
+one of these keys in your config, your binding wins in that pane.
+
+- Side by side (wide terminal): the sidebar's width and the request/response
+  split can change. The sidebar is always full height.
+- Stacked (narrow terminal): only heights can change.
+- One pane at a time (tiny terminal): nothing can change.
+
+Sizes are saved in `config.toml` under `[ui]` when a drag ends or shortly after
+the last key press: `sidebar_width` in columns, `sidebar_share` (the sidebar's
+part of the height when stacked) and `request_share` (the request pane's part of
+the request and response height), both between 0 and 1. A terminal that is too
+small shows smaller panes but keeps your sizes for when it grows again.
 
 ## Sending Requests From the CLI
 

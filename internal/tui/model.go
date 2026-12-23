@@ -279,6 +279,9 @@ type Model struct {
 	forceDim      DimMode // DimAuto = choose from size; otherwise force that tier
 	stickyDim     DimMode // last auto-selected tier (DimAuto = unset); hysteresis sticky
 
+	// panes holds the user's pane sizes and a border drag in progress.
+	panes paneResize
+
 	// configSaving is true while a config.toml write runs in a tea.Cmd.
 	configSaving bool
 
@@ -544,6 +547,7 @@ func New(deps Deps) Model {
 	}
 
 	m := Model{
+		panes:           paneResize{sizes: deps.Config.UI.PaneSizes()},
 		lister:          deps.Lister,
 		collDefaults:    deps.CollectionDefaults,
 		reader:          deps.Reader,
@@ -1515,8 +1519,14 @@ func (m Model) applyDimSticky() Model {
 	return m
 }
 
-// currentLayout returns pane geometry for the active dim mode and focus.
+// currentLayout returns pane geometry for the active dim mode and focus, with
+// the user's pane sizes applied.
 func (m Model) currentLayout() normalLayout {
+	return applyPaneSizes(m.defaultLayout(), m.panes.sizes)
+}
+
+// defaultLayout is currentLayout without the user's pane sizes.
+func (m Model) defaultLayout() normalLayout {
 	return layoutFor(m.width, m.height, m.effectiveDim(), m.focus)
 }
 

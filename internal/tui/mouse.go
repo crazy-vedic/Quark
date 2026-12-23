@@ -11,6 +11,9 @@ import (
 )
 
 func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if m.panes.drag.border != 0 {
+		return m.handlePaneDrag(msg)
+	}
 	if m.mode == viewerMode {
 		return m.handleViewerMouse(msg), nil
 	}
@@ -89,6 +92,10 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 
 	if msg.Action != tea.MouseActionPress || msg.Button != tea.MouseButtonLeft {
 		return m, nil
+	}
+
+	if dragging, ok := m.startPaneDrag(msg); ok {
+		return dragging, nil
 	}
 
 	pane, ok := layout.paneAt(msg.X, msg.Y)
