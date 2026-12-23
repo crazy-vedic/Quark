@@ -1519,25 +1519,14 @@ func (m Model) activePaneRequest() *domain.Request {
 		method = "GET"
 	}
 
-	r := &domain.Request{
-		Method: method,
-		URL:    url,
-	}
+	// Copy the whole request, so every setting (extractions, assertions,
+	// scripts, options) applies when it is sent from the TUI.
+	r := &domain.Request{}
 	if base != nil {
-		r.ID = base.ID
-		r.CollectionID = base.CollectionID
-		r.Name = base.Name
-		r.Headers = base.Headers
-		r.AuthType = base.AuthType
-		r.AuthConfig = base.AuthConfig
-		r.Options = base.Options
-		r.Body = base.Body
-		// Without the rules the response is never extracted when sent from the TUI.
-		r.Extractions = base.Extractions
-		r.Params = base.Params
-		r.Disabled = base.Disabled
-		r.BodyType = base.BodyType
+		*r = *base
 	}
+	r.Method = method
+	r.URL = url
 	return r
 }
 

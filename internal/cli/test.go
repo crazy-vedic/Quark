@@ -19,11 +19,12 @@ func NewTestCmd(st runner.Store, ex runner.Executor) *cobra.Command {
 		Use:   "test <collection>",
 		Short: "Run every request in a collection and report the results",
 		Long: `Run every request in a collection, in order: its own requests by sort order,
-then each child collection depth first. Each request's extraction rules and
-assertions apply, so later requests can use values extracted by earlier ones.
+then each child collection depth first. Each request's extraction rules,
+assertions and scripts apply, so later requests can use values extracted by
+earlier ones. Auth and headers inherited from collections apply too.
 
-A request fails when an assertion fails or when it gets no response. The
-command exits non-zero if any request fails.
+A request fails when an assertion or script check fails or when it gets no
+response. The command exits non-zero if any request fails.
 
 Formats: text (default), junit (JUnit XML for CI) and tap (TAP version 13).`,
 		Args: cobra.ExactArgs(1),

@@ -65,9 +65,7 @@ func printRunOutput(
 	if verbose && !result.Timing.IsZero() {
 		fmt.Fprintf(cmd.ErrOrStderr(), "Phases: %s\n", result.Timing.Compact())
 	}
-	printExtractions(cmd.ErrOrStderr(), result.Extracted)
-	printAssertions(cmd.ErrOrStderr(), result.Assertions)
-	printScriptChecks(cmd.ErrOrStderr(), result.ScriptChecks)
+	printOutcomes(cmd.ErrOrStderr(), result)
 	if opts.include {
 		printResponseHeaderLines(cmd.OutOrStdout(), result)
 	}
@@ -129,6 +127,14 @@ func printRunOutput(
 		return err
 	}
 	return writeResponseBody(out, result.Body, contentType, terminal)
+}
+
+// printOutcomes reports what the request's extraction rules, assertions and
+// post-response script produced.
+func printOutcomes(w io.Writer, result *exec.ExecuteResult) {
+	printExtractions(w, result.Extracted)
+	printAssertions(w, result.Assertions)
+	printScriptChecks(w, result.ScriptChecks)
 }
 
 // printExtractions reports each extraction rule: the variable and the
