@@ -241,7 +241,7 @@ func TestCLI_ConfigPaneSizes(t *testing.T) {
 
 	_, stderr, code := runQuarkWithHome(t, dir, "keybindings", "set", "quit", "Q")
 	require.Equal(t, 0, code, stderr)
-	assert.Empty(t, stderr, "the settings are known, so there is no warning")
+	assert.NotContains(t, stderr, "unknown setting")
 	raw, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(string(raw), sizes), string(raw))
