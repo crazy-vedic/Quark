@@ -43,6 +43,9 @@ type UI struct {
 	DefaultMethod string `toml:"default_method"`            // GET
 	Editor        string `toml:"editor"`                    // empty = $EDITOR, fallback vim
 	LastRequestID string `toml:"last_request_id,omitempty"` // last request opened in the TUI
+	// TrackKeyUsage counts the shortcuts used in the TUI, in key-usage.json in
+	// the config dir, so that the key hints show the most used ones first.
+	TrackKeyUsage bool `toml:"track_key_usage"`
 }
 
 // HTTP configures request defaults. CookieJar, when true, keeps cookies set by
@@ -176,6 +179,7 @@ func Default(configDir string) Config {
 			Theme:         "auto",
 			DefaultMethod: "GET",
 			Editor:        editor,
+			TrackKeyUsage: true,
 		},
 		HTTP: HTTP{
 			Timeout:         duration{30 * time.Second},
@@ -245,6 +249,9 @@ func LoadWithWarnings(configDir string) (Config, []string, error) {
 	}
 	if md.IsDefined("ui", "last_request_id") {
 		cfg.UI.LastRequestID = override.UI.LastRequestID
+	}
+	if md.IsDefined("ui", "track_key_usage") {
+		cfg.UI.TrackKeyUsage = override.UI.TrackKeyUsage
 	}
 	if md.IsDefined("http", "timeout") {
 		cfg.HTTP.Timeout = override.HTTP.Timeout
