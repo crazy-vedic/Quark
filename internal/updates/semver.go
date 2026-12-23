@@ -22,12 +22,3 @@ func CompareVersions(v1, v2 string) (int, error) {
 	}
 	return sv1.Compare(sv2), nil
 }
-
-// IsPrerelease checks if a version string represents a pre-release.
-func IsPrerelease(v string) bool {
-	sv, err := semver.NewVersion(v)
-	if err != nil {
-		return false
-	}
-	return sv.Prerelease() != ""
-}

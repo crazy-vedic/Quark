@@ -277,25 +277,12 @@ func KeyRunes(runes ...rune) tea.KeyMsg {
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: runes}
 }
 
-func Key(typeID tea.KeyType) tea.KeyMsg {
-	return tea.KeyMsg{Type: typeID}
-}
-
 func Click(x, y int) tea.MouseMsg {
 	return tea.MouseMsg{
 		X:      x,
 		Y:      y,
 		Action: tea.MouseActionPress,
 		Button: tea.MouseButtonLeft,
-	}
-}
-
-func RightClick(x, y int) tea.MouseMsg {
-	return tea.MouseMsg{
-		X:      x,
-		Y:      y,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonRight,
 	}
 }
 
@@ -344,29 +331,4 @@ func AssertViewNotContains(t *testing.T, m tui.Model, want string) {
 	t.Helper()
 	AssertNoFrameOverflow(t, m)
 	assert.NotContains(t, m.View(), want, "rendered view must NOT contain %q", want)
-}
-
-func AssertFocus(t *testing.T, m tui.Model, want interface{}) {
-	t.Helper()
-	assert.Equal(t, want, m.Focus(), "unexpected focused pane")
-}
-
-func AssertMode(t *testing.T, m tui.Model, want interface{}) {
-	t.Helper()
-	assert.Equal(t, want, m.Mode(), "unexpected TUI mode")
-}
-
-func AssertActiveField(t *testing.T, m tui.Model, want interface{}) {
-	t.Helper()
-	assert.Equal(t, want, m.ActiveField(), "unexpected active request field")
-}
-
-func AssertResponseTab(t *testing.T, m tui.Model, want interface{}) {
-	t.Helper()
-	assert.Equal(t, want, m.ResponseTab(), "unexpected response tab")
-}
-
-func AssertSearchResultsLen(t *testing.T, m tui.Model, want int) {
-	t.Helper()
-	assert.Len(t, m.SearchResults(), want, "unexpected number of search results")
 }

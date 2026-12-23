@@ -77,11 +77,6 @@ func (s *WingetSource) UpgradeCommand() string {
 	return fmt.Sprintf("winget upgrade %s", s.packageID)
 }
 
-// DowngradeWarning returns a message for downgrades.
-func (s *WingetSource) DowngradeWarning(current, target string) string {
-	return fmt.Sprintf("downgrading from %s to %s", current, target)
-}
-
 // parseWingetVersion parses the version line from winget show output.
 // Looks for a "Version: 1.0.1" line and extracts the version number.
 func parseWingetVersion(output string) string {

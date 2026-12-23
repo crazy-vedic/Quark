@@ -228,7 +228,7 @@ func TestExecuteDueScheduledRuns_RefusesDisabledRequest(t *testing.T) {
 		}, nil
 	})
 	msg := executeDueScheduledRunsCmd(
-		ctx, st, st, st, exec.New(transport), st, st, nil, func() time.Time { return now }, nil,
+		ctx, st, st, st, exec.New(transport), st, func() time.Time { return now }, nil,
 	)()
 
 	result, ok := msg.(scheduledRunBackgroundResultMsg)

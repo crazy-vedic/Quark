@@ -90,12 +90,6 @@ func TestGitHubSource_UpgradeCommand(t *testing.T) {
 	assert.Equal(t, "quark update", cmd)
 }
 
-func TestGitHubSource_DowngradeWarning(t *testing.T) {
-	source := updates.NewGitHubSource("owner/repo")
-	warning := source.DowngradeWarning("2.0.0", "1.0.0")
-	assert.Equal(t, "downgrading from 2.0.0 to 1.0.0", warning)
-}
-
 func TestGitHubSource_FetchChecksumFile_MockServer(t *testing.T) {
 	checksumContent := "abc123 quark-linux-amd64\ndef456 quark-darwin-amd64"
 

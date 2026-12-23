@@ -70,7 +70,6 @@ const (
 	promptRename
 	promptDeleteConfirm
 	promptDeleteTiny
-	promptDeleteRequestConfirm
 	promptAddRequest
 	promptAddEnv
 	promptMoveRequest
@@ -1164,19 +1163,15 @@ func executeDueScheduledRunsCmd(
 	reader store.RequestReader,
 	executor RequestExecutor,
 	envReader EnvironmentHierarchyReader,
-	activeEnvStore store.ActiveEnvironmentStore,
-	activeEnv map[string]string,
 	now func() time.Time,
 	skip map[string]bool,
 ) tea.Cmd {
 	runner := scheduledRunner{
-		scheduler:      scheduler,
-		lister:         lister,
-		reader:         reader,
-		executor:       executor,
-		envReader:      envReader,
-		activeEnvStore: activeEnvStore,
-		activeEnv:      cloneActiveEnv(activeEnv),
+		scheduler: scheduler,
+		lister:    lister,
+		reader:    reader,
+		executor:  executor,
+		envReader: envReader,
 	}
 	skip = cloneRunIDSet(skip)
 	return func() tea.Msg {
@@ -1202,24 +1197,20 @@ func executeDueScheduledRunsCmd(
 // scheduledRunner sends scheduled runs. It holds immutable values only so
 // a tea.Cmd can capture it safely.
 type scheduledRunner struct {
-	scheduler      store.ScheduledRunStore
-	lister         store.CollectionLister
-	reader         store.RequestReader
-	executor       RequestExecutor
-	envReader      EnvironmentHierarchyReader
-	activeEnvStore store.ActiveEnvironmentStore
-	activeEnv      map[string]string
+	scheduler store.ScheduledRunStore
+	lister    store.CollectionLister
+	reader    store.RequestReader
+	executor  RequestExecutor
+	envReader EnvironmentHierarchyReader
 }
 
 func (m Model) scheduledRunner() scheduledRunner {
 	return scheduledRunner{
-		scheduler:      m.scheduler,
-		lister:         m.lister,
-		reader:         m.reader,
-		executor:       m.executor,
-		envReader:      m.envReader,
-		activeEnvStore: m.activeEnvStore,
-		activeEnv:      cloneActiveEnv(m.activeEnv),
+		scheduler: m.scheduler,
+		lister:    m.lister,
+		reader:    m.reader,
+		executor:  m.executor,
+		envReader: m.envReader,
 	}
 }
 
@@ -1297,8 +1288,6 @@ func (r scheduledRunner) send(
 	execReq, err := interpolateScheduledRequest(
 		ctx,
 		r.envReader,
-		r.activeEnvStore,
-		r.activeEnv,
 		req,
 	)
 	if err != nil {
@@ -1317,15 +1306,11 @@ func (r scheduledRunner) send(
 func interpolateScheduledRequest(
 	ctx context.Context,
 	envReader EnvironmentHierarchyReader,
-	activeEnvStore store.ActiveEnvironmentStore,
-	activeEnv map[string]string,
 	req *domain.Request,
 ) (*domain.Request, error) {
 	if envReader == nil {
 		return req, nil
 	}
-	_ = activeEnvStore // Resolution reads every hierarchy level directly from envReader.
-	_ = activeEnv
 	req, err := exec.ApplyCollectionDefaults(ctx, envReader, req)
 	if err != nil {
 		return nil, fmt.Errorf("collection defaults: %w", err)
@@ -1346,14 +1331,6 @@ func markScheduledRunFailed(
 	run.Status = domain.ScheduledRunFailed
 	run.LastError = err.Error()
 	return scheduler.SaveScheduledRun(ctx, run)
-}
-
-func cloneActiveEnv(in map[string]string) map[string]string {
-	out := make(map[string]string, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
-	return out
 }
 
 func (m Model) armScheduleTimer() (Model, tea.Cmd) {
@@ -1394,7 +1371,6 @@ func (m Model) startRequest(req *domain.Request) (Model, tea.Cmd) {
 		ctx,
 		m.executor,
 		m.envReader,
-		m.activeEnv,
 		req,
 		m.response.streamSeq,
 	)

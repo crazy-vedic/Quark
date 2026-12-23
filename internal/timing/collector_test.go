@@ -75,11 +75,11 @@ func TestCollectorReportsTreeRelationships(t *testing.T) {
 
 func TestCollectorSortsByTotalAndCapsAtThirty(t *testing.T) {
 	c := New(true)
-	c.record("low-total", 1*time.Millisecond)
-	c.record("high-total", 3*time.Millisecond)
-	c.record("high-total", 3*time.Millisecond)
+	c.recordPath([]string{"low-total"}, 1*time.Millisecond)
+	c.recordPath([]string{"high-total"}, 3*time.Millisecond)
+	c.recordPath([]string{"high-total"}, 3*time.Millisecond)
 	for i := 0; i < 35; i++ {
-		c.record("operation-"+string(rune('a'+i)), time.Microsecond)
+		c.recordPath([]string{"operation-" + string(rune('a'+i))}, time.Microsecond)
 	}
 
 	var out bytes.Buffer

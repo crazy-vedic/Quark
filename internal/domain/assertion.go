@@ -86,17 +86,6 @@ func ParseAssertionText(text string) ([]Assertion, error) {
 	return rules, nil
 }
 
-// FormatAssertionText renders one assertion in the format read by
-// ParseAssertionText.
-func FormatAssertionText(rules []Assertion) string {
-	var b strings.Builder
-	for _, r := range rules {
-		b.WriteString(FormatAssertion(r))
-		b.WriteString("\n")
-	}
-	return b.String()
-}
-
 // FormatAssertion renders one assertion as a single line.
 func FormatAssertion(r Assertion) string {
 	switch r.Kind {

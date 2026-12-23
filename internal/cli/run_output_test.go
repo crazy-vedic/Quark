@@ -77,7 +77,7 @@ func TestPrintRunResultVerboseIncludesRequestAndResponseDetails(t *testing.T) {
 		Headers: map[string][]string{"Z-Last": {"z"}, "A-First": {"a"}},
 		Timing:  exec.Timing{DNS: 2 * time.Millisecond, TTFB: 40 * time.Millisecond},
 	}
-	require.NoError(t, printRunResult(cmd, req, result, true))
+	require.NoError(t, printRunOutput(cmd, req, result, true, runOutput{}))
 	require.Contains(t, stderr.String(), "Phases: dns 2.0ms  ttfb 40ms\n")
 	require.Contains(t, stderr.String(), "Status: 200 OK")
 	require.NotContains(
@@ -106,7 +106,7 @@ func TestPrintRunResultOmitsPhasesWithoutVerbose(t *testing.T) {
 		Status: "200 OK",
 		Timing: exec.Timing{TTFB: 40 * time.Millisecond},
 	}
-	require.NoError(t, printRunResult(cmd, &domain.Request{}, result, false))
+	require.NoError(t, printRunOutput(cmd, &domain.Request{}, result, false, runOutput{}))
 	require.NotContains(t, stderr.String(), "Phases:")
 }
 
@@ -122,7 +122,7 @@ func TestPrintRunResultStreamsBodyAndCleansTemporaryFile(t *testing.T) {
 		TempPath: path,
 		Headers:  http.Header{"Content-Type": {"text/plain"}},
 	}
-	require.NoError(t, printRunResult(cmd, &domain.Request{}, result, false))
+	require.NoError(t, printRunOutput(cmd, &domain.Request{}, result, false, runOutput{}))
 	require.Contains(t, stdout.String(), "streamed response")
 	require.NoFileExists(t, path)
 	require.Empty(t, result.TempPath)
@@ -134,11 +134,11 @@ func TestPrintRunResultHandlesEmptyJSONStreamAndReadError(t *testing.T) {
 	cmd.SetOut(&stdout)
 	require.NoError(
 		t,
-		printRunResult(
+		printRunOutput(
 			cmd,
 			&domain.Request{},
 			&exec.ExecuteResult{Status: "204 No Content"},
-			false,
+			false, runOutput{},
 		),
 	)
 	require.NotContains(t, stdout.String(), "Status:")
@@ -152,7 +152,7 @@ func TestPrintRunResultHandlesEmptyJSONStreamAndReadError(t *testing.T) {
 		Status: "200 OK", Size: int64(len(body)), TempPath: path,
 		Headers: http.Header{"Content-Type": {"application/problem+json"}},
 	}
-	require.NoError(t, printRunResult(cmd, &domain.Request{}, result, false))
+	require.NoError(t, printRunOutput(cmd, &domain.Request{}, result, false, runOutput{}))
 	require.Contains(t, stdout.String(), `"ok": true`)
 	require.NoFileExists(t, path)
 
@@ -163,7 +163,7 @@ func TestPrintRunResultHandlesEmptyJSONStreamAndReadError(t *testing.T) {
 	}
 	require.ErrorContains(
 		t,
-		printRunResult(cmd, &domain.Request{}, result, false),
+		printRunOutput(cmd, &domain.Request{}, result, false, runOutput{}),
 		"read response body",
 	)
 }
@@ -202,7 +202,7 @@ func TestRunOutput_StdoutIsExactlyTheBody(t *testing.T) {
 		Status: "200 OK", Size: int64(len(body)), Body: body,
 		Headers: map[string][]string{"Content-Type": {"text/plain"}},
 	}
-	require.NoError(t, printRunResult(cmd, &domain.Request{}, result, false))
+	require.NoError(t, printRunOutput(cmd, &domain.Request{}, result, false, runOutput{}))
 	assert.Equal(t, string(body), strings.TrimSuffix(stdout.String(), "\n"),
 		"stdout must hold the body and nothing else (a single trailing newline is allowed)")
 	assert.Contains(t, stderr.String(), "Status: 200 OK")

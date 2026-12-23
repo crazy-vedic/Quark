@@ -132,7 +132,6 @@ Options:
 
 - `WithBackup(backupDir)` — enable auto-backup before writes
 - `WithCacheSize(n)` — SQLite cache (must be > 0)
-- `WithLogger(slog.Logger)`
 
 On open:
 

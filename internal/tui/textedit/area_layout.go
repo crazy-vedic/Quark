@@ -32,14 +32,6 @@ var rowCache struct {
 	ok   bool
 }
 
-// resetRowLayoutCache drops any cached layout; tests use it for a clean count.
-func resetRowLayoutCache() {
-	rowCache.Lock()
-	defer rowCache.Unlock()
-	rowCache.ok = false
-	rowCache.rows = nil
-}
-
 // visualRows lists every wrapped row of the textarea's value, reusing the last
 // layout when the text, width and frame are unchanged.
 func visualRows(ta *textarea.Model) []visualRow {

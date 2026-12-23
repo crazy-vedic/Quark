@@ -30,15 +30,6 @@ type runOutput struct {
 	include bool   // -i: print the status line and headers on stdout first
 }
 
-func printRunResult(
-	cmd *cobra.Command,
-	req *domain.Request,
-	result *exec.ExecuteResult,
-	verbose bool,
-) error {
-	return printRunOutput(cmd, req, result, verbose, runOutput{})
-}
-
 // printRunOutput writes the run's diagnostics and response. The status block
 // and --verbose details always go to stderr; stdout carries the headers (with
 // -i) and the body, unless the body goes to the -o file.

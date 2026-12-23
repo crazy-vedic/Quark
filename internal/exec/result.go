@@ -46,9 +46,6 @@ type ExecuteResult struct {
 	ScriptChecks []ScriptCheck
 }
 
-// IsStreamed reports whether the response body was written to a temp file.
-func (r *ExecuteResult) IsStreamed() bool { return r.TempPath != "" }
-
 // Cleanup removes the temp file if the response was streamed to disk.
 // Safe to call even when TempPath is empty. Callers must call this when
 // they are finished reading the response.

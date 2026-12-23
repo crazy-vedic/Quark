@@ -513,8 +513,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.reader,
 			m.executor,
 			m.envReader,
-			m.activeEnvStore,
-			m.activeEnv,
 			m.now,
 			m.schedule.deferred,
 		)
@@ -2578,8 +2576,6 @@ func (m Model) enterCollectionPrompt(pt promptType, targetID string) (Model, tea
 		m.prompt.input.Placeholder = "Type 'delete' to confirm"
 	case promptDeleteTiny:
 		m.prompt.input.Placeholder = m.tinyDeletePlaceholder()
-	case promptDeleteRequestConfirm:
-		m.prompt.input.Placeholder = "Type 'delete' to confirm"
 	}
 
 	m.prompt.input.Focus()
@@ -2687,23 +2683,6 @@ func (m Model) handleCollectionPromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				// Handled in the outer switch by checking the configured collection-delete key.
 				// This case is unreachable from Enter but kept for completeness.
 				return m, nil
-
-			case promptDeleteRequestConfirm:
-				if val != "yes" {
-					m = m.status("error", "Delete cancelled")
-					return m.closeCollectionPrompt(), nil
-				}
-				if m.writer == nil {
-					m = m.status("error", "Request writer not available")
-					return m, nil
-				}
-				return m, wrapPromptSuccess(deleteRequestCmd(
-					m.ctx,
-					m.writer,
-					m.prompt.targetID,
-					m.prompt.targetCollectionID,
-					m.reader,
-				))
 
 			case promptMoveRequest:
 				targetID, targetLabel := "", "no collection"

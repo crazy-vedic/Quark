@@ -132,7 +132,7 @@ func TestRunOutputBranches(t *testing.T) {
 		Status: "200 OK", Size: 0,
 		Headers: http.Header{"X-Z": []string{"z"}, "X-A": []string{"a"}},
 	}
-	require.NoError(t, printRunResult(cmd, req, result, true))
+	require.NoError(t, printRunOutput(cmd, req, result, true, runOutput{}))
 	require.Contains(t, errOut.String(), "Request body")
 	require.Contains(t, errOut.String(), "< X-A: a")
 	for _, tc := range []struct {
@@ -161,7 +161,7 @@ func TestRunOutputBranches(t *testing.T) {
 		Status: "200 OK", Size: (16 << 20) + 1,
 		Headers: http.Header{"Content-Type": []string{"text/plain"}}, TempPath: textPath,
 	}
-	require.NoError(t, printRunResult(terminalCmd, req, large, false))
+	require.NoError(t, printRunOutput(terminalCmd, req, large, false, runOutput{}))
 	require.Contains(t, terminalOut.String(), "large response body")
 
 	binaryPath := filepath.Join(t.TempDir(), "binary-response")
@@ -173,7 +173,7 @@ func TestRunOutputBranches(t *testing.T) {
 		Headers:  http.Header{"Content-Type": []string{"application/octet-stream"}},
 		TempPath: binaryPath,
 	}
-	require.NoError(t, printRunResult(terminalCmd, req, binaryResult, false))
+	require.NoError(t, printRunOutput(terminalCmd, req, binaryResult, false, runOutput{}))
 	require.Contains(t, terminalOut.String(), "binary response body omitted")
 	require.True(t, binaryResponse([]byte("file"), "application/pdf"))
 	require.True(t, binaryResponse([]byte{0}, ""))
@@ -194,13 +194,13 @@ func TestRunOutputBranches(t *testing.T) {
 			Headers:  http.Header{"Content-Type": []string{tc.contentType}},
 			TempPath: path,
 		}
-		require.NoError(t, printRunResult(fileCmd, req, result, false))
+		require.NoError(t, printRunOutput(fileCmd, req, result, false, runOutput{}))
 		require.Contains(t, b.String(), tc.want)
 	}
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "keep"), []byte("x"), 0o600))
 	bad := &exec.ExecuteResult{Status: "500", Size: 3, TempPath: dir}
-	err := printRunResult(cmd, req, bad, false)
+	err := printRunOutput(cmd, req, bad, false, runOutput{})
 	require.ErrorContains(t, err, "read response body")
 	require.ErrorContains(t, err, "cleanup response body")
 	missing := &exec.ExecuteResult{
@@ -208,7 +208,11 @@ func TestRunOutputBranches(t *testing.T) {
 		Size:     1,
 		TempPath: filepath.Join(t.TempDir(), "missing"),
 	}
-	require.ErrorContains(t, printRunResult(cmd, req, missing, false), "read response body")
+	require.ErrorContains(
+		t,
+		printRunOutput(cmd, req, missing, false, runOutput{}),
+		"read response body",
+	)
 	_ = safeText(&bytes.Buffer{}, "plain")
 }
 

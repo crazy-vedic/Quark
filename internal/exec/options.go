@@ -92,13 +92,6 @@ func (o maxDownloadOption) apply(opts *options) { opts.maxDownload = int64(o) }
 // value means no limit.
 func WithMaxDownload(n int64) maxDownloadOption { return maxDownloadOption(n) }
 
-type loggerOption struct{ l *slog.Logger }
-
-func (o loggerOption) apply(opts *options) { opts.logger = o.l }
-
-// WithLogger sets a custom slog.Logger.
-func WithLogger(l *slog.Logger) loggerOption { return loggerOption{l} }
-
 type preHooksOption struct{ hooks []PreRequestHook }
 
 func (o preHooksOption) apply(opts *options) { opts.preRequestHooks = o.hooks }

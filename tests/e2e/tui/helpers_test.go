@@ -48,10 +48,6 @@ func newE2EModelWithConfig(
 	return tuitest.NewModelWithConfig(t, st, executor, cfg)
 }
 
-func mergeBindings(dst, src keybindings.Keybindings) keybindings.Keybindings {
-	return tuitest.MergeBindings(dst, src)
-}
-
 func callUpdate(t *testing.T, m tui.Model, msg tea.Msg) tui.Model {
 	return tuitest.Update(t, m, msg)
 }
@@ -70,10 +66,6 @@ func executeCmdUpdate(t *testing.T, m tui.Model, cmd tea.Cmd) tui.Model {
 
 func click(x, y int) tea.MouseMsg {
 	return tuitest.Click(x, y)
-}
-
-func rightClick(x, y int) tea.MouseMsg {
-	return tuitest.RightClick(x, y)
 }
 
 func wheelUp(x, y int) tea.MouseMsg {

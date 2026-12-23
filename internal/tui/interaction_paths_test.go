@@ -104,7 +104,7 @@ func TestModelAndLayoutBranches(t *testing.T) {
 		require.GreaterOrEqual(t, l.width, 0)
 		_, _ = l.paneAt(-1, -1)
 	}
-	require.True(t, normalLayoutFor(0, 0).mode == DimAbsurd)
+	require.True(t, layoutFor(0, 0, DimAuto, sidebarPane).mode == DimAbsurd)
 }
 
 func TestMouseNoOpAndHitTestBranches(t *testing.T) {
@@ -255,7 +255,7 @@ func TestModelCommands(t *testing.T) {
 	require.Equal(t, "scheduled request", scheduledRunName(ctx, nil, nil))
 	require.Equal(t, req.Name, scheduledRunName(ctx, st, &domain.ScheduledRun{RequestID: req.ID}))
 	require.Equal(t, "Interaction / Get", scheduledRunSuccessLabel(ctx, st, req))
-	dueRunsCmd := executeDueScheduledRunsCmd(ctx, nil, nil, nil, nil, nil, nil, nil, time.Now, nil)
+	dueRunsCmd := executeDueScheduledRunsCmd(ctx, nil, nil, nil, nil, nil, time.Now, nil)
 	require.NotNil(t, dueRunsCmd())
 	_, cmd := interactionModel().armScheduleTimer()
 	require.Nil(t, cmd)
@@ -891,11 +891,6 @@ func TestCollectionPromptActions(t *testing.T) {
 	updated, cmdModel := m.handleCollectionPromptKey(tea.KeyMsg{Type: tea.KeyEnter})
 	require.Nil(t, cmdModel)
 	require.Equal(t, normalMode, updatedCertificateModel(t, updated).mode)
-	m = newModel(promptDeleteRequestConfirm, request.ID)
-	m.prompt.targetCollectionID = collection.ID
-	m.prompt.input.SetValue("yes")
-	_, cmd = m.handleCollectionPromptKey(tea.KeyMsg{Type: tea.KeyEnter})
-	require.IsType(t, promptCompletedMsg{}, cmd())
 
 	tinyRequest := &domain.Request{
 		ID: "tiny-req", CollectionID: collection.ID, Name: "Tiny",

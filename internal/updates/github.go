@@ -116,11 +116,6 @@ func (s *GitHubSource) UpgradeCommand() string {
 	return "quark update"
 }
 
-// DowngradeWarning returns a message for downgrades.
-func (s *GitHubSource) DowngradeWarning(current, target string) string {
-	return fmt.Sprintf("downgrading from %s to %s", current, target)
-}
-
 // FetchChecksumFile downloads SHA256SUMS for a specific release.
 func (s *GitHubSource) FetchChecksumFile(
 	ctx context.Context,
