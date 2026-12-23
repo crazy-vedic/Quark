@@ -27,6 +27,7 @@ type Keybindings struct {
 	SidebarRename        string `toml:"sidebar_rename"`
 	SidebarAddRequest    string `toml:"sidebar_add_request"`
 	SidebarImportPostman string `toml:"sidebar_import_postman"`
+	SidebarImportOpenAPI string `toml:"sidebar_import_openapi"`
 	// SidebarCollectionSettings opens the collection's auth and default headers.
 	SidebarCollectionSettings string `toml:"sidebar_collection_settings"`
 
@@ -288,6 +289,9 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.DuplicateRequest:          ActionDuplicateRequest,
 		binds.ToggleRequest:             ActionToggleRequest,
 	}
+	// Added after the other keys, so it never takes a key that an existing
+	// config already uses in the sidebar.
+	addAlias(sidebar, binds.SidebarImportOpenAPI, ActionImportOpenAPI)
 	// Arrow-key aliases mirror the hardcoded fallbacks in handleSidebarKey.
 	addAlias(sidebar, "down", "cursor_down")
 	addAlias(sidebar, "up", "cursor_up")
@@ -671,6 +675,7 @@ func Validate(binds Keybindings) map[string][]string {
 			},
 			{binds.SidebarAddRequest, "sidebar_add_request"},
 			{binds.SidebarImportPostman, ActionImportPostman},
+			{binds.SidebarImportOpenAPI, ActionImportOpenAPI},
 			{binds.SidebarCollectionSettings, ActionSidebarCollectionSettings},
 			{binds.DuplicateRequest, ActionDuplicateRequest},
 			{binds.ToggleRequest, ActionToggleRequest},

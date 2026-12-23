@@ -21,6 +21,7 @@ The interactive terminal UI is built with bubbletea (Elm architecture: Model / U
 | `list_viewport.go` | Scrollable list component |
 | `interfaces.go` | Narrow interfaces for executor, searcher, importer |
 | `test_api.go` | Test-only helpers exported for harness; behind the `quarktest` build tag so release builds omit it |
+| `openapi_import.go` | OpenAPI import dialog: path prompt, then a scrollable result with every warning |
 | `mouse.go` | Normal-mode mouse hit-testing and handlers |
 | `layout.go` | Shared pane geometry for view + mouse |
 | `overflow_debug.go` | Visual overflow detection + `--debug` logging |
@@ -60,6 +61,8 @@ Scheduler                                   // scheduled runs
 Executor        RequestExecutor              // HTTP dispatch
 Searcher        RequestSearcher              // fuzzy search
 Importer        CurlImporter                 // cURL parse
+PostmanImporter PostmanImporter              // Postman import
+OpenAPIImporter OpenAPIImporter              // OpenAPI import
 Config          config.Config
 Resolver        *keybindings.Resolver
 Ctx             context.Context              // signal-aware
@@ -75,6 +78,8 @@ ConfigDir       string
 | Search | `s` | Esc | Fuzzy search across requests |
 | Help | `?` | `q` or Esc | Keybinding reference |
 | Import | import key | Esc | Paste cURL command |
+| Postman import | `I` (sidebar) | Esc | Path of a collection file or export directory |
+| OpenAPI import | `O` (sidebar) | Esc | Path of an OpenAPI document, then the import result |
 | Env | `e` | Esc | Manage environment variables |
 | Schedule | schedule key | Esc | View/manage scheduled runs |
 | Overdue runs | startup, when runs are overdue | Enter / Esc | Run, skip, or defer runs that were due before launch |
@@ -205,7 +210,7 @@ with `quark --dim wide|narrow|tiny|absurd` (ignores size for mode selection).
 
 ## TUI vs CLI Gaps
 
-- Postman import: CLI only (`import-postman`)
+- Postman and OpenAPI import: `--on-duplicate` and `--collection-name` are CLI only; the TUI always imports a taken name as a numbered copy
 - Keybinding changes: CLI only (`keybindings set`)
 - `env active`: CLI persists active env used by both TUI and `quark run`
 - WebSocket sessions: TUI only. `quark run` rejects `ws://` and `wss://` URLs

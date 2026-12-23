@@ -177,6 +177,8 @@ func (m Model) handleSidebarAction(action string) (tea.Model, tea.Cmd) {
 		return m.enterCollectionPrompt(promptRename, colID)
 	case keybindings.ActionImportPostman:
 		return m.openPostmanImportModal(), textinput.Blink
+	case keybindings.ActionImportOpenAPI:
+		return m.openOpenAPIImportModal(), textinput.Blink
 	case keybindings.ActionSidebarCollectionSettings:
 		return m.openCollectionSettings(), nil
 	}

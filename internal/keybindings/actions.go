@@ -38,6 +38,7 @@ const (
 	ActionJumpMode           = "jump_mode"
 	ActionExportCurl         = "export_curl"
 	ActionImportPostman      = "sidebar_import_postman"
+	ActionImportOpenAPI      = "sidebar_import_openapi"
 	// ActionSidebarCollectionSettings opens the selected collection's inherited
 	// auth and headers.
 	ActionSidebarCollectionSettings = "sidebar_collection_settings"

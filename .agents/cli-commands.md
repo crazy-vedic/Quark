@@ -232,7 +232,7 @@ Prints the execution history of one saved request as a HAR 1.2 document on stdou
 
 ## import-openapi
 
-**Source:** `internal/cli/import_openapi.go`, conversion in `internal/openapi/openapi.go`
+**Source:** `internal/cli/import_openapi.go` (command); saving in `internal/openapiimport/`, which the TUI also uses; conversion in `internal/openapi/openapi.go`
 
 ```
 quark import-openapi <file.json|file.yaml>
@@ -319,7 +319,8 @@ Used when `lazyCommand` (`cmd/quark/lazy.go`) mirrors the real commands.
 | Manage collections | `collection` commands | Sidebar |
 | Environments | `env` commands | Env mode (`e`) |
 | Import cURL | `import curl` | Import modal |
-| Import Postman | `import-postman` | Not available in TUI |
+| Import Postman | `import-postman` | `I` in the sidebar |
+| Import OpenAPI | `import-openapi` | `O` in the sidebar |
 | Search | `search` | Search mode (`s`) |
 | Schedule | `schedule` commands | Schedule mode |
 | Keybindings | `keybindings` commands | Not configurable in TUI (use CLI) |

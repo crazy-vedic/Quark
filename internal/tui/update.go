@@ -183,6 +183,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case openAPIImportResultMsg:
+		return m.handleOpenAPIImportResult(msg)
+
 	case tea.WindowSizeMsg:
 		return m.resize(msg.Width, msg.Height), nil
 
@@ -461,6 +464,9 @@ func (m Model) resize(width, height int) Model {
 	if m.mode == postmanImportMode {
 		m.postman.path.Width = max(20, min(m.width-12, 100))
 	}
+	if m.mode == openAPIImportMode {
+		m = m.resizeOpenAPIImport()
+	}
 	return m
 }
 
@@ -536,6 +542,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleClientCertKey(msg)
 	case postmanImportMode:
 		return m.handlePostmanImportKey(msg)
+	case openAPIImportMode:
+		return m.handleOpenAPIImportKey(msg)
 	case collectionSettingsMode:
 		return m.handleCollectionSettingsKey(msg)
 	case wsMode:
@@ -554,7 +562,7 @@ func (m Model) logKey(msg tea.KeyMsg) {
 	if m.debugLog == nil {
 		return
 	}
-	if m.mode == importMode || m.mode == postmanImportMode {
+	if m.mode == importMode || m.mode == postmanImportMode || m.mode == openAPIImportMode {
 		// The import textarea can contain credentials, request bodies, and
 		// literal certificate passwords. Log only structural key metadata.
 		fmt.Fprintf(
@@ -767,6 +775,8 @@ func (m Model) dispatchNormalAction(action string) (tea.Model, tea.Cmd) {
 		return m.openCurlImport(), textarea.Blink
 	case keybindings.ActionImportPostman:
 		return m.openPostmanImportModal(), textinput.Blink
+	case keybindings.ActionImportOpenAPI:
+		return m.openOpenAPIImportModal(), textinput.Blink
 	case keybindings.ActionEnvNext:
 		return m.cycleEnv(1)
 	case keybindings.ActionEnvPrev:
@@ -1410,6 +1420,7 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Delete selected collection", Action: deleteToken},
 	{Title: "Import curl command", Action: keybindings.ActionImportCurl},
 	{Title: "Import Postman collection", Action: keybindings.ActionImportPostman},
+	{Title: "Import OpenAPI document", Action: keybindings.ActionImportOpenAPI},
 	{Title: "Client certificates", Action: keybindings.ActionClientCerts},
 	{Title: "Open help", Action: "help"},
 }
@@ -1501,6 +1512,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 		return m.handleRequestAction(action)
 	case keybindings.ActionImportCurl,
 		keybindings.ActionImportPostman,
+		keybindings.ActionImportOpenAPI,
 		keybindings.ActionClientCerts:
 		return m.dispatchNormalAction(action)
 	case keybindings.ActionFocusSidebar,

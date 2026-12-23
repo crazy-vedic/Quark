@@ -33,6 +33,7 @@ func DefaultKeybindings() Keybindings {
 		SidebarRename:             "r",
 		SidebarAddRequest:         "a",
 		SidebarImportPostman:      "I",
+		SidebarImportOpenAPI:      "O",
 		SidebarCollectionSettings: "o",
 
 		// Request pane
