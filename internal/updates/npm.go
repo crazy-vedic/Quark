@@ -30,13 +30,11 @@ func (s *NpmSource) LatestVersion(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("npm view failed: %w", err)
 	}
 
-	version := strings.TrimSpace(string(output))
+	// Remove quotes if present (npm --json may include them)
+	version := strings.Trim(strings.TrimSpace(string(output)), "\"")
 	if version == "" {
 		return "", fmt.Errorf("npm view returned empty version")
 	}
-
-	// Remove quotes if present (npm --json may include them)
-	version = strings.Trim(version, "\"")
 
 	// Ensure version has v prefix for consistency
 	if version[0] != 'v' {

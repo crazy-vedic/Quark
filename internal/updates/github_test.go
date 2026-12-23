@@ -142,3 +142,57 @@ func TestNewGitHubSource(t *testing.T) {
 	// Verify it can be used as a Source
 	assert.NotEmpty(t, source.UpgradeCommand())
 }
+
+func TestGitHubSource_LatestVersion_Redirects(t *testing.T) {
+	tests := []struct {
+		name, location, want, wantErr string
+		status                        int
+	}{
+		{
+			name: "release tag", status: http.StatusFound,
+			location: "https://github.com/owner/repo/releases/tag/v1.2.3", want: "v1.2.3",
+		},
+		{
+			name: "other host", status: http.StatusFound,
+			location: "https://github.com.example.test/releases/tag/v1.2.3",
+			wantErr:  "disallowed host",
+		},
+		{
+			name: "no releases", status: http.StatusFound,
+			location: "https://github.com/owner/repo/releases", wantErr: "could not parse tag",
+		},
+		{name: "no location", status: http.StatusFound, wantErr: "no Location header"},
+		{name: "not a redirect", status: http.StatusOK, wantErr: "unexpected status code: 200"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(
+				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					assert.Equal(t, "/owner/repo/releases/latest", r.URL.Path)
+					if tt.location != "" {
+						w.Header().Set("Location", tt.location)
+					}
+					w.WriteHeader(tt.status)
+				}),
+			)
+			defer srv.Close()
+
+			source := updates.NewGitHubSource("owner/repo")
+			source.SetBaseURL(srv.URL)
+			got, err := source.LatestVersion(context.Background())
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+
+			available, _, err := source.IsUpdateAvailable(context.Background(), "v1.0.0")
+			require.NoError(t, err)
+			assert.True(t, available)
+			available, _, err = source.IsUpdateAvailable(context.Background(), "v1.2.3")
+			require.NoError(t, err)
+			assert.False(t, available)
+		})
+	}
+}
