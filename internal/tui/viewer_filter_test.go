@@ -33,7 +33,7 @@ func jsonViewerTestModel(t *testing.T, body string) Model {
 func typeViewerFilter(t *testing.T, m Model, text string) (Model, tea.Cmd) {
 	t.Helper()
 	m, _ = sendKey(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'|'}})
-	require.True(t, m.viewerFilter.open)
+	require.True(t, m.viewer.filter.open)
 	var cmd tea.Cmd
 	for _, r := range text {
 		m, cmd = sendKey(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
@@ -75,7 +75,7 @@ const filterTestBody = `{"items":[{"id":1,"name":"a"},{"id":2,"name":"b"}],"tota
 func TestViewerFilterPipeKeyOpensInput(t *testing.T) {
 	m := jsonViewerTestModel(t, filterTestBody)
 	m, _ = sendKey(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'|'}})
-	assert.True(t, m.viewerFilter.open)
+	assert.True(t, m.viewer.filter.open)
 	assert.Equal(t, viewerMode, m.mode)
 	assert.Contains(t, stripANSI(m.viewViewer()), "jq: ")
 }
@@ -83,15 +83,15 @@ func TestViewerFilterPipeKeyOpensInput(t *testing.T) {
 func TestViewerFilterShowsResultWhileTyping(t *testing.T) {
 	m := jsonViewerTestModel(t, filterTestBody)
 	m, cmd := typeViewerFilter(t, m, ".items[].id")
-	assert.True(t, m.viewerFilter.pending, "evaluation runs in a command, not in Update")
+	assert.True(t, m.viewer.filter.pending, "evaluation runs in a command, not in Update")
 	require.NotNil(t, cmd)
 
 	m = deliverViewerFilterResults(t, m, cmd)
-	assert.False(t, m.viewerFilter.pending)
-	assert.True(t, m.viewerFilter.active)
-	assert.Empty(t, m.viewerFilter.err)
-	assert.Equal(t, "1\n2", m.viewerCopy)
-	assert.Equal(t, "1\n2", stripANSI(m.viewerContent))
+	assert.False(t, m.viewer.filter.pending)
+	assert.True(t, m.viewer.filter.active)
+	assert.Empty(t, m.viewer.filter.err)
+	assert.Equal(t, "1\n2", m.viewer.copyText)
+	assert.Equal(t, "1\n2", stripANSI(m.viewer.content))
 }
 
 func TestViewerFilterReportsErrorAndKeepsLastResult(t *testing.T) {
@@ -101,43 +101,43 @@ func TestViewerFilterReportsErrorAndKeepsLastResult(t *testing.T) {
 
 	m, cmd = sendKey(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
 	m = deliverViewerFilterResults(t, m, cmd)
-	assert.NotEmpty(t, m.viewerFilter.err)
+	assert.NotEmpty(t, m.viewer.filter.err)
 	assert.Contains(t, stripANSI(m.viewViewer()), "error:")
-	assert.Equal(t, "1\n2", m.viewerCopy, "the last good result stays on screen")
+	assert.Equal(t, "1\n2", m.viewer.copyText, "the last good result stays on screen")
 }
 
 func TestViewerFilterNonJSONBodyIsAnError(t *testing.T) {
 	m := viewerTestModel(t)
 	m, cmd := typeViewerFilter(t, m, ".a")
 	m = deliverViewerFilterResults(t, m, cmd)
-	assert.Equal(t, "body is not JSON", m.viewerFilter.err)
-	assert.Contains(t, m.viewerContent, "hello world", "the unfiltered body stays visible")
+	assert.Equal(t, "body is not JSON", m.viewer.filter.err)
+	assert.Contains(t, m.viewer.content, "hello world", "the unfiltered body stays visible")
 }
 
 func TestViewerFilterDropsStaleResults(t *testing.T) {
 	m := jsonViewerTestModel(t, filterTestBody)
 	m, cmd := typeViewerFilter(t, m, ".total")
 	m = deliverViewerFilterResults(t, m, cmd)
-	require.Equal(t, "2", m.viewerCopy)
+	require.Equal(t, "2", m.viewer.copyText)
 
-	stale := viewerFilterResultMsg{seq: m.viewerFilter.seq - 1, output: "stale"}
+	stale := viewerFilterResultMsg{seq: m.viewer.filter.seq - 1, output: "stale"}
 	m, _ = sendMsg(t, m, stale)
-	assert.Equal(t, "2", m.viewerCopy)
+	assert.Equal(t, "2", m.viewer.copyText)
 }
 
 func TestViewerFilterEscClearsAndRestoresBody(t *testing.T) {
 	m := jsonViewerTestModel(t, filterTestBody)
-	original := m.viewerContent
+	original := m.viewer.content
 	m, cmd := typeViewerFilter(t, m, ".total")
 	m = deliverViewerFilterResults(t, m, cmd)
-	require.True(t, m.viewerFilter.active)
+	require.True(t, m.viewer.filter.active)
 
 	m, _ = sendKey(t, m, tea.KeyMsg{Type: tea.KeyEsc})
-	assert.False(t, m.viewerFilter.open)
-	assert.False(t, m.viewerFilter.active)
+	assert.False(t, m.viewer.filter.open)
+	assert.False(t, m.viewer.filter.active)
 	assert.Equal(t, viewerMode, m.mode, "esc in the filter clears it and stays in the viewer")
-	assert.Equal(t, original, m.viewerContent)
-	assert.Equal(t, filterTestBody, m.viewerCopy)
+	assert.Equal(t, original, m.viewer.content)
+	assert.Equal(t, filterTestBody, m.viewer.copyText)
 }
 
 func TestViewerFilterEnterKeepsResultAndReturnsToViewer(t *testing.T) {
@@ -146,14 +146,14 @@ func TestViewerFilterEnterKeepsResultAndReturnsToViewer(t *testing.T) {
 	m = deliverViewerFilterResults(t, m, cmd)
 
 	m, _ = sendKey(t, m, tea.KeyMsg{Type: tea.KeyEnter})
-	assert.False(t, m.viewerFilter.open)
-	assert.True(t, m.viewerFilter.active)
-	assert.Equal(t, "2", m.viewerCopy)
+	assert.False(t, m.viewer.filter.open)
+	assert.True(t, m.viewer.filter.active)
+	assert.Equal(t, "2", m.viewer.copyText)
 	assert.Contains(t, stripANSI(m.viewViewer()), "filter: .total")
 
 	m, _ = sendKey(t, m, tea.KeyMsg{Type: tea.KeyEsc})
 	assert.Equal(t, normalMode, m.mode)
-	assert.False(t, m.viewerFilter.active, "closing the viewer drops the filter")
+	assert.False(t, m.viewer.filter.active, "closing the viewer drops the filter")
 }
 
 func TestViewerFilterEmptyExpressionRestoresBody(t *testing.T) {
@@ -164,18 +164,18 @@ func TestViewerFilterEmptyExpressionRestoresBody(t *testing.T) {
 	for range len(".total") {
 		m, _ = sendKey(t, m, tea.KeyMsg{Type: tea.KeyBackspace})
 	}
-	assert.Empty(t, m.viewerFilter.input.Value())
-	assert.False(t, m.viewerFilter.pending, "an empty expression starts no evaluation")
-	assert.False(t, m.viewerFilter.active)
-	assert.Equal(t, filterTestBody, m.viewerCopy)
+	assert.Empty(t, m.viewer.filter.input.Value())
+	assert.False(t, m.viewer.filter.pending, "an empty expression starts no evaluation")
+	assert.False(t, m.viewer.filter.active)
+	assert.Equal(t, filterTestBody, m.viewer.copyText)
 }
 
 func TestViewerFilterNoResultsMessage(t *testing.T) {
 	m := jsonViewerTestModel(t, filterTestBody)
 	m, cmd := typeViewerFilter(t, m, ".items[] | select(.id > 10)")
 	m = deliverViewerFilterResults(t, m, cmd)
-	assert.Empty(t, m.viewerCopy)
-	assert.Contains(t, stripANSI(m.viewerContent), "(no results)")
+	assert.Empty(t, m.viewer.copyText)
+	assert.Contains(t, stripANSI(m.viewer.content), "(no results)")
 }
 
 func TestEvalViewerFilter(t *testing.T) {
@@ -223,7 +223,7 @@ func TestEvalViewerFilter(t *testing.T) {
 func TestViewerFilterFooterWhilePending(t *testing.T) {
 	m := jsonViewerTestModel(t, filterTestBody)
 	m, _ = typeViewerFilter(t, m, ".total")
-	assert.True(t, m.viewerFilter.pending)
+	assert.True(t, m.viewer.filter.pending)
 	assert.Contains(t, stripANSI(m.viewViewer()), "filtering...")
 	assert.True(t, strings.Contains(m.viewViewer(), "jq:"))
 }

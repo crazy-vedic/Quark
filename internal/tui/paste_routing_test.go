@@ -298,7 +298,7 @@ var routingCases = []routeCase{
 		value:   tui.Model.BodyValue,
 	},
 	{
-		name:    "viewerFilter.input",
+		name:    "viewer.filter.input",
 		open:    func(*testing.T) tui.Model { return pasteFixture("").WithViewerFilterEdit("") },
 		deliver: deliver,
 		value:   tui.Model.ViewerFilterValue,
@@ -473,7 +473,7 @@ var routingCases = []routeCase{
 //
 //nolint:gosec // G101 matches widget names such as clientCertPassword; these are not credentials.
 var untestedWidgets = map[string]string{
-	"viewerFind":         "find bar in the response viewer; no test helper opens it",
+	"viewer.find":        "find bar in the response viewer; no test helper opens it",
 	"importName":         "name field shown after a curl import preview; no helper opens a preview",
 	"postmanPath":        "path field in the Postman import dialog; no helper opens it",
 	"promptInput":        "prompt modal input; no helper opens a prompt",

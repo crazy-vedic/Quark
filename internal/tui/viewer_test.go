@@ -57,27 +57,29 @@ func TestHighlightViewerMatches(t *testing.T) {
 }
 
 func TestMoveViewerMatchWraps(t *testing.T) {
-	m := &Model{viewerMatches: []int{4, 9, 12}, viewerLastMatch: 0}
-	m.moveViewerMatch(-1)
-	assert.Equal(t, 2, m.viewerLastMatch)
-	assert.Equal(t, 12, m.viewerText.offset)
-	m.moveViewerMatch(1)
-	assert.Equal(t, 0, m.viewerLastMatch)
-	assert.Equal(t, 4, m.viewerText.offset)
+	m := &Model{viewer: viewerState{
+		matches: []int{4, 9, 12}, match: 0,
+	}}
+	m.viewer.moveMatch(-1)
+	assert.Equal(t, 2, m.viewer.match)
+	assert.Equal(t, 12, m.viewer.text.offset)
+	m.viewer.moveMatch(1)
+	assert.Equal(t, 0, m.viewer.match)
+	assert.Equal(t, 4, m.viewer.text.offset)
 
 	empty := &Model{}
-	empty.moveViewerMatch(1)
-	assert.Equal(t, 0, empty.viewerLastMatch)
+	empty.viewer.moveMatch(1)
+	assert.Equal(t, 0, empty.viewer.match)
 }
 
 func TestViewerMatchStatus(t *testing.T) {
 	m := New(Deps{})
-	assert.Empty(t, m.viewerMatchStatus())
-	m.viewerFind.SetValue("x")
-	assert.Equal(t, "  match 0/0", m.viewerMatchStatus())
-	m.viewerMatches = []int{1, 2}
-	m.viewerLastMatch = 1
-	assert.Equal(t, "  match 2/2", m.viewerMatchStatus())
+	assert.Empty(t, m.viewer.matchStatus())
+	m.viewer.find.SetValue("x")
+	assert.Equal(t, "  match 0/0", m.viewer.matchStatus())
+	m.viewer.matches = []int{1, 2}
+	m.viewer.match = 1
+	assert.Equal(t, "  match 2/2", m.viewer.matchStatus())
 }
 
 func TestViewerClipboardCmdsReturnMessages(t *testing.T) {
@@ -136,10 +138,10 @@ func TestViewerFindFlow(t *testing.T) {
 	assert.Contains(t, m.viewViewer(), "match 1/2")
 
 	m, _ = sendKey(t, m, tea.KeyMsg{Type: tea.KeyEnter})
-	assert.Contains(t, m.viewerMatchStatus(), "match 2/2")
+	assert.Contains(t, m.viewer.matchStatus(), "match 2/2")
 
 	m, _ = sendKey(t, m, tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
-	assert.Contains(t, m.viewerMatchStatus(), "match 1/2")
+	assert.Contains(t, m.viewer.matchStatus(), "match 1/2")
 
 	m, _ = sendKey(t, m, tea.KeyMsg{Type: tea.KeyTab})
 	assert.False(t, m.ViewerFindOpen())
@@ -152,44 +154,44 @@ func TestViewerFindFlow(t *testing.T) {
 func TestViewerFindSelectionCopyAndCut(t *testing.T) {
 	m := viewerTestModel(t)
 	m, _ = m.openViewerFind()
-	m.viewerFind.SetValue("hello")
-	m.viewerFind.SetCursor(5)
+	m.viewer.find.SetValue("hello")
+	m.viewer.find.SetCursor(5)
 
 	// Ctrl+C without a selection does nothing.
 	_, cmd := sendKey(t, m, tea.KeyMsg{Type: tea.KeyCtrlC})
 	assert.Nil(t, cmd)
 
 	// Select all, then Ctrl+C copies.
-	m.viewerFindSelection = textedit.Selection{Anchor: 0, Cursor: 5}
+	m.viewer.findSelection = textedit.Selection{Anchor: 0, Cursor: 5}
 	_, cmd = sendKey(t, m, tea.KeyMsg{Type: tea.KeyCtrlC})
 	assert.NotNil(t, cmd)
 
 	// Ctrl+X cuts and copies the selection.
-	m.viewerFindSelection = textedit.Selection{Anchor: 0, Cursor: 5}
+	m.viewer.findSelection = textedit.Selection{Anchor: 0, Cursor: 5}
 	cut, cmd := sendKey(t, m, tea.KeyMsg{Type: tea.KeyCtrlX})
 	assert.NotNil(t, cmd)
-	assert.Equal(t, "", cut.viewerFind.Value())
+	assert.Equal(t, "", cut.viewer.find.Value())
 
 	// Ctrl+X with nothing selected removes nothing and returns no command.
-	m.viewerFind.SetValue("abc")
-	m.viewerFindSelection = textedit.Selection{}
+	m.viewer.find.SetValue("abc")
+	m.viewer.findSelection = textedit.Selection{}
 	cut, cmd = sendKey(t, m, tea.KeyMsg{Type: tea.KeyCtrlX})
 	assert.Nil(t, cmd)
-	assert.Equal(t, "abc", cut.viewerFind.Value())
+	assert.Equal(t, "abc", cut.viewer.find.Value())
 }
 
 func TestViewerFindSelectionKeysMoveSelection(t *testing.T) {
 	m := viewerTestModel(t)
 	m, _ = m.openViewerFind()
-	m.viewerFind.SetValue("hello")
-	m.viewerFind.SetCursor(5)
+	m.viewer.find.SetValue("hello")
+	m.viewer.find.SetCursor(5)
 
 	m, _ = sendKey(t, m, tea.KeyMsg{Type: tea.KeyCtrlA})
-	assert.True(t, m.viewerFindSelection.Active())
+	assert.True(t, m.viewer.findSelection.Active())
 
 	// Typing a character in the find field replaces the selection.
 	m, _ = sendKey(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
-	assert.Equal(t, "z", m.viewerFind.Value())
+	assert.Equal(t, "z", m.viewer.find.Value())
 }
 
 func TestViewerScrollKeys(t *testing.T) {
@@ -202,7 +204,7 @@ func TestViewerScrollKeys(t *testing.T) {
 	}
 	m = m.WithResponse(&exec.ExecuteResult{Body: []byte(strings.Join(lines, "\n"))})
 	m = m.openViewerForResponse()
-	m.viewerText.offset = 2
+	m.viewer.text.offset = 2
 	m, _ = sendKey(t, m, tea.KeyMsg{Type: tea.KeyUp})
 	assert.Equal(t, 1, m.ViewerTextOffset())
 	m, _ = sendKey(t, m, tea.KeyMsg{Type: tea.KeyDown})
@@ -257,19 +259,17 @@ func TestViewerRequestContent(t *testing.T) {
 	assert.Equal(t, viewerMode, m.mode)
 }
 
-func TestViewerResponseContent(t *testing.T) {
+func TestResponseCopyText(t *testing.T) {
 	m := New(Deps{})
-	display, copied := m.viewerResponseContent()
-	assert.Empty(t, display)
-	assert.Empty(t, copied)
+	assert.Empty(t, m.responseCopyText(""))
 
 	m = m.WithResponse(&exec.ExecuteResult{Body: []byte("inline body")})
 	m.response.tab = bodyTab
-	_, copied = m.viewerResponseContent()
+	copied := m.responseCopyText("")
 	assert.Equal(t, "inline body", copied)
 
 	m.response.tab = headersTab
-	_, copied = m.viewerResponseContent()
+	copied = m.responseCopyText("")
 	assert.NotContains(t, copied, "inline body")
 
 	dir := t.TempDir()
@@ -277,10 +277,10 @@ func TestViewerResponseContent(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte("from file"), 0o600))
 	m = m.WithResponse(&exec.ExecuteResult{TempPath: path})
 	m.response.tab = rawTab
-	_, copied = m.viewerResponseContent()
+	copied = m.responseCopyText("")
 	assert.Equal(t, "from file", copied)
 
 	m = m.WithResponse(&exec.ExecuteResult{TempPath: filepath.Join(dir, "missing")})
-	_, copied = m.viewerResponseContent()
+	copied = m.responseCopyText("")
 	assert.Equal(t, "", copied)
 }

@@ -246,12 +246,12 @@ func TestCompare_ReportsLoadFailure(t *testing.T) {
 
 func TestOpenViewerForText_DropsEarlierFilterSource(t *testing.T) {
 	m, _ := markTestModel(t)
-	m.viewerContent, m.viewerCopy = `{"old":1}`, `{"old":1}`
-	m.resetViewerFilter()
+	m.viewer.content, m.viewer.copyText = `{"old":1}`, `{"old":1}`
+	m.viewer.resetFilter()
 
-	m = m.openViewerForText("comparison")
+	m = m.openViewer("comparison", "comparison")
 
-	require.NotNil(t, m.viewerFilter.source)
-	assert.Equal(t, "comparison", m.viewerFilter.source.raw)
-	assert.Equal(t, "comparison", m.viewerFilter.baseContent)
+	require.NotNil(t, m.viewer.filter.source)
+	assert.Equal(t, "comparison", m.viewer.filter.source.raw)
+	assert.Equal(t, "comparison", m.viewer.filter.baseContent)
 }

@@ -189,9 +189,9 @@ func (m Model) handleViewerMouse(msg tea.MouseMsg) Model {
 	height := max(1, m.height-1)
 	switch msg.Button {
 	case tea.MouseButtonWheelDown:
-		m.viewerText.Scroll(3, width, height)
+		m.viewer.text.Scroll(3, width, height)
 	case tea.MouseButtonWheelUp:
-		m.viewerText.Scroll(-3, width, height)
+		m.viewer.text.Scroll(-3, width, height)
 	}
 	return m
 }

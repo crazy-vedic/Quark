@@ -176,7 +176,7 @@ func textControls(m *Model) []textControl {
 	controls := []textControl{
 		{name: "url", focused: m.urlInput.Focused, value: m.urlInput.Value},
 		{name: "request search", focused: m.searchInput.Focused, value: m.searchInput.Value},
-		{name: "viewer find", focused: m.viewerFind.Focused, value: m.viewerFind.Value},
+		{name: "viewer find", focused: m.viewer.find.Focused, value: m.viewer.find.Value},
 		{name: "curl command", focused: m.importInput.Focused, value: m.importInput.Value},
 		{name: "curl request name", focused: m.importName.Focused, value: m.importName.Value},
 		{name: "Postman path", focused: m.postmanPath.Focused, value: m.postmanPath.Value},

@@ -305,14 +305,7 @@ type Model struct {
 
 	// --- Response state ---
 	response            responseState
-	viewerText          scrollableText
-	viewerCopy          string
-	viewerContent       string
-	viewerFind          textinput.Model
-	viewerFindOpen      bool
-	viewerLastMatch     int
-	viewerMatches       []int
-	viewerFilter        viewerFilterState
+	viewer              viewerState
 	jump                jumpState
 	lastTextClick       time.Time
 	lastTextClickX      int
@@ -403,16 +396,14 @@ type Model struct {
 	scripts          scriptEditor
 
 	// --- Text selection state (keyboard and mouse) ---
-	urlSelection          textedit.Selection // selection in URL input
-	methodSelection       textedit.Selection // selection in the method input
-	bodySelection         textedit.Selection // selection in body textarea
-	bodyView              *bodyViewCache     // last rendered body view; shared by Model copies
-	headerKeySelection    textedit.Selection // selection in header key input
-	headerValueSelection  textedit.Selection // selection in header value input
-	searchSelection       textedit.Selection // selection in search input
-	viewerFindSelection   textedit.Selection // selection in viewer find input
-	viewerFilterSelection textedit.Selection // selection in viewer filter input
-	importInputSelection  textedit.Selection // selection in import textarea
+	urlSelection         textedit.Selection // selection in URL input
+	methodSelection      textedit.Selection // selection in the method input
+	bodySelection        textedit.Selection // selection in body textarea
+	bodyView             *bodyViewCache     // last rendered body view; shared by Model copies
+	headerKeySelection   textedit.Selection // selection in header key input
+	headerValueSelection textedit.Selection // selection in header value input
+	searchSelection      textedit.Selection // selection in search input
+	importInputSelection textedit.Selection // selection in import textarea
 
 	// --- Misc ---
 	tmuxDetected    bool
@@ -654,13 +645,16 @@ func New(deps Deps) Model {
 		urlInput:        urlInput,
 		methodInput:     methodInput,
 		searchInput:     searchInput,
-		viewerFind:      viewerFind,
-		viewerFilter:    viewerFilterState{input: viewerFilterInput},
-		importName:      importName,
-		postmanPath:     postmanPath,
-		importInput:     importTA,
-		promptInput:     promptInput,
-		bodyTextarea:    bodyTA,
+		viewer: viewerState{
+			find:   viewerFind,
+			filter: viewerFilterState{input: viewerFilterInput},
+			text:   scrollableText{cache: &scrollableTextCache{}},
+		},
+		importName:   importName,
+		postmanPath:  postmanPath,
+		importInput:  importTA,
+		promptInput:  promptInput,
+		bodyTextarea: bodyTA,
 		extract: extractEditor{
 			varInput: extractVarInput,
 			srcInput: extractSrcInput,
@@ -668,7 +662,6 @@ func New(deps Deps) Model {
 		assert:                assertEditor{input: newAssertInput()},
 		requestText:           scrollableText{cache: &scrollableTextCache{}},
 		response:              responseState{text: scrollableText{cache: &scrollableTextCache{}}},
-		viewerText:            scrollableText{cache: &scrollableTextCache{}},
 		headerKeyInput:        headerKeyInput,
 		headerValueInput:      headerValueInput,
 		requestValidationErrs: make(map[string]string),
