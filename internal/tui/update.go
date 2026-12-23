@@ -228,6 +228,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case viewerFullBodyMsg:
+		return m.showFullViewerBody(msg)
+
 	case viewerFilterResultMsg:
 		return m.applyViewerFilterResult(msg), nil
 
@@ -463,6 +466,9 @@ func (m Model) resize(width, height int) Model {
 	}
 	if m.mode == postmanImportMode {
 		m.postman.path.Width = max(20, min(m.width-12, 100))
+	}
+	if m.viewer.foldCursor {
+		m.viewer.showFoldCursor(m.viewerTextSize())
 	}
 	return m
 }
@@ -920,6 +926,10 @@ func (m Model) handleResponseAction(action string, parent ...*timing.Span) (tea.
 		return m.compareMarkedHistory()
 	case keybindings.ActionResponseSave:
 		return m.openSaveBody()
+	case keybindings.ActionResponseFold:
+		return m.openFoldViewer(false)
+	case keybindings.ActionResponseFoldAll:
+		return m.openFoldViewer(true)
 	case "retry_request":
 		if m.loading || m.executor == nil {
 			return m, nil
@@ -1409,6 +1419,7 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Enable or disable request", Action: keybindings.ActionToggleRequest},
 	{Title: "Copy request as curl", Action: keybindings.ActionExportCurl},
 	{Title: "Save response body to a file", Action: keybindings.ActionResponseSave},
+	{Title: "Fold response JSON in the viewer", Action: keybindings.ActionResponseFold},
 	{Title: "Open environment editor", Action: keybindings.ActionEnvOpen},
 	{Title: "Next environment", Action: keybindings.ActionEnvNext},
 	{Title: "Previous environment", Action: keybindings.ActionEnvPrev},
@@ -1544,7 +1555,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 		keybindings.ActionMoveRequest:
 		m.focus = requestPane
 		return m.dispatchNormalAction(action)
-	case keybindings.ActionResponseSave:
+	case keybindings.ActionResponseSave, keybindings.ActionResponseFold:
 		m.focus = responsePane
 		return m.dispatchNormalAction(action)
 	case actionScratchAdd:

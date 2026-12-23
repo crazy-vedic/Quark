@@ -80,6 +80,8 @@ var helpActionLabels = map[string]string{
 	"response_mark":                      "mark history entry",
 	"response_diff":                      "compare marked entries",
 	keybindings.ActionResponseSave:       "save body to file",
+	keybindings.ActionResponseFold:       "fold/unfold JSON",
+	keybindings.ActionResponseFoldAll:    "fold/unfold all JSON",
 	actionTabBody:                        "show body",
 	actionTabHeaders:                     "show headers",
 	actionTabRaw:                         "show raw",
@@ -1173,6 +1175,7 @@ func (m Model) viewTabBar(maxWidth int) string {
 		{Label: "view", Actions: []string{actionTabPrev, actionTabNext}},
 		{Label: "retry", Actions: []string{"response_retry"}},
 		{Label: "save", Actions: []string{keybindings.ActionResponseSave}},
+		{Label: "fold", Actions: []string{keybindings.ActionResponseFold}},
 	}
 	if len(m.response.executions) > 1 {
 		hintItems = append(hintItems, hintItem{

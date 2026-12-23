@@ -15,6 +15,7 @@ or run `quark keybindings list` to see yours.
 - [Sending Requests From the CLI](#sending-requests-from-the-cli)
 - [Request history](#request-history)
 - [Save a response body](#save-a-response-body)
+- [Fold JSON in the response viewer](#fold-json-in-the-response-viewer)
 - [Edit a body in your own editor](#edit-a-body-in-your-own-editor)
 - [Cookies](#cookies)
 - [Query parameters](#query-parameters)
@@ -189,6 +190,25 @@ viewer's jq filter. (A compressed response is saved decompressed.)
   its response is loaded; for an older or reloaded run that was cut, the prompt says how
   much is missing before you save.
 - Quitting while a file is being written needs a second `q`.
+
+## Fold JSON in the response viewer
+
+In the response viewer, pretty-printed JSON can be folded. A folded object or array
+shows on one line as `"items": [ … 25 items ]`.
+
+- `z` folds or unfolds the object or array at the marked line. On a line inside one, it
+  folds the one around it. The first press picks the first nested object or array on screen.
+- `Z` folds everything below the top level, or unfolds everything if something is folded.
+- `j` / `k` move the marked line. With the mouse, click a line to mark it and click it
+  again to fold it.
+- Find (`f`) also searches folded text. It opens only the parts around the current match
+  and folds them again when you go to the next one.
+- Copy and save always use the whole body. Folds reset when the body changes, for example
+  when you edit the jq filter.
+
+From the response pane, `z` opens the viewer ready to fold and `Z` opens it folded. If
+history cut the body of the latest run at 1 MiB, the viewer loads the full body from the
+response that is still in memory.
 
 ## Edit a body in your own editor
 
@@ -612,6 +632,8 @@ select_line_up = "shift+up"
 | `history_next` / `history_prev` | `shift+pgdown` / `shift+pgup` | Next/previous response history entry |
 | `viewer_find` / `viewer_copy` / `viewer_filter` / `viewer_close` | `f` / `c` / `\|` / `esc` | Response viewer find, copy, jq filter, close |
 | `response_save` | `w` | Save the response body to a file; in the response pane and the viewer |
+| `response_fold` / `response_fold_all` | `z` / `Z` | Fold or unfold JSON at the marked line / everywhere in the response viewer |
+| `response_down` / `response_up` | `j` / `k` | Older/newer run in the response pane; move the marked line in the viewer |
 
 Key labels follow your platform. On macOS, hints show `⌘` and `⌥`, `find_open` also accepts `cmd+f`, and the send hint reads `⌘+Enter`. On Windows and Linux, hints show `Ctrl` and `Alt` only, and no `cmd` binding is active by default; the send alias is `Alt+Enter`.
 

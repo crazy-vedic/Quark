@@ -61,6 +61,10 @@ const (
 	ActionQuit                      = "quit"
 	// ActionResponseSave saves the shown response body to a file.
 	ActionResponseSave = "response_save"
+	// ActionResponseFold folds or unfolds a JSON object or array in the
+	// response viewer; ActionResponseFoldAll does so for all of them.
+	ActionResponseFold    = "response_fold"
+	ActionResponseFoldAll = "response_fold_all"
 
 	ActionNavigateDown = "navigate_down"
 	ActionNavigateUp   = "navigate_up"

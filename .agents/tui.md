@@ -107,6 +107,10 @@ User overrides stored in `config.toml` `[keybindings]` section. Managed via `qua
 ## Response Rendering
 
 - JSON bodies: syntax-highlighted via `internal/highlight` (Chroma → ANSI), using the resolved theme's syntax style
+- JSON folding in the viewer: `jsonFolds` (`json_fold.go`) indexes the highlighted lines once
+  and selects the visible rows through `scrollableTextCache.wrap`, so a fold does not
+  re-highlight or re-wrap the body. While it exists, `viewerState.matches` holds body lines,
+  not rows. `setBody` drops it
 - Large/streamed bodies: read from temp file path
 - `text/event-stream` responses: shown event by event while live (`streamBatchMsg`, `internal/tui/sse_stream.go`); the history list is hidden during the stream
 - Binary content: must NOT render raw (BUG-002) — shows placeholder instead

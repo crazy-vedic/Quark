@@ -50,6 +50,10 @@ type Keymap struct {
 	ViewerFilter       Binding
 	ViewerClose        Binding
 	ViewerSave         Binding
+	ViewerFold         Binding
+	ViewerFoldAll      Binding
+	ViewerLineDown     Binding
+	ViewerLineUp       Binding
 	HistoryNext        Binding
 	HistoryPrev        Binding
 }
@@ -102,9 +106,14 @@ func DefaultKeymapFor(goos string) Keymap {
 		ViewerCopy:   Binding{"c"},
 		ViewerFilter: Binding{"|"},
 		ViewerClose:  Binding{"esc", "tab", "shift+tab"},
-		ViewerSave:   Binding{"w"},
 		HistoryNext:  Binding{"shift+down", "shift+pgdown", "shift+pagedown", "alt+pgdown"},
 		HistoryPrev:  Binding{"shift+up", "shift+pgup", "shift+pageup", "alt+pgup"},
+
+		ViewerSave:     Binding{"w"},
+		ViewerFold:     Binding{"z"},
+		ViewerFoldAll:  Binding{"Z"},
+		ViewerLineDown: Binding{"j"},
+		ViewerLineUp:   Binding{"k"},
 	}
 }
 
@@ -149,6 +158,10 @@ func KeymapFromConfigFor(goos string, cfg keybindings.Keybindings) Keymap {
 	override(&k.ViewerFilter, cfg.ViewerFilter, defs.ViewerFilter)
 	override(&k.ViewerClose, cfg.ViewerClose, defs.ViewerClose)
 	override(&k.ViewerSave, cfg.ResponseSave, defs.ResponseSave)
+	override(&k.ViewerFold, cfg.ResponseFold, defs.ResponseFold)
+	override(&k.ViewerFoldAll, cfg.ResponseFoldAll, defs.ResponseFoldAll)
+	override(&k.ViewerLineDown, cfg.ResponseDown, defs.ResponseDown)
+	override(&k.ViewerLineUp, cfg.ResponseUp, defs.ResponseUp)
 	override(&k.HistoryNext, cfg.HistoryNext, defs.HistoryNext)
 	override(&k.HistoryPrev, cfg.HistoryPrev, defs.HistoryPrev)
 	return k

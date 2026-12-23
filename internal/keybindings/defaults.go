@@ -153,12 +153,15 @@ func DefaultKeybindings() Keybindings {
 		ResponseRetry: "R",
 		ResponseMark:  "m",
 		ResponseDiff:  "D",
-		ResponseSave:  "w",
 		TabBody:       "b",
 		TabHeaders:    "h",
 		TabRaw:        "r",
 		TabNext:       KeyRight,
 		TabPrev:       KeyLeft,
+
+		ResponseSave:    "w",
+		ResponseFold:    "z",
+		ResponseFoldAll: "Z",
 
 		// Search modal
 		SearchSelect: KeyEnter,

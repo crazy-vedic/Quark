@@ -92,10 +92,10 @@ func (m Model) handleViewerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.viewer.find.Blur()
 			return m, nil
 		case keys.FindPrev.Match(key):
-			m.viewer.moveMatch(-1)
+			m.viewer.moveMatch(-1, m.width)
 			return m, nil
 		case keys.FindNext.Match(key):
-			m.viewer.moveMatch(1)
+			m.viewer.moveMatch(1, m.width)
 			return m, nil
 		}
 		var cmd tea.Cmd
@@ -123,6 +123,14 @@ func (m Model) handleViewerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, copyViewerContentCmd(m.viewer.copyText)
 	case keys.ViewerSave.Match(key):
 		return m.openSaveBody()
+	case keys.ViewerFold.Match(key):
+		return m.toggleFold(), nil
+	case keys.ViewerFoldAll.Match(key):
+		return m.toggleFoldAll(), nil
+	case keys.ViewerLineDown.Match(key):
+		return m.moveFoldCursor(1), nil
+	case keys.ViewerLineUp.Match(key):
+		return m.moveFoldCursor(-1), nil
 	}
 	return m, nil
 }
@@ -145,6 +153,7 @@ func (m *Model) scrollViewer(msg tea.KeyMsg) {
 		}
 		m.viewer.text.Scroll(delta, width, height)
 	}
+	m.viewer.pullFoldCursor(width, height)
 }
 
 func countFoldMatches(text, query string) int {
@@ -210,7 +219,16 @@ func (m Model) viewViewer() string {
 	keys := m.textKeys()
 	help := "[" + keys.ViewerFind[0] + "] find  [" + keys.ViewerFilter[0] + "] jq filter  [" +
 		keys.ViewerCopy[0] + "] copy body  [" + keys.ViewerSave[0] + "] save  [" +
-		strings.Join(keys.ViewerClose, "/") + "] close  [shift+click] terminal select"
+		keys.ViewerFold[0] + "] fold  "
+	closeHelp := "[" + strings.Join(keys.ViewerClose, "/") + "] close  "
+	foldHelp := "[" + keys.ViewerFoldAll[0] + "] fold all  [" + keys.ViewerLineDown[0] + "/" +
+		keys.ViewerLineUp[0] + "] fold line  "
+	if m.viewer.foldCursor {
+		help += foldHelp + closeHelp
+	} else {
+		help += closeHelp + foldHelp
+	}
+	help += "[shift+click] terminal select"
 	matchStatus := m.viewer.matchStatus()
 	switch {
 	case m.viewer.filter.open:
@@ -234,7 +252,7 @@ func (m Model) viewViewer() string {
 	help = truncate(stripANSI(help), max(1, m.width))
 	help = m.styles.mutedStyle.Render(help)
 	textHeight := max(1, m.height-1)
-	body := m.viewer.text.View(max(1, m.width), textHeight)
+	body := m.highlightFoldCursor(m.viewer.text.View(max(1, m.width), textHeight))
 	if query := strings.TrimSpace(m.viewer.find.Value()); query != "" {
 		body = highlightViewerMatches(body, query)
 	}

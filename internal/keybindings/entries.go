@@ -99,7 +99,7 @@ var groups = []struct {
 	}},
 	{"Response", []string{
 		"response_down", "response_up", "response_retry", "response_mark", "response_diff",
-		ActionResponseSave,
+		ActionResponseSave, ActionResponseFold, ActionResponseFoldAll,
 		"tab_body", "tab_headers", "tab_raw", "tab_next", "tab_prev",
 	}},
 	{"Search", []string{

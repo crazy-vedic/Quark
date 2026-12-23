@@ -28,7 +28,16 @@ type viewerState struct {
 	findSelection textedit.Selection
 	findOpen      bool
 	match         int   // index into matches, or -1 for none
-	matches       []int // line of each find match
+	matches       []int // row of each find match; with folds, its line in the body
+	matchRows     []int // with folds, the row of each match within its line
+
+	// folds is the JSON fold state, built when first needed (foldsBuilt).
+	// foldCursor shows the line that the fold key acts on.
+	folds      *jsonFolds
+	foldsBuilt bool
+	foldCursor bool
+	// afterLoad runs once the full body has replaced a truncated one.
+	afterLoad func(Model) Model
 
 	filter          viewerFilterState
 	filterSelection textedit.Selection
@@ -38,11 +47,13 @@ type viewerState struct {
 func (v viewerState) open(content, copyText string) viewerState {
 	v.content = content
 	v.copyText = copyText
+	v.dropFolds()
 	v.text = scrollableText{cache: &scrollableTextCache{}}
 	v.text.SetContent(content)
 	// A filter left from an earlier viewer would otherwise run on that body.
 	v.resetFilter()
 	v.notice = ""
+	v.afterLoad = nil
 	return v.showBody(nil, errNotResponse).resetFind()
 }
 
@@ -67,6 +78,9 @@ func (v viewerState) resetFind() viewerState {
 	v.find.Blur()
 	v.match = -1
 	v.matches = nil
+	if v.folds != nil {
+		v.folds.endReveal()
+	}
 	return v
 }
 
@@ -76,23 +90,45 @@ func (v *viewerState) findFirstMatch(width int) {
 	query := strings.ToLower(strings.TrimSpace(v.find.Value()))
 	v.match = -1
 	v.matches = nil
-	v.text.SetContent(v.content)
+	if v.folds != nil {
+		v.folds.endReveal()
+	} else {
+		v.text.SetContent(v.content)
+	}
 	if query == "" || v.text.cache == nil {
 		return
 	}
-	for i, line := range v.text.lines(max(1, width)) {
-		for range countFoldMatches(stripANSI(line), query) {
-			v.matches = append(v.matches, i)
+	width = max(1, width)
+	if v.folds != nil {
+		v.matches, v.matchRows = v.folds.matches(query, width)
+	} else {
+		for i, line := range v.text.lines(width) {
+			for range countMatches(stripANSI(line), query) {
+				v.matches = append(v.matches, i)
+			}
 		}
 	}
 	if len(v.matches) > 0 {
 		v.match = 0
-		v.text.offset = v.matches[0]
+		v.showMatch(width)
 	}
 }
 
+// showMatch scrolls to the current match, unfolding the JSON that hides it.
+func (v *viewerState) showMatch(width int) {
+	line := v.matches[v.match]
+	if v.folds == nil {
+		v.text.offset = line
+		return
+	}
+	v.folds.reveal(line)
+	v.folds.cursor = line
+	start, _ := v.folds.lineSpan(line, width)
+	v.text.offset = start + v.matchRows[v.match]
+}
+
 // moveMatch scrolls to the next (1) or previous (-1) match, wrapping around.
-func (v *viewerState) moveMatch(direction int) {
+func (v *viewerState) moveMatch(direction, width int) {
 	if len(v.matches) == 0 {
 		return
 	}
@@ -100,7 +136,7 @@ func (v *viewerState) moveMatch(direction int) {
 	if v.match < 0 {
 		v.match += len(v.matches)
 	}
-	v.text.offset = v.matches[v.match]
+	v.showMatch(max(1, width))
 }
 
 func (v viewerState) matchStatus() string {
@@ -115,9 +151,21 @@ func (v viewerState) matchStatus() string {
 
 // setBody swaps the viewer text and re-runs any open find query.
 func (v *viewerState) setBody(content, copyText string, width int) {
+	v.setFoldableBody(content, copyText, nil, width)
+}
+
+// setFoldableBody is setBody with fold state that is already built, or nil to
+// build it when needed.
+func (v *viewerState) setFoldableBody(content, copyText string, folds *jsonFolds, width int) {
 	v.content = content
 	v.copyText = copyText
-	v.text.SetContent(content)
+	v.dropFolds()
+	if folds != nil {
+		v.folds, v.foldsBuilt = folds, true
+		v.useFolds()
+	} else {
+		v.text.SetContent(content)
+	}
 	v.text.offset = 0
 	if strings.TrimSpace(v.find.Value()) != "" {
 		v.findFirstMatch(width)

@@ -60,15 +60,15 @@ func TestMoveViewerMatchWraps(t *testing.T) {
 	m := &Model{viewer: viewerState{
 		matches: []int{4, 9, 12}, match: 0,
 	}}
-	m.viewer.moveMatch(-1)
+	m.viewer.moveMatch(-1, 100)
 	assert.Equal(t, 2, m.viewer.match)
 	assert.Equal(t, 12, m.viewer.text.offset)
-	m.viewer.moveMatch(1)
+	m.viewer.moveMatch(1, 100)
 	assert.Equal(t, 0, m.viewer.match)
 	assert.Equal(t, 4, m.viewer.text.offset)
 
 	empty := &Model{}
-	empty.viewer.moveMatch(1)
+	empty.viewer.moveMatch(1, 100)
 	assert.Equal(t, 0, empty.viewer.match)
 }
 

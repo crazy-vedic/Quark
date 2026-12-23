@@ -113,7 +113,8 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		if r.contains(msg.X, msg.Y) {
 			textClick = true
 			if m.isDoubleTextClick(msg, "response") {
-				return m.openViewerForResponse(), nil
+				m = m.openViewerForResponse()
+				return m.loadFullViewerBody(nil)
 			}
 		}
 	}
@@ -182,7 +183,17 @@ func (m Model) handleViewerMouse(msg tea.MouseMsg) Model {
 	if msg.Shift {
 		return m
 	}
-	if !isMouseWheel(msg) || msg.Y >= m.height-1 {
+	if msg.Y >= m.height-1 {
+		return m
+	}
+	if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
+		if m.viewer.findOpen || m.viewer.filter.open {
+			return m
+		}
+		m.viewer.notice = ""
+		return m.clickFoldLine(msg.Y)
+	}
+	if !isMouseWheel(msg) {
 		return m
 	}
 	width := max(1, m.width)
@@ -193,6 +204,7 @@ func (m Model) handleViewerMouse(msg tea.MouseMsg) Model {
 	case tea.MouseButtonWheelUp:
 		m.viewer.text.Scroll(-3, width, height)
 	}
+	m.viewer.pullFoldCursor(width, height)
 	return m
 }
 

@@ -27,6 +27,9 @@ type scrollableTextCache struct {
 	sourceKey string
 	formatted bool
 	wrapped   map[int][]string
+	// wrap, if set, produces the rows instead of wrapping content, and does its
+	// own caching. The viewer uses it to leave out folded JSON.
+	wrap func(width int) []string
 }
 
 func (s *scrollableText) ensureCache() *scrollableTextCache {
@@ -125,6 +128,9 @@ func (s *scrollableText) lines(width int, parent ...*timing.Span) []string {
 	cache := s.ensureCache()
 	if width <= 0 || cache.content == "" {
 		return nil
+	}
+	if cache.wrap != nil {
+		return cache.wrap(width)
 	}
 	if _, ok := cache.wrapped[width]; !ok {
 		started := time.Now()
