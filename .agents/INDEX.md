@@ -25,6 +25,7 @@ Quark is **not** a web app, API server, or multi-user system. It is a terminal t
 | Working on TUI / keybindings | [tui.md](tui.md), [caveats.md](caveats.md), [testing.md](testing.md) |
 | Changing HTTP execution / auth / vars | [http-execution.md](http-execution.md), [domain-and-store.md](domain-and-store.md) |
 | Changing DB schema / persistence | [domain-and-store.md](domain-and-store.md), [testing.md](testing.md), [caveats.md](caveats.md) |
+| Checking or documenting user-facing behaviour | [user-guide.md](user-guide.md) |
 | Import (cURL / Postman) | [imports.md](imports.md), [domain-and-store.md](domain-and-store.md) |
 | Config / data paths / security | [config-and-data.md](config-and-data.md), [caveats.md](caveats.md) |
 | Writing or fixing tests | [testing.md](testing.md) + topic file for the area under test |
@@ -36,6 +37,7 @@ Quark is **not** a web app, API server, or multi-user system. It is a terminal t
 | File | Description | Key source paths |
 |---|---|---|
 | [overview.md](overview.md) | Mission, stack, repo layout, build/install | `README.md`, `go.mod`, `Makefile` |
+| [user-guide.md](user-guide.md) | How each feature behaves for users: keys, syntax, limits | `internal/tui/`, `internal/cli/` |
 | [architecture.md](architecture.md) | DI seam, interface segregation, package map | `cmd/quark/main.go`, `internal/tui/interfaces.go`, `internal/store/store.go` |
 | [entrypoints.md](entrypoints.md) | Binary entry, lazy runtime, TUI launch, signals | `cmd/quark/main.go` |
 | [cli-commands.md](cli-commands.md) | Full CLI subcommand reference | `cmd/quark/main.go`, `internal/cli/` |

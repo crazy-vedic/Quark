@@ -81,7 +81,8 @@ Private repos: set `GITHUB_TOKEN` or `GITHUB_ACCESS_TOKEN` for the install scrip
 
 ## User-Facing Docs
 
-- `README.md` — installation, quick start, Postman migration, development commands
+- `README.md` — short landing page: install, quick start, feature list. Keep it brief
+- [user-guide.md](user-guide.md) — how each feature behaves. Document feature details here, not in the README
 - `tests/e2e/README.md` — e2e test structure and harness layout
 - `.github/pull_request_template.md` — PR checklist including agent doc updates
 

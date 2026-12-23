@@ -137,6 +137,11 @@ Requirements (see [USER-REQUIREMENTS.md](USER-REQUIREMENTS.md)):
 
 Auto-publishes formula to `homebrew-<user>/homebrew-quark` tap for macOS installation.
 
+**npm and Winget**
+
+npm packages are published automatically through OIDC. Winget submissions are
+manual; see [DISTRIBUTION.md](../DISTRIBUTION.md) for the steps.
+
 ### Manual Release
 
 Workflow: [`.github/workflows/release-manual.yml`](.github/workflows/release-manual.yml)
@@ -150,7 +155,7 @@ Workflow: [`.github/workflows/release-manual.yml`](.github/workflows/release-man
 Checklist includes:
 
 - Self-review, style, tests
-- README updates if needed
+- README updates if needed (feature details go in [user-guide.md](user-guide.md))
 - **Agent doc updates:** "Updated cursorrules, CLAUDE.md, AGENT.md if needed" — use `.agents/` for this repo
 - Breaking changes section
 - **`Release: vX.Y.Z`** line for automated releases

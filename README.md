@@ -4,775 +4,102 @@
 [![Go Version](https://img.shields.io/badge/go-1.26-blue)](https://golang.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-> **A local-first, keyboard-driven HTTP client.** No cloud. No accounts. No data leaves your machine.
+**A local-first, keyboard-driven HTTP client for your terminal.** No cloud, no accounts. Your data stays in a SQLite database on your machine.
 
-Quark is a terminal-native TUI that keeps everything in a local SQLite database, with a scriptable CLI for automation and CI. You get the ergonomics of a GUI without the surveillance.
+Use the TUI to build and send requests, and the CLI to run them in scripts and CI.
 
----
+## Install
 
-## Installation
-
-### One-liner
-
-**macOS / Linux / Git Bash:**
+**macOS, Linux, Git Bash**
 ```bash
 curl -sL https://github.com/crazy-vedic/Quark/releases/latest/download/install.sh | bash
 ```
 
-**Windows PowerShell (native Windows):**
+**Windows PowerShell**
 ```powershell
 irm https://github.com/crazy-vedic/Quark/releases/latest/download/install.ps1 | iex
 ```
 
-**Specific version or platform:**
-```bash
-curl -sL https://raw.githubusercontent.com/crazy-vedic/Quark/master/install.sh | bash -s -- --version v1.0.0 --platform linux-amd64
-```
-
-Private repos: set `GITHUB_TOKEN` or `GITHUB_ACCESS_TOKEN` — auth headers forwarded automatically.
-
-### Homebrew (macOS / Linux)
-
+**Package managers**
 ```bash
 brew install crazy-vedic/quark/quark
+npm install -g @quark-client/quark
+winget install Quark.Quark
 ```
 
-Update with:
-```bash
-brew upgrade quark
-```
+<details>
+<summary><b>apt (Debian, Ubuntu)</b></summary>
 
-### apt (Debian / Ubuntu)
-
-Add the Quark repository and install:
 ```bash
 curl -fsSL https://crazy-vedic.github.io/Quark/apt/KEY.pub | sudo tee /usr/share/keyrings/quark-archive-keyring.gpg > /dev/null
 echo "deb [signed-by=/usr/share/keyrings/quark-archive-keyring.gpg] https://crazy-vedic.github.io/Quark/apt stable main" | sudo tee /etc/apt/sources.list.d/quark.list
 sudo apt update
 sudo apt install quark
 ```
+</details>
 
-Update with:
-```bash
-sudo apt upgrade quark
-```
-
-### Windows Package Manager (winget)
-
-```bash
-winget install Quark.Quark
-```
-
-Update with:
-```bash
-winget upgrade Quark.Quark
-```
-
-### npm
-
-```bash
-npm install -g @quark-client/quark
-```
-
-Or run without installing:
-```bash
-npx @quark-client/quark
-```
-
-Update with:
-```bash
-npm install -g @quark-client/quark@latest
-```
-
-### From source
+<details>
+<summary><b>From source (Go 1.26+)</b></summary>
 
 ```bash
 git clone https://github.com/crazy-vedic/Quark.git && cd Quark
 make build && make install
 ```
+</details>
 
-On native Windows, the Makefile requires a Unix-compatible shell. With the Go
-toolchain installed, build directly from PowerShell instead:
+`quark update --check` tells you when a new version is out and how to get it.
 
-```powershell
-git clone https://github.com/crazy-vedic/Quark.git
-cd Quark
-go build -o quark.exe ./cmd/quark
-```
-
-Run `./quark.exe`, or move it to a directory on your `PATH`.
-
----
-
-## Quick Start
+## Quick start
 
 ```bash
-quark                         # Launch TUI
-quark collection create "API" # Create collection
-quark import curl "curl -X POST https://api.example.com/orders" --collection <id> --name "Create Order"
-quark run "API/Create Order"  # Execute saved request
-quark history "API/Create Order" # List its recorded runs
-quark request export-curl "API/Create Order"  # Print it as a curl command
-quark collection list         # List all collections
+quark                                  # open the TUI
+quark collection create "API"
+quark request create "API/Ping" --url https://example.com
+quark run "API/Ping"                   # send it from a script
+quark test "API"                       # run a whole collection
 ```
 
-### Shell completion
+Keys to know in the TUI:
 
-```bash
-quark completion setup        # Install for the current shell (bash, zsh, fish, PowerShell)
-quark completion uninstall    # Remove the script and the block setup added to your rc file
-```
-
-For zsh, setup only adds the completion directory to `fpath` in `~/.zshrc`;
-it relies on your own `compinit` and does not run it.
-
----
-
-## Updates
-
-Quark checks for updates automatically and displays a notification in the TUI status bar when a new version is available.
-
-### Manual Update Checks
-
-```bash
-quark version                 # Show current version
-quark update --check          # Check for updates explicitly
-```
-
-Update installation depends on your installation method:
-- **Homebrew:** `brew upgrade quark`
-- **apt:** `sudo apt upgrade quark`
-- **winget:** `winget upgrade Quark.Quark`
-- **npm:** `npm install -g @quark-client/quark@latest`
-- **Direct/Binary:** Re-run the install script or download from GitHub Releases
-
-### Configuration
-
-Auto-checks are enabled by default. To disable or customize:
-
-```bash
-# Edit ~/.quark/config.toml
-[updates]
-check = false                      # Disable update checks
-check_interval = "24h"             # How often to check (default 12h)
-retry_after_failure = "1h"         # Retry interval on failure (default 1h)
-
-[format]
-json_on_save = false               # Disable JSON auto-formatting (default: enabled)
-
-[http]
-cookie_jar = true                  # Keep response cookies for the TUI session (default: false)
-max_download = "1GB"               # Largest response body to accept (bytes or KB/MB/GB; 0 = no limit)
-```
-
-A response larger than `max_download` fails the request with an error and
-nothing is kept on disk.
-
-Quark rejects invalid values (for example a negative `http.timeout` or a zero `updates.check_interval`) and exits with an error that names the file. Unknown keys are ignored with a warning.
-
-JSON formatting preserves the existing indent style (2-space, 4-space, tabs) and is applied when you save a request body that parses as valid JSON. Invalid JSON or non-JSON text is left unchanged.
-
-When Quark itself saves `config.toml` (theme, keybindings, client certificates,
-last opened request), it rewrites only the keys it changes; your comments,
-blank lines and key order are kept.
-
----
+| Key | Action |
+| --- | --- |
+| `/` | Search requests; type `>` for the command palette |
+| `g` | Jump to any pane or row |
+| `i` / `I` | Import from cURL / Postman |
+| `?` | Show all keys |
+| `q` | Quit |
 
 ## Features
 
-- **Local SQLite** — `~/.quark/quark.db`, WAL mode, no network
-- **Collections & requests** — Organise and sort; press `T` on a request to enable or disable it. A disabled request stays in its collection, shows dimmed as `(off)` in the sidebar, and is refused by `quark run` and scheduled runs. Press `c` on a request to duplicate it as "<name> copy" (then "<name> copy 2", ...), keeping its method, URL, headers, auth and body
-- **Request auth** — Bearer, Basic, API key (header or query), and Digest (RFC 7616: MD5 and SHA-256, `qop=auth`; Quark answers the server's 401 challenge with one retry)
-- **OAuth 2.0** — Client credentials, and authorization code with PKCE (browser sign-in on a loopback redirect). Access tokens are cached in memory and refreshed when a refresh token is available; they are not saved to disk
-- **Collections & requests** — Organise, sort, enable/disable
-- **Scratch requests** — A request outside any collection. Select the Scratch section at the bottom of the sidebar (or run "New request outside any collection" from the command palette) and press `a` to add one. A scratch request sends with the Global environment only. Press `v` on a request to move it into a collection by name, or leave the name blank to take it out of one. `quark run` cannot address scratch requests, because they have no collection path
-- **Import** — cURL and Postman Collection v2.1 from the CLI or TUI
-- **WebSocket** — `ws://` and `wss://` requests open a session in the TUI: message log, send a text message, close. Headers and client certificates apply to the handshake
-- **Response preview** — Syntax-highlighted JSON, streaming for large bodies and `text/event-stream` (Server-Sent Events) shown event by event; press `|` in the response viewer to filter a JSON body with a jq expression (e.g. `.items[].id`) and see the result as you type
-- **Execution history** — Every run of a saved request is kept; history stores the first 1 MiB of each response body and marks larger bodies as truncated. In the response pane, `m` marks two runs (A, then B) and `D` compares their status, headers and body
-- **Timing breakdown** — The response status line shows DNS, connect, TLS, TTFB and download times when the pane is wide enough
-- **Themes** — Terminal-aware dark and light palettes, local custom themes, live preview and reload
-- **Fuzzy search** — `/` to search across everything
-- **Jump mode** — `g` labels the panes, URL, body, response tabs and sidebar rows; type a label to focus it, `esc` cancels. The key is `jump_mode` in `[keybindings]`
-- **Auto-backup** — Last 10 backups in `~/.quark/backup/`
-- **Execution history** — Last 50 runs per request kept; tune with `[history] keep_last` in `config.toml` (`0` keeps all)
-- **Signal-aware** — SIGINT cancels in-flight, restores terminal
-- **Scheduling** — Persist due times with `quark schedule add` (list with `quark schedule list`, drop a pending run with `quark schedule cancel <run-id>`); Quark is **not** a background daemon. Runs fire when you invoke `quark schedule run-due` (cron/systemd/CI) or while the TUI is open (in-app timer). Runs that became due while Quark was closed are not sent silently: on startup the TUI lists them and asks whether to run them all, skip them (mark cancelled), or decide later (keep them pending without running them this session; this is preselected)
+- **Requests:** REST, GraphQL, WebSocket, server-sent events, forms and file uploads
+- **Auth:** Bearer, Basic, Digest, API key, OAuth 2.0 and client certificates
+- **Variables:** environments per collection, and values extracted from responses
+- **Testing:** assertions, JavaScript hooks, and JUnit or TAP reports for CI
+- **Import:** cURL, Postman and OpenAPI
+- **Export:** cURL, Postman, HAR, and YAML files you can keep in git
+- **History:** past runs with diffs and timing
+- **Themes and keys:** built-in or custom themes, and remappable keys
 
-### Request history
+Coming from Postman? Run `quark import-postman <file-or-export-folder>`.
 
-In the response pane, press `j` for older runs and `k` for newer ones. The request pane
-follows: it shows the method, URL, auth, headers and body that the selected run
-sent, with variables already filled in. This view is read-only. Editing or
-sending returns to your saved request; the retry key replays the selected run.
-The newest run shows the saved request.
+> Quark stores credentials unencrypted in `~/.quark`, readable only by your user. Exports can include them too, so review a file before you share it.
 
-### Import a cURL command in the TUI
+## Documentation
 
-Press `I` to open the multiline cURL importer. `Ctrl+V` reads the complete
-clipboard, `Ctrl+S` parses it, and `Enter` confirms the preview. The importer
-preserves repeated headers, request bodies, JSON, URL-encoded data, and
-multipart text fields. `-u user:pass --digest` becomes Digest request auth.
+- [User guide](.agents/user-guide.md): every feature in detail
+- [CLI reference](.agents/cli-commands.md): all commands and flags
+- [Configuration](.agents/config-and-data.md): settings, files and environment variables
 
-In the request pane, press `x` to copy the selected request as a shell-quoted
-cURL command. The command includes its method, headers, authorization, URL, and
-body.
-
-`--cert`/`--cert-type P12`, PEM `--cert` plus `--key`, and `--cacert` are saved
-as host-scoped TLS configuration. File- or stdin-backed bodies, shell
-expansions, redirections, and multiple URLs are rejected rather than executed.
-
-From the TUI sidebar, press `I` to import a Postman Collection v2.1 JSON file
-or bulk export directory; `i` opens the cURL importer. Existing collection names
-are imported as numbered copies. The same import is available with
-`quark import-postman <file-or-directory>`.
-
-Use `quark collection rename <collection> <new-name>` and
-`quark collection delete <collection>` to manage collections from scripts.
-
-Collections can set default auth and headers. Press `c` on a collection in the
-sidebar to edit them. A request whose auth type is **Inherit** uses the auth of
-the nearest collection above it that sets one; a collection set to **None**
-stops the search with no auth. Default headers are merged from the root down,
-a child replaces its parent's value for the same name, and a request's own
-headers replace any name they set. Postman collection and folder auth
-(bearer, basic and API key) are imported as these defaults.
-Use `quark collection rename <collection> <new-name>`, `quark collection move
-<collection> <new-parent|/>` and `quark collection delete <collection>` to manage
-collections from scripts.
-`quark request create|show|rename|delete <Collection/Request>` manage saved
-requests the same way; `create` takes `--method` and `--url`, and `delete` needs
-`--yes`.
-`quark cert list`, `quark cert set <host> --file <path>`, and
-`quark cert delete <host>` manage host-scoped TLS client certificates. For
-PKCS#12 files, prefer `--password-env` to keep passwords out of shell history.
-
-`quark run <Collection/Request>` prints the response body after its status
-summary. Valid JSON is pretty-printed and syntax-highlighted in a terminal.
-Add `--verbose` to print request details and response headers to stderr; this
-can include credentials from the saved request. Verbose output also prints a
-`Phases:` line with the time spent in DNS lookup, TCP connect, TLS handshake,
-time to first byte, and download. `quark run` and `quark schedule add` refuse a
-disabled request (enable it in the TUI first).
-
-### Edit a body in your own editor
-
-While editing a request body (`b`), press `Ctrl+O` to open the body in your
-external editor. Quark uses `ui.editor` from `config.toml`, falling back to
-`$EDITOR` and then `vim`. Commands with arguments work, e.g.
-`editor = "code --wait"`; quote paths that contain spaces. JSON bodies open as a
-`.json` file so the editor highlights them. When the editor exits, the text is
-loaded back into the body editor; press `Enter` to save it or `Esc` to discard
-it. Rebind the key with `body_external_editor` under `[keybindings]`.
-
-Output and variable flags for `quark run`:
-
-- `-o, --output <file>` writes the body to a file exactly as received; stdout stays empty
-- `-i, --include` prints the status line and response headers on stdout before the body
-- `--env <name>` uses the environment with that name for this run only, in each collection
-  of the hierarchy that has one; the stored active environment is not changed
-- `-v, --var key=value` overrides one variable for this run
-
-The status summary always goes to stderr, so `quark run ... > out.json` captures
-only the body.
-
-`quark history <Collection/Request>` lists the runs kept for a request, newest
-first. Pass an execution ID (or a unique prefix) to print one run's status,
-headers and stored body.
-
-A `text/event-stream` response is printed one event per line as it arrives,
-and runs until the server closes the stream or you press Ctrl+C (the summary
-still prints). In the TUI the events appear in the response pane as they
-arrive, and Esc stops the stream. Other content types are handled as before.
-
-### Cookies
-
-A request's cookies are its `Cookie` header, edited as name/value rows. Press `K` in the request pane to open the cookie editor: `a` adds a row, `e` edits it, `d` deletes it, `Enter` saves and `Esc` cancels. Saving replaces only the `Cookie` header, so other headers are unchanged. Cookies are saved with the request, so `quark run` sends them too.
-
-Cookies that a response sets are listed above its raw headers in the Headers tab, with their domain, path, expiry and flags.
-
-Set `cookie_jar = true` in the `[http]` table to keep cookies from responses and send them on later requests in the same TUI session. The jar lives only in memory: quitting Quark discards it, and nothing is written to disk. Press `X` in the request pane to clear it. The jar is off by default, so requests behave as before unless you enable it. `quark run` is a single process per invocation, so the jar only applies to the requests of one invocation.
-
-### Query parameters
-
-Press `p` in the request pane (or pick "Edit query parameters" in the command palette) to edit the URL's query string as name/value rows. Adding, editing or deleting a row rewrites the URL bar at once, and the URL bar stays the source of truth for enabled params. Press `t` on a row to switch it off: it stays in the list and is saved with the request, but it is left out of the URL, so it is not sent. Press `Enter` to save or `Esc` to discard the changes.
-
-### Path parameters
-
-A URL path segment that starts with `:` and a name, such as `/users/:id`, is a path placeholder. Press `P` in the request pane (or pick "Edit path parameters" in the command palette) to set its value. The URL keeps the `:id` text; the value is filled in when the request is sent, and it is saved with the request. Values can use `{{variables}}`. A placeholder with no value is sent as written. Values are percent-encoded where needed, so a `/` in a value stays inside one segment.
-
-### Request body types
-
-Press `Y` in the request pane to cycle the body type: `none` (no body is sent), `raw` (sent as written), `json` (sent as written, with `Content-Type: application/json` unless the request sets one), `form-urlencoded`, `graphql` and `multipart`. In a form or multipart body, press `b` to edit the fields as name/value rows. A GraphQL body is edited as text in `b`: the query, then a line `# --- variables ---` and the variables as a JSON object. It is sent as `{"query": ..., "variables": {...}}` with `Content-Type: application/json`; variables that are not a JSON object are an error before the send. Names and values are encoded when saved, and `{{variables}}` in a value are escaped when the request is sent. Curl and Postman imports of urlencoded bodies set the form type.
-
-For a `multipart` body, a row whose value starts with `@` is a file part: `@/path/to/file.pdf` sends that file's contents, read when the request is sent (a missing file is an error before anything is sent). Write `@@` to send a text value that starts with `@`. Relative paths start from the directory you run Quark in. Files are limited to 10 MiB. `curl -F` and Postman form-data imports produce these parts.
-
-### Per-request Options
-
-Each request can override the global HTTP settings for itself. Press `o` in the request pane to edit:
-
-- **Timeout** — a duration such as `30s` or `1500ms`; empty uses `[http] timeout`
-- **Follow redirects** — default, follow, or do not follow
-- **Max redirects** — a whole number; empty uses `[http] max_redirects`
-- **Proxy** — `http`, `https`, `socks5` or `socks5h` URL; empty uses the environment proxy settings
-- **Skip TLS verify** — turns off certificate checks for this request only
-
-The options are saved with the request and applied by both the TUI and `quark run`. Empty rows keep the defaults. `Enter` saves, and an invalid row keeps the editor open with the reason shown.
-
-A cURL command imports `-k`/`--insecure`, `-L`/`--location`, `--max-redirs`, `-x`/`--proxy` and `-m`/`--max-time` into these options. "Copy as curl" writes them back out. Other requests are unaffected.
-
-### Text Selection & Editing
-
-Edit URLs, request headers, bodies, and auth fields with familiar keyboard shortcuts:
-
-**Selection:**
-- `Shift+Left/Right` — Select text character by character
-- `Shift+Home/End` — Select from cursor to line start/end
-- `Ctrl+A` — Select all text in the current field (URL, search, headers, body, auth, env, and viewer find fields; the prompt, schedule, Postman path, client-cert, and import-name inputs do not support selection yet)
-- Double-click — Select word at cursor in the request URL field only
-
-**Clipboard:**
-- `Ctrl+C` — Copy selected text. With nothing selected it does not quit; the status bar shows "Press q to quit". Use `q` to quit the app.
-- `Ctrl+X` — Cut selected text
-- `Ctrl+V` — Paste (replaces selection if active)
-
-**Navigation:**
-- `Ctrl+Left/Right` — Jump to next/previous word
-- Arrow keys — Clear selection and move cursor
-- `Backspace/Delete` — Remove selected text or character
-
-All keyboard shortcuts match the behavior of standard text editors (VS Code, Postman, browsers). Selection styling provides visual feedback with the theme's selection color.
-
-**Terminal Compatibility:** Most modern terminals (macOS Terminal, iTerm2, GNOME Terminal, Windows Terminal) support these shortcuts. If a shortcut doesn't work, try the alternative or use mouse selection.
-
-#### Multi-line and word selection
-
-- `Shift+Up/Down` — Extend the selection one line up or down in multi-line fields (bodies)
-- `Ctrl+Shift+Left/Right` — Extend the selection word by word
-
-#### Pasting a curl command into the URL field
-
-Pasting a curl command into the URL field (`Ctrl+V`, or pressing `Enter` on a field that already holds one) opens the **Replace request with curl command** dialog instead of inserting the text. Multi-line curl commands pasted into the URL field open the same dialog. The dialog shows the pasted command; press `Ctrl+S` to parse it, review the preview, press `Enter` to replace the active request, or `Esc` to cancel.
-
-#### HTTP methods
-
-In the request pane, `m` and `M` cycle through the common methods (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`). Press `t` to type any other method, such as `PROPFIND`, `SEARCH` or `MKCOL`. The typed value is upper-cased and must be an HTTP token (letters, digits, and `!#$%&'*+-.^_`|~`); an empty or invalid value is refused and the field stays open. Enter saves the method to the request, and Esc restores the previous one. The keys are `edit_method`, `method_next` and `method_prev` in the `[keybindings]` table.
-
-#### Text editing keys in config
-
-Text-field keys can be remapped in the `[keybindings]` table of `~/.quark/config.toml`. Only values that differ from the defaults below take effect. Hints in panes and dialogs show the remapped key. Example:
-
-```toml
-[keybindings]
-select_line_up = "shift+up"
-```
-
-| Config key | Default | Action |
-| --- | --- | --- |
-| `select_char_left` / `select_char_right` | `shift+left` / `shift+right` | Extend selection by character |
-| `select_word_left` / `select_word_right` | `ctrl+shift+left` / `ctrl+shift+right` | Extend selection by word |
-| `select_line_start` / `select_line_end` | `shift+home` / `shift+end` | Extend selection to line start/end |
-| `select_line_up` / `select_line_down` | `shift+up` / `shift+down` | Extend selection by line |
-| `select_all` | `ctrl+a` | Select all |
-| `copy` / `cut` / `paste` | `ctrl+c` / `ctrl+x` / `ctrl+v` | Clipboard actions |
-| `char_left` / `char_right` | `left` / `right` | Move cursor by character |
-| `word_left` / `word_right` | `ctrl+left` / `ctrl+right` | Move cursor by word |
-| `line_start` / `line_end` | `home` / `end` | Move to line start/end |
-| `line_up` / `line_down` | `up` / `down` | Move cursor by line |
-| `delete_word` | `ctrl+w` | Delete previous word |
-| `find_open` | `ctrl+f` | Open find |
-| `find_next` / `find_prev` | `enter` / `shift+enter` | Next/previous find match |
-| `history_next` / `history_prev` | `shift+pgdown` / `shift+pgup` | Next/previous response history entry |
-| `viewer_find` / `viewer_copy` / `viewer_filter` / `viewer_close` | `f` / `c` / `\|` / `esc` | Response viewer find, copy, jq filter, close |
-
-Key labels follow your platform. On macOS, hints show `⌘` and `⌥`, `find_open` also accepts `cmd+f`, and the send hint reads `⌘+Enter`. On Windows and Linux, hints show `Ctrl` and `Alt` only, and no `cmd` binding is active by default; the send alias is `Alt+Enter`.
-
----
-
-## Themes
-
-Quark starts with `auto`, which chooses a dark or light palette from the terminal
-background while preserving that background. `dark` and `light` paint their own
-backgrounds. `transparent` also preserves the terminal background and follows
-its contrast.
-
-In the TUI, press `/`, then type the `>` character followed by `theme` to
-switch request search into the command palette. Use Up/Down to preview a theme.
-Press Enter to save it, or Esc to restore the previous theme. You can also use:
+## Contributing
 
 ```bash
-quark theme list
-quark theme set light
-quark theme validate
-quark --theme dark tui          # one session only
+make build    # build
+make test     # all tests
+make lint     # lint and format
 ```
 
-For a custom theme, create `<config-dir>/themes/ocean.toml` (the default config
-directory is `~/.quark`):
-
-```toml
-extends = "dark" # or "light"
-
-[colors]
-foreground = "#c0caf5"
-background = "#1a1b26" # use "transparent" to inherit the terminal
-muted = "#737aa2"
-accent = "#7aa2f7"
-info = "#7dcfff"
-success = "#9ece6a"
-warning = "#e0af68"
-error = "#f7768e"
-active_border = "#ffffff"
-match = "#e0af68"
-get = "#9ece6a"
-post = "#7aa2f7"
-put = "#e0af68"
-delete = "#f7768e"
-syntax = "monokai" # Chroma style for JSON
-```
-
-Every color is optional and inherits from `extends`. Colors use six-digit hex
-values. The filename is the theme name: run `quark theme validate ocean`, then
-select `ocean` in the TUI or use `quark theme set ocean`. Quark checks the active
-custom theme file every two seconds and reloads valid edits. An invalid edit
-leaves the last working palette in place and shows an error.
-
-The TUI chooses a theme in this order: `--theme`, `QUARK_THEME`, `[ui].theme` in
-`config.toml`, then `auto`. `--config` moves both `config.toml` and `themes/` to
-the selected directory.
-
----
-
-## Export a Collection
-
-`quark export-postman <collection>` prints a collection as a Postman Collection
-v2.1 JSON file, and `quark import-postman` reads it back. The default
-environment's variables are exported as collection variables. Auth is written
-as Postman auth blocks, and secrets are written as plain text, so review the
-file before sharing it.
-
-`quark export-har <Collection/Request>` prints the execution history of one
-request as a HAR 1.2 document, which browsers and HTTP tools can open. Each
-entry shows the request as it was sent, including the auth header, and the
-response. The contents of `@file` references are not recorded, so the reference
-itself is shown. Run the request first to have history to export.
-
-```bash
-quark export-postman "API" > api.postman_collection.json
-quark export-har "API/Create item" > create-item.har
-```
-
----
-
-## Migrate From Postman
-
-Quark can import both a single Postman Collection v2.1 JSON file and a full Postman bulk export directory.
-
-### 1. Export from Postman
-
-You can migrate using either of these:
-
-- **Single collection export**: export a collection as `Collection v2.1` JSON
-- **Bulk export directory**: export your workspace/archive so you get a directory containing collection files and, if present, environment files
-
-### 2. Import into Quark
-
-**Single collection JSON**
-```bash
-quark import-postman ./MyCollection.postman_collection.json
-```
-
-**Bulk export directory**
-```bash
-quark import-postman ./postman-export/
-```
-
-**Override the imported collection name**
-```bash
-quark import-postman ./MyCollection.postman_collection.json --collection-name "Payments API"
-```
-
-**Control duplicate handling**
-```bash
-quark import-postman ./postman-export/ --on-duplicate merge
-```
-
-**Headers switched off in Postman**
-
-Quark has no per-header on/off switch, so headers that are disabled in Postman are left out of the import and listed as warnings (header name only). Add `--include-disabled` to import them as active headers instead; the import still warns for each one.
-```bash
-quark import-postman ./MyCollection.postman_collection.json --include-disabled
-```
-
-Supported duplicate actions:
-
-- `duplicate` — keep both, with a new unique collection name
-- `merge` — merge requests into the existing collection
-- `replace` — replace the existing collection
-- `skip` — leave the existing collection untouched
-
-### 3. What gets migrated
-
-- Collections and requests
-- HTTP method (any valid method, including `TRACE`, `PROPFIND` or custom verbs), URL, headers, and body
-- Common auth styles that can be mapped into Quark requests
-- Environment files found in a bulk export directory. Postman environments are
-  preserved by name as selectable environments on each imported root collection;
-  explicit Postman globals are merged into Quark's Global environment.
-
-### 4. Recommended migration flow
-
-1. Export one Postman collection or a bulk export directory
-2. Run `quark import-postman ...`
-3. Open `quark` and inspect the imported collection in the TUI
-4. Verify active environments and request auth on a few important requests
-5. Run a smoke request with:
-
-```bash
-quark run "Collection Name/Request Name"
-```
-
-### 5. Notes
-
-- Quark is local-first: imported data is stored in `~/.quark/quark.db`
-- If your Postman requests depend on `{{variables}}`, importing the bulk export directory is best because Quark can also import environment files from it
-- Select the desired imported environment for the root collection with
-  `quark env active <collection-id> <environment-name>` before running a request;
-  descendants inherit that root selection and can also have their own active environment
-- If a request needs cleanup after import, you can edit URL, body, headers, auth, extraction rules, and environments directly in the TUI
-
-### Extract values from responses
-
-Each request can carry extraction rules that copy a value from a successful
-(2xx) response into the active environment, so a later request can use it.
-Press `X` in the request pane (or open the command palette and choose "Edit
-request extraction rules") to edit the rules. Each row is `variable = source`:
-
-```
-token = $.session.token      # JSONPath into the JSON body
-request_id = header X-Req-Id # response header
-```
-
-The JSONPath subset supports names (`$.data.token`), quoted names
-(`$['content-type']`), array indexes (`$.items[0].id`, negative indexes count
-from the end) and nothing else: no wildcards, filters or recursive descent. A
-value that is an object or array is stored as compact JSON; `null` is stored as
-the text `null`.
-
-Values are written to the request collection's active environment (its
-`default` environment when none is active). Requests outside a collection write
-to the global environment. The TUI status line and `quark run` report each
-variable written, and `quark run` prints only the variable names, never the
-values, because they are often credentials:
-
-```
-quark run "API/login"   # Extracted: token -> default
-quark run "API/me"      # sends the stored token in Authorization
-```
-
-Non-2xx responses extract nothing. A rule that cannot be applied (missing path
-or header, or a body that is not JSON) is reported and does not stop the request.
-
-### Assertions
-
-Each request can carry assertions that check the response. Press `A` in the
-request pane (or choose "Edit request assertions" in the command palette) to
-edit them, one per row, in this form:
-
-```
-status = 200
-time < 500ms
-$.data.id exists
-$.data.name = "Ada"
-header Content-Type contains json
-header X-Env = prod
-```
-
-- `status = N` checks the status code.
-- `time < D` checks the response time (a Go duration such as `500ms` or `2s`).
-- `$.path exists` and `$.path = value` check a JSON body value. Quoted values
-  are unquoted; numbers, booleans and `null` are compared as written.
-- `header Name exists`, `header Name = value` and `header Name contains text`
-  check a response header (names are case-insensitive).
-
-The TUI status line reports how many assertions passed, with the first
-failure. `quark run` prints `Assert PASS:` or `Assert FAIL:` for each one and
-exits non-zero when any fails, so a saved request can gate a script or CI job.
-Failure messages never print response values, because they are often
-credentials.
-
-### Run a collection as tests
-
-`quark test <collection>` runs every request in a collection, in order: the
-collection's own requests by sort order, then each child collection depth
-first. Disabled requests are skipped. Extraction rules, assertions, scripts and
-inherited collection auth and headers apply, so a login request can feed a token
-to the requests after it. A request fails when an assertion or script check
-fails or when it gets no response. The command exits non-zero if any request
-fails.
-
-```
-quark test API                          # text report
-quark test API --format junit > out.xml # JUnit XML for CI
-quark test API --format tap             # TAP version 13
-quark test API --bail                   # stop at the first failure
-```
-
-### Scripts
-
-Each request can have a pre-request script (runs before it is sent) and a
-post-response script (runs after the response arrives). Press `J` in the request
-pane to edit them. `Tab` switches between the two, `Ctrl+S` saves and `Esc`
-discards. Scripts are JavaScript (ECMAScript) run by an embedded engine with no
-file, network or module access. A script that runs longer than 5 seconds is
-stopped.
-
-Pre-request script:
-
-- `req.method`, `req.url`, `req.body` (strings) and `req.headers` (an object of
-  header name to value, names as stored) can be changed. Deleting a key removes
-  the header. An exception aborts the request.
-- `env.get(name)` returns a variable from the active environment, or `undefined`.
-- `env.set(name, value)` writes a variable to the active environment.
-
-Post-response script:
-
-- `res.status` (number), `res.time` (milliseconds), `res.body` (string) and
-  `res.json()` (the parsed body; throws when it is not JSON).
-- `res.headers` is an object keyed by lower-case header name.
-- `assert(condition, message)` records a pass or fail result. `quark run` prints
-  `Script PASS/FAIL: assert: <message>` and exits non-zero on a failure.
-- `env.get` and `env.set` as above.
-
-`console.log(...)` output is printed as `Console:` lines by `quark run` and shown
-in the TUI status line. Environment writes are saved only when the script finishes
-without an exception. An exception fails the request (pre-request) or adds a
-failed result (post-response). `quark run` exits non-zero on a failed result.
-
-```js
-// post-response script
-assert(res.status === 201, "created");
-env.set("orderId", String(res.json().id));
-console.log("order", res.json().id);
-```
-
-### File-backed request values
-
-In the TUI Body or Headers editor, enter `@path/to/file` as the complete body
-or header value. Quark reads the file when the request is sent, so the saved
-request keeps the reference and picks up later file changes. Files are limited
-to 10 MiB; missing or unreadable files fail before any network request is made.
-
-A relative path is resolved from the directory you run Quark in, in the TUI,
-`quark run` and `quark schedule run-due` alike. `~/` expands to your home
-directory. Use an absolute or `~/` path for requests you send from different
-directories or from cron. Copy as curl writes the same references with absolute
-paths (`--data-binary @file`, `-F name=@file`, and `$(cat file)` for headers).
-
-To send a value that starts with `@` as literal text, double the first `@`:
-`@@channel deploy done` sends `@channel deploy done`, and `@@alice` sends
-`@alice`.
-
-`Host`, `Content-Length`, `Transfer-Encoding`, and `Connection` headers are
-applied to their corresponding HTTP request fields. JSON content types
-(`application/json` and `*+json`) are validated and formatted when saved or
-sent. Other types, including form, text, multipart, and `Content-Encoding`,
-remain byte-preserving declarations.
-
----
-
-## Export and Import Collection Files
-
-`quark export <collection> <dir>` writes a collection as YAML files that can be
-reviewed and versioned in git: one file per request, a `collection.yaml` per
-collection, and one file per environment. The output is deterministic, so
-exporting unchanged data again produces identical files. Exporting again removes
-only the files the previous export wrote that the collection no longer has, such
-as renamed or deleted requests; files you add to the directory, such as a
-`README.md`, notes or `.git`, are kept.
-An export stops rather than overwrite a file it did not write, and import
-ignores `.yaml` files that are not requests or environments.
-
-```bash
-quark export "API" ./collections           # writes ./collections/api/
-quark import dir ./collections/api         # import one exported collection
-quark import dir ./collections             # import every export in the directory
-quark import dir ./collections --on-duplicate merge
-```
-
-`--on-duplicate` works as for `import-postman`: `replace`, `duplicate` (the
-default), `merge` or `skip`. Auth secrets are written as plain text, so review
-the exported directory before you commit it.
-
----
-
-## Import an OpenAPI Document
-
-`quark import-openapi <file>` turns an OpenAPI 3.x document (JSON or YAML) into a
-collection. Tags become folders, the first server becomes `{{baseUrl}}` in the
-default environment, and path parameters become `{{name}}` placeholders filled
-with their example values. JSON request bodies are generated from examples or
-schemas, and bearer, basic and API key security map to Quark auth.
-
-```bash
-quark import-openapi ./openapi.yaml
-quark import-openapi ./openapi.json --collection-name "Shop API" --on-duplicate replace
-```
-
-OAuth2 and OpenID Connect security, cookie parameters, callbacks and non-JSON
-request bodies are not mapped; each one is printed as a warning. Swagger 2.0 is
-not supported.
-
----
-
-## Development
-
-Agent documentation lives in [`.agents/INDEX.md`](.agents/INDEX.md) — start there when working with AI agents.
-
-```bash
-make build       # Build
-make run         # Run
-make ut          # Unit tests (race)
-make e2e         # End-to-end
-make test        # All tests
-make lint        # Lint + format
-make clean       # Clean
-make install     # Install to GOPATH/bin
-```
-
-### CI
-
-Build → lint → unit tests (gotestsum, race) → e2e → security scan.
-
-### Releases
-
-**Automated on PR merge** (after one-time setup).
-
-**First-time setup:**
-See [USER-REQUIREMENTS.md](USER-REQUIREMENTS.md) for required secrets, variables, and GitHub Pages configuration. Takes ~5 minutes.
-
-**Release workflow:**
-1. Open a PR
-2. Add `Release: v1.0.0` to the PR body
-3. Merge to `master`
-4. GitHub Actions creates the tag and publishes:
-   - GitHub Releases (tar.gz, .zip, .deb, .pkg archives)
-   - apt repository (to `gh-pages`)
-   - Homebrew formula (to `homebrew-quark` tap)
-   - npm packages (automatically via OIDC)
-   - Winget manifest — **manual** (see submission steps in [DISTRIBUTION.md](DISTRIBUTION.md))
-
-To skip: omit the `Release:` line.
-
-**Winget:** All submissions are manual. First submission requires approval from microsoft/winget-pkgs. See [DISTRIBUTION.md](DISTRIBUTION.md) for detailed steps and [WINGET-AGENT-PLAN.md](WINGET-AGENT-PLAN.md) for a guided workflow.
-
----
-
-## Requirements
-
-- Go 1.26+ (for building from source)
-- Terminal with 256-color support
+Start with the [developer docs](.agents/INDEX.md). Releases are covered in [CI and release](.agents/ci-and-release.md).
 
 ## License
 
-MIT
+[MIT](LICENSE)

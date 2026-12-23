@@ -97,7 +97,8 @@ HTTP env vars for requests come from Quark's environment system (SQLite), not OS
 Custom theme files live in `<config-dir>/themes/`, declare `extends = "dark"` or
 `"light"`, and optionally override semantic colors under `[colors]`. The
 active custom file is checked every two seconds while the TUI is running;
-invalid edits keep the last good palette. See README for the complete format.
+invalid edits keep the last good palette. See [user-guide.md](user-guide.md#themes)
+for the complete format.
 
 ## Debug Logging
 
