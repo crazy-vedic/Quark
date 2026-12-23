@@ -90,6 +90,8 @@ func (m Model) confirmCurlReplace() (Model, tea.Cmd) {
 	req.URL = result.URL
 	req.Headers = string(headersJSON)
 	req.Body = result.Body
+	req.Options = result.Options
+	req.BodyType = result.BodyType
 	// The previous request's auth must not apply to the new request. Most curl
 	// credentials arrive as headers; only --digest sets request auth.
 	req.AuthType = result.AuthType

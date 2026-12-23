@@ -5,6 +5,9 @@ package tui_test
 import (
 	"context"
 	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -263,4 +266,62 @@ func TestE2E_CurlImportDigestSavesDigestAuth(t *testing.T) {
 	assert.Equal(t, domain.AuthTypeDigest, requests[0].AuthType)
 	assert.JSONEq(t, `{"username":"alice","password":"s3cret"}`, requests[0].AuthConfig)
 	assert.NotContains(t, requests[0].Headers, "Authorization")
+}
+
+// The import dialog keeps the per-request options curl sets.
+func TestE2E_CurlImportKeepsRequestOptions(t *testing.T) {
+	collection := &domain.Collection{ID: "options-import-col", Name: "Option imports"}
+	st := setupStore(t, collection)
+
+	m := newE2EModel(t, st, &mockExecutor{})
+	m = resize(t, m, 130, 42)
+	m = callUpdate(t, m, tui.CollectionsLoadedMsg([]*domain.Collection{collection}))
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	m = callUpdate(t, m, tea.KeyMsg{
+		Type: tea.KeyRunes, Runes: []rune(`curl -k -m 5 https://api.example.test/slow`), Paste: true,
+	})
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("Options import")})
+	_, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	require.NotNil(t, cmd)
+	callUpdate(t, m, runCmd(t, cmd))
+
+	requests, err := st.ListRequests(context.Background(), collection.ID)
+	require.NoError(t, err)
+	require.Len(t, requests, 1)
+	assert.True(t, requests[0].Options.SkipTLSVerify)
+	assert.Equal(t, 5000, requests[0].Options.TimeoutMS)
+}
+
+// The retry sends each cookie once, including one the 401 response replaced,
+// and uses the client that carries the request's own options.
+func TestE2E_DigestRetryWithCookiesAndRequestOptions(t *testing.T) {
+	var cookies []string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cookies = append(cookies, r.Header.Get("Cookie"))
+		if r.Header.Get("Authorization") == "" {
+			http.SetCookie(w, &http.Cookie{Name: "sid", Value: "new", Path: "/"})
+			w.Header().Set("WWW-Authenticate", `Digest realm="r", nonce="n", qop="auth"`)
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	u, err := url.Parse(srv.URL)
+	require.NoError(t, err)
+	jar, err := cookiejar.New(nil)
+	require.NoError(t, err)
+	jar.SetCookies(u, []*http.Cookie{{Name: "sid", Value: "old", Path: "/"}})
+	transport := &http.Transport{}
+	t.Cleanup(transport.CloseIdleConnections)
+
+	result, err := exec.New(transport, exec.WithCookieJar(jar)).Execute(
+		context.Background(), &domain.Request{
+			ID: uuid.NewString(), Name: "digest-cookie", Method: http.MethodGet, URL: srv.URL,
+			AuthType:   domain.AuthTypeDigest,
+			AuthConfig: `{"username":"alice","password":"pw"}`,
+			Options:    domain.RequestOptions{SkipTLSVerify: true},
+		})
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, result.StatusCode)
+	assert.Equal(t, []string{"sid=old", "sid=new"}, cookies)
 }

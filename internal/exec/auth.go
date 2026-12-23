@@ -41,6 +41,10 @@ func applyRequestAuth(httpReq *http.Request, req *domain.Request) error {
 			return fmt.Errorf("invalid auth config: digest username or password is required")
 		}
 		return nil
+	case domain.AuthTypeOAuth2ClientCredentials, domain.AuthTypeOAuth2AuthorizationCode:
+		// The header needs a token fetched after the request is built; see
+		// applyOAuth2Auth. Validation happens there too.
+		return nil
 	case domain.AuthTypeAPIKey:
 		if cfg.Name == "" {
 			return fmt.Errorf("invalid auth config: api key name is required")
@@ -71,6 +75,9 @@ func applyRequestAuth(httpReq *http.Request, req *domain.Request) error {
 		default:
 			return fmt.Errorf("invalid auth config: unsupported api key location %q", cfg.In)
 		}
+	case domain.AuthTypeInherit:
+		// ApplyCollectionDefaults replaces inherit before a request is sent.
+		return fmt.Errorf("auth is inherited but collection defaults were not applied")
 	default:
 		return fmt.Errorf("unsupported auth type %q", authType)
 	}

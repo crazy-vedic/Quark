@@ -244,6 +244,7 @@ const maxDigestDrain = 64 << 10
 // with an Authorization header. A 401 without a Digest challenge is returned
 // unchanged, so the caller shows it as the response.
 func (e *Executor) retryWithDigest(
+	client *http.Client,
 	httpReq *http.Request,
 	resp *http.Response,
 	username, password string,
@@ -277,5 +278,5 @@ func (e *Executor) retryWithDigest(
 	_ = resp.Body.Close()
 
 	retry.Header.Set("Authorization", authorization)
-	return e.client.Do(retry)
+	return client.Do(retry)
 }

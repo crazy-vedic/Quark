@@ -75,6 +75,9 @@ func newImportCurlCmd(
 					"mTLS:      %s certificate %s\n",
 					result.Certificate.Type, result.Certificate.File)
 			}
+			if !result.Options.IsZero() {
+				fmt.Fprintf(cmd.OutOrStdout(), "Options:  %s\n", result.Options.Summary())
+			}
 
 			if collectionID == "" && name == "" {
 				fmt.Fprintln(cmd.OutOrStdout(), "\n(Dry run: use --collection and --name to save)")
@@ -105,6 +108,8 @@ func newImportCurlCmd(
 				Body:         result.Body,
 				AuthType:     result.AuthType,
 				AuthConfig:   result.AuthConfig,
+				Options:      result.Options,
+				BodyType:     result.BodyType,
 			}
 			if err := w.SaveRequest(cmd.Context(), req); err != nil {
 				return fmt.Errorf("import curl: save: %w", err)

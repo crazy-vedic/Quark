@@ -1,10 +1,13 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/google/uuid"
 
 	"github.com/crazy-vedic/quark/internal/domain"
 	"github.com/crazy-vedic/quark/internal/format"
@@ -27,6 +30,7 @@ func (m Model) clearStatus() Model {
 }
 
 func (m Model) beginURLEdit() (Model, tea.Cmd) {
+	m = m.leavePastRun()
 	m.preEditURL = m.urlInput.Value()
 	m.activeField = urlField
 	m.urlInput.Focus()
@@ -34,11 +38,27 @@ func (m Model) beginURLEdit() (Model, tea.Cmd) {
 }
 
 func (m Model) beginBodyEdit() Model {
+	m = m.leavePastRun()
 	if m.activeRequest == nil {
 		return m.status("error", "Select a request first")
 	}
-	m.preEditBody = m.activeRequest.Body
-	m.bodyTextarea.SetValue(m.activeRequest.Body)
+	if bodyType := requestBodyType(m.activeRequest); bodyType == domain.BodyTypeFormURLEncoded ||
+		bodyType == domain.BodyTypeMultipart {
+		return m.beginBodyFormEdit()
+	}
+	text := m.activeRequest.Body
+	if requestBodyType(m.activeRequest) == domain.BodyTypeGraphQL {
+		graphQL, err := domain.ParseGraphQLBody(m.activeRequest.Body)
+		if err != nil {
+			return m.status(
+				"error",
+				"This request's stored GraphQL body is not valid; refusing to edit and overwrite it",
+			)
+		}
+		text = domain.GraphQLEditorText(graphQL)
+	}
+	m.preEditBody = text
+	m.bodyTextarea.SetValue(text)
 	m.bodyTextarea.Focus()
 	m.bodySelection.Collapse(0)
 	m.activeField = bodyField
@@ -47,6 +67,7 @@ func (m Model) beginBodyEdit() Model {
 }
 
 func (m Model) beginAuthEdit() Model {
+	m = m.leavePastRun()
 	if m.activeRequest == nil {
 		return m.status("error", "Select a request first")
 	}
@@ -57,6 +78,7 @@ func (m Model) beginAuthEdit() Model {
 }
 
 func (m Model) beginHeadersEdit() Model {
+	m = m.leavePastRun()
 	if m.activeRequest == nil {
 		return m.status("error", "Select a request first")
 	}
@@ -69,6 +91,7 @@ func (m Model) beginHeadersEdit() Model {
 	m.headerPairs = parseHeadersJSON(m.activeRequest.Headers)
 	m.headerCursor = 0
 	m.headerEditing = false
+	m.cookieEditing = false
 	m.activeField = headersField
 	return m.clearStatus()
 }
@@ -84,14 +107,25 @@ func (m Model) beginHeaderPairEdit(pair headerPair) (Model, tea.Cmd) {
 
 func (m Model) finishHeaderPairEdit() Model {
 	if m.headerCursor < len(m.headerPairs) {
+		prev := m.headerPairs[m.headerCursor]
+		key := m.headerKeyInput.Value()
+		if m.activeField == pathField {
+			// A path placeholder's name comes from the URL and cannot be renamed here.
+			key = prev.Key
+		}
 		m.headerPairs[m.headerCursor] = headerPair{
-			Key:   m.headerKeyInput.Value(),
-			Value: m.headerValueInput.Value(),
+			Key:      key,
+			Value:    m.headerValueInput.Value(),
+			Disabled: prev.Disabled,
+			raw:      prev.raw,
 		}
 	}
 	m.headerEditing = false
 	m.headerKeyInput.Blur()
 	m.headerValueInput.Blur()
+	if m.activeField == paramsField {
+		m = m.syncParamsURL()
+	}
 	return m
 }
 
@@ -102,6 +136,10 @@ func (m Model) cancelActiveFieldEdit() Model {
 		m.urlInput.SetValue(m.preEditURL)
 		m.urlInput.Blur()
 		m.urlSelection.Collapse(0)
+	case methodField:
+		m.activeField = noneField
+		m.methodInput.Blur()
+		m.methodSelection.Collapse(0)
 	case bodyField:
 		m.activeField = noneField
 		m.bodyTextarea.Blur()
@@ -110,10 +148,27 @@ func (m Model) cancelActiveFieldEdit() Model {
 	case authField:
 		m.activeField = noneField
 		m.authEditor = authEditor{}
-	case headersField:
+	case optionsField:
+		m.activeField = noneField
+		m.optionsEditor.endEdit()
+		m.optionsEditor = optionsEditor{}
+	case extractField:
+		m.activeField = noneField
+		m.extract = extractEditor{}
+	case scriptField:
+		m.activeField = noneField
+		m.scripts = scriptEditor{}
+	case assertField:
+		m.activeField = noneField
+		m.assert = assertEditor{}
+	case headersField, paramsField, pathField, bodyFormField:
+		if m.activeField == paramsField {
+			m.urlInput.SetValue(m.preEditURL)
+		}
 		m.activeField = noneField
 		m.headerPairs = nil
 		m.headerEditing = false
+		m.cookieEditing = false
 		m.headerKeyInput.Blur()
 		m.headerValueInput.Blur()
 		m.headerKeySelection.Collapse(0)
@@ -151,6 +206,18 @@ func (m Model) finishBodyEdit() Model {
 	body := m.bodyTextarea.Value()
 	statusMsg := "Body updated"
 
+	if requestBodyType(m.activeRequest) == domain.BodyTypeGraphQL {
+		// The editor text is the query and variables; store them as the body.
+		stored, err := domain.MarshalGraphQLBody(domain.GraphQLFromEditorText(body))
+		if err != nil {
+			return m.status("error", "Could not save GraphQL body: "+err.Error())
+		}
+		m.activeRequest.Body = stored
+		m.bodyTextarea.Blur()
+		m.activeField = noneField
+		return m.status("success", statusMsg)
+	}
+
 	// Format JSON if enabled and the body is valid JSON.
 	if m.cfg.Format.JSONOnSave {
 		if formatted, changed := format.FormatJSONIfValid(body); changed {
@@ -175,4 +242,79 @@ func (m Model) finishAuthEdit() Model {
 	m.activeField = noneField
 	m.authEditor = authEditor{}
 	return m.status("success", "Auth updated")
+}
+
+// toggleRequestEnabled flips whether the selected request is disabled and
+// persists the change. The request is picked the same way delete picks it: the
+// sidebar selection when the sidebar has focus, otherwise the active request.
+// A disabled request stays in its collection but is dimmed and refused by
+// `quark run` and scheduled runs.
+func (m Model) toggleRequestEnabled() (Model, tea.Cmd) {
+	var req *domain.Request
+	if m.focus == sidebarPane && m.sidebar.reqCursor >= 0 {
+		colID := m.activeCollectionID()
+		if requests := m.sidebar.collectionRequests[colID]; m.sidebar.reqCursor < len(requests) {
+			req = requests[m.sidebar.reqCursor]
+		}
+	} else {
+		req = m.activeRequest
+	}
+	if req == nil || req.ID == "" {
+		return m.status("error", "Select a saved request first"), nil
+	}
+	if m.writer == nil {
+		return m.status("error", "Cannot save: no store is open"), nil
+	}
+	req.Disabled = !req.Disabled
+	state := "enabled"
+	if req.Disabled {
+		state = "disabled"
+	}
+	if m.activeRequest != nil && m.activeRequest.ID == req.ID {
+		m.activeRequest.Disabled = req.Disabled
+	}
+	snapshot := *req
+	return m.status("success", fmt.Sprintf("Request %q %s", req.Name, state)),
+		saveRequestCmd(m.ctx, m.writer, m.reader, &snapshot)
+}
+
+// selectedStoredRequest returns the saved request the user is acting on: the
+// sidebar selection when the sidebar has focus, otherwise the active request.
+func (m Model) selectedStoredRequest() *domain.Request {
+	if m.focus == sidebarPane && m.sidebar.reqCursor >= 0 {
+		colID := m.activeCollectionID()
+		if requests := m.sidebar.collectionRequests[colID]; m.sidebar.reqCursor < len(requests) {
+			return requests[m.sidebar.reqCursor]
+		}
+		return nil
+	}
+	return m.activeRequest
+}
+
+// duplicateRequest saves a copy of src under the next free name in its
+// collection ("<name> copy", "<name> copy 2", ...) with a new ID. Method, URL,
+// headers, auth, body and the disabled flag are copied as stored. The copy
+// becomes the active request. Names are checked against the requests loaded
+// for the collection; the store's unique name constraint is the backstop.
+func (m Model) duplicateRequest(src *domain.Request) (Model, tea.Cmd) {
+	if m.writer == nil {
+		return m.status("error", "Cannot save: no store is open"), nil
+	}
+	taken := make(map[string]bool)
+	for _, r := range m.sidebar.collectionRequests[src.CollectionID] {
+		if r != nil {
+			taken[r.Name] = true
+		}
+	}
+	copied := *src
+	copied.ID = uuid.NewString()
+	copied.Name = domain.CopyName(src.Name, func(name string) bool { return taken[name] })
+	copied.CreatedAt = time.Time{}
+	copied.UpdatedAt = time.Time{}
+	// selectRequest also returns a history load. A new request has no history,
+	// so that load is not needed.
+	m, _ = m.selectRequest(&copied)
+	saved := copied
+	return m.status("success", fmt.Sprintf("Duplicated as %q", copied.Name)),
+		saveRequestCmd(m.ctx, m.writer, m.reader, &saved)
 }

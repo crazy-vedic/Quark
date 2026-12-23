@@ -1,11 +1,13 @@
 package postman
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/crazy-vedic/quark/internal/domain"
 )
 
 func TestMapper_ContentTypeFromBodyLanguage(t *testing.T) {
@@ -188,6 +190,7 @@ func TestMapper_FormDataBody(t *testing.T) {
 					"formdata": [
 						{"key": "purpose", "value": "extract", "type": "text"},
 						{"key": "document", "type": "file", "src": "C:\\\\tmp\\\\doc.pdf"},
+						{"key": "empty_file", "type": "file"},
 						{"key": "skip_me", "value": "nope", "type": "text", "disabled": true}
 					]
 				}
@@ -197,14 +200,58 @@ func TestMapper_FormDataBody(t *testing.T) {
 
 	imp := NewImporter()
 	result, err := imp.Parse(strings.NewReader(jsonBody))
-	assert.NoError(t, err)
-	assert.Empty(t, result.Warnings)
-	assert.Contains(t, result.Requests[0].Body, `name="purpose"`)
-	assert.Contains(t, result.Requests[0].Body, "extract")
-	assert.Contains(t, result.Requests[0].Body, `name="document"; filename="doc.pdf"`)
-	assert.NotContains(t, result.Requests[0].Body, "skip_me")
+	require.NoError(t, err)
+	require.Len(t, result.Warnings, 1, "a file row without a source is skipped with a warning")
+	assert.Contains(t, result.Warnings[0], `"empty_file"`)
 
-	var headers map[string]string
-	assert.NoError(t, json.Unmarshal([]byte(result.Requests[0].Headers), &headers))
-	assert.Equal(t, "multipart/form-data; boundary=quark-postman-boundary", headers["Content-Type"])
+	req := result.Requests[0]
+	assert.Equal(t, domain.BodyTypeMultipart, req.BodyType)
+	parts, err := domain.ParseMultipartParts(req.Body)
+	require.NoError(t, err)
+	assert.Equal(t, []domain.MultipartPart{
+		{Name: "purpose", Value: "extract"},
+		{Name: "document", File: `C:\\tmp\\doc.pdf`, Filename: "doc.pdf"},
+	}, parts)
+	assert.NotContains(t, req.Body, "skip_me")
+	assert.NotContains(t, req.Headers, "multipart/form-data", "the send sets the boundary")
+}
+
+func TestMapper_BodyTypes(t *testing.T) {
+	jsonBody := `{
+		"info": {"name": "Test", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+		"item": [
+			{"name": "Form", "request": {"method": "POST", "url": "https://example.com/a",
+				"body": {"mode": "urlencoded", "urlencoded": [{"key": "a", "value": "1"}]}}},
+			{"name": "Raw", "request": {"method": "POST", "url": "https://example.com/b",
+				"body": {"mode": "raw", "raw": "{\"x\":1}", "options": {"raw": {"language": "json"}}}}},
+			{"name": "Empty", "request": {"method": "GET", "url": "https://example.com/c"}}
+		]
+	}`
+	result, err := NewImporter().Parse(strings.NewReader(jsonBody))
+	require.NoError(t, err)
+	require.Len(t, result.Requests, 3)
+	assert.Equal(t, domain.BodyTypeFormURLEncoded, result.Requests[0].BodyType)
+	assert.Equal(t, "a=1", result.Requests[0].Body)
+	assert.Equal(t, domain.BodyTypeRaw, result.Requests[1].BodyType)
+	assert.Equal(t, domain.BodyTypeRaw, result.Requests[2].BodyType)
+}
+
+func TestMapper_AtPrefixedValuesStoredEscaped(t *testing.T) {
+	collection := `{
+		"info": {"name": "c", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+		"item": [{
+			"name": "notify",
+			"request": {
+				"method": "POST",
+				"url": "https://example.test/notify",
+				"header": [{"key": "X-User", "value": "@alice"}],
+				"body": {"mode": "raw", "raw": "@channel deploy done"}
+			}
+		}]
+	}`
+	result, err := NewImporter().Parse(strings.NewReader(collection))
+	assert.NoError(t, err)
+	assert.Len(t, result.Requests, 1)
+	assert.Contains(t, result.Requests[0].Headers, `"X-User":"@@alice"`)
+	assert.Equal(t, "@@channel deploy done", result.Requests[0].Body)
 }
