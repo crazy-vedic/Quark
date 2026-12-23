@@ -37,7 +37,7 @@ func (s *WingetSource) LatestVersion(ctx context.Context) (string, error) {
 
 	// Parse the output for the Version line
 	// Format:
-	//   Version                  1.0.1
+	//   Version: 1.0.1
 	version := parseWingetVersion(string(output))
 	if version == "" {
 		return "", fmt.Errorf("could not parse version from winget output")
@@ -83,10 +83,10 @@ func (s *WingetSource) DowngradeWarning(current, target string) string {
 }
 
 // parseWingetVersion parses the version line from winget show output.
-// Looks for a line with "Version" and extracts the version number.
+// Looks for a "Version: 1.0.1" line and extracts the version number.
 func parseWingetVersion(output string) string {
-	// Match "Version" or "Version                  1.0.1" etc.
-	re := regexp.MustCompile(`^\s*Version\s+(\S+)`)
+	// The colon is optional so that a column-style "Version   1.0.1" also matches.
+	re := regexp.MustCompile(`^\s*Version(?::\s*|\s+)(\S+)`)
 
 	for _, line := range strings.Split(output, "\n") {
 		if m := re.FindStringSubmatch(line); m != nil {

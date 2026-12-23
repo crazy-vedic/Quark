@@ -131,3 +131,99 @@ func TestSelfUpdater_UpdateInstallsExecutableBinary(t *testing.T) {
 	_, err = os.Stat(filepath.Join(binDir, "tmp"))
 	assert.True(t, os.IsNotExist(err), "update must not leave a tmp directory beside the binary")
 }
+
+const oldBinaryScript = "#!/bin/sh\necho quark v1.0.0\n"
+
+// releaseServer serves binary and sums as the assets of release v2.0.0 of
+// owner/repo. An empty sums means the release has no SHA256SUMS.
+func releaseServer(t *testing.T, binary, sums string) *httptest.Server {
+	t.Helper()
+	base := "/owner/repo/releases/download/v2.0.0/"
+	mux := http.NewServeMux()
+	mux.HandleFunc(base+platformBinary(), func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(binary))
+	})
+	if sums != "" {
+		mux.HandleFunc(base+"SHA256SUMS", func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(sums))
+		})
+	}
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func platformBinary() string {
+	return fmt.Sprintf("quark-%s-%s", runtime.GOOS, runtime.GOARCH)
+}
+
+func sumsFor(binary, name string) string {
+	return fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte(binary)), name)
+}
+
+// TestSelfUpdater_FailedUpdateKeepsOldBinary checks that whichever step fails,
+// the user is left with the working binary they started with.
+func TestSelfUpdater_FailedUpdateKeepsOldBinary(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX shell scripts as the fake binaries")
+	}
+
+	const good = "#!/bin/sh\necho quark v2.0.0\n"
+	const broken = "#!/bin/sh\necho cannot start >&2\nexit 1\n"
+
+	tests := []struct {
+		name, version, binary, sums, wantErr string
+	}{
+		{
+			name: "new binary does not run", version: "v2.0.0",
+			binary: broken, sums: sumsFor(broken, platformBinary()),
+			wantErr: "post-install check failed (rolled back)",
+		},
+		{
+			name: "checksum does not match", version: "v2.0.0",
+			binary: good, sums: sumsFor("something else", platformBinary()),
+			wantErr: "checksum mismatch",
+		},
+		{
+			name: "checksum is not listed", version: "v2.0.0",
+			binary: good, sums: sumsFor(good, "quark-other-platform"),
+			wantErr: "not found in SHA256SUMS",
+		},
+		{
+			name: "release has no checksums", version: "v2.0.0",
+			binary: good, sums: "",
+			wantErr: "failed to fetch SHA256SUMS",
+		},
+		{
+			name: "release does not exist", version: "v9.9.9",
+			binary: good, sums: sumsFor(good, platformBinary()),
+			wantErr: "status 404",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := releaseServer(t, tt.binary, tt.sums)
+			exe := filepath.Join(t.TempDir(), "quark")
+			//nolint:gosec // fake executable
+			require.NoError(t, os.WriteFile(exe, []byte(oldBinaryScript), 0o755))
+
+			updater := updates.NewSelfUpdater("owner/repo", exe, "v1.0.0")
+			updater.SetBaseURL(srv.URL)
+
+			got, err := updater.Update(context.Background(), tt.version)
+			require.ErrorContains(t, err, tt.wantErr)
+			assert.Empty(t, got)
+
+			content, err := os.ReadFile(exe)
+			require.NoError(t, err)
+			assert.Equal(t, oldBinaryScript, string(content))
+			info, err := os.Stat(exe)
+			require.NoError(t, err)
+			assert.Equal(t, os.FileMode(0o755), info.Mode().Perm())
+
+			staged, err := filepath.Glob(filepath.Join(filepath.Dir(exe), ".quark-update-*"))
+			require.NoError(t, err)
+			assert.Empty(t, staged, "the downloaded file must be removed")
+		})
+	}
+}
