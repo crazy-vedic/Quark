@@ -85,14 +85,14 @@ func (m Model) beginExtractEdit() Model {
 			"This request's stored extraction rules are not valid JSON; refusing to edit and overwrite them",
 		)
 	}
-	m.extract = ed
+	m.editor.extract = ed
 	m.styleInputs()
-	m.activeField = extractField
+	m.editor.field = extractField
 	return m.clearStatus()
 }
 
 func (m Model) beginExtractRuleEdit(newRow bool) Model {
-	e := &m.extract
+	e := &m.editor.extract
 	e.editing = true
 	e.newRow = newRow
 	e.err = ""
@@ -112,7 +112,7 @@ func (m Model) beginExtractRuleEdit(newRow bool) Model {
 // finishExtractRuleEdit commits the row under the cursor. An invalid row keeps
 // the editor open with the error shown.
 func (m Model) finishExtractRuleEdit() Model {
-	e := &m.extract
+	e := &m.editor.extract
 	rule, err := parseExtractRuleRow(e.varInput.Value(), e.srcInput.Value())
 	if err == nil && rule.Source == domain.ExtractFromBody {
 		if _, perr := jsonpath.Parse(rule.Path); perr != nil {
@@ -137,7 +137,7 @@ func (m Model) finishExtractRuleEdit() Model {
 // cancelExtractRuleEdit leaves the row edit. A row added by the edit is
 // removed again.
 func (m Model) cancelExtractRuleEdit() Model {
-	e := &m.extract
+	e := &m.editor.extract
 	if e.newRow && e.cursor < len(e.rules) {
 		e.rules = append(e.rules[:e.cursor], e.rules[e.cursor+1:]...)
 		if e.cursor >= len(e.rules) && e.cursor > 0 {
@@ -153,20 +153,20 @@ func (m Model) cancelExtractRuleEdit() Model {
 }
 
 func (m Model) handleExtractFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if m.extract.editing {
+	if m.editor.extract.editing {
 		return m.handleExtractRuleKey(msg)
 	}
 	action, ok := m.resolver.Resolve(extractResolverMode, 0, msg)
 	if !ok {
 		return m, nil
 	}
-	e := &m.extract
+	e := &m.editor.extract
 	switch action {
 	case "save":
 		return m.saveExtractions()
 	case keybindings.ActionCancel:
-		m.activeField = noneField
-		m.extract = extractEditor{}
+		m.editor.field = noneField
+		m.editor.extract = extractEditor{}
 		return m, nil
 	case keybindings.ActionNavigateDown:
 		if e.cursor < len(e.rules)-1 {
@@ -198,9 +198,9 @@ func (m Model) handleExtractFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // handleExtractRuleKey routes keys while one row is being edited. Only save,
 // cancel and switch_field are intercepted; every other key is text.
 func (m Model) handleExtractRuleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	sel, input := &m.extract.srcSel, &m.extract.srcInput
-	if m.extract.varInput.Focused() {
-		sel, input = &m.extract.varSel, &m.extract.varInput
+	sel, input := &m.editor.extract.srcSel, &m.editor.extract.srcInput
+	if m.editor.extract.varInput.Focused() {
+		sel, input = &m.editor.extract.varSel, &m.editor.extract.varInput
 	}
 	if action, ok := m.resolver.Resolve(extractResolverMode, 0, msg); ok {
 		switch action {
@@ -209,12 +209,12 @@ func (m Model) handleExtractRuleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case keybindings.ActionCancel:
 			return m.cancelExtractRuleEdit(), nil
 		case "switch_field":
-			if m.extract.varInput.Focused() {
-				m.extract.varInput.Blur()
-				m.extract.srcInput.Focus()
+			if m.editor.extract.varInput.Focused() {
+				m.editor.extract.varInput.Blur()
+				m.editor.extract.srcInput.Focus()
 			} else {
-				m.extract.srcInput.Blur()
-				m.extract.varInput.Focus()
+				m.editor.extract.srcInput.Blur()
+				m.editor.extract.varInput.Focus()
 			}
 			return m, nil
 		}
@@ -238,16 +238,16 @@ func (m Model) saveExtractions() (Model, tea.Cmd) {
 	if m.activeRequest == nil {
 		return m, nil
 	}
-	m.activeRequest.Extractions = domain.EncodeExtractions(m.extract.rules)
-	m.activeField = noneField
-	m.extract = extractEditor{}
+	m.activeRequest.Extractions = domain.EncodeExtractions(m.editor.extract.rules)
+	m.editor.field = noneField
+	m.editor.extract = extractEditor{}
 	m = m.status("success", "Extraction rules updated")
 	return m, saveRequestCmd(m.ctx, m.writer, m.reader, m.activeRequest)
 }
 
 // viewExtractEditor renders the rule list, keeping the cursor row visible.
 func (m Model) viewExtractEditor(maxRows, width int) string {
-	e := m.extract
+	e := m.editor.extract
 	var sb strings.Builder
 	if e.editing {
 		sb.WriteString("Variable:\n")

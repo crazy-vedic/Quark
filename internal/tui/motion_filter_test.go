@@ -78,20 +78,20 @@ func TestReleaseExtendsSelectionToFinalCell(t *testing.T) {
 	require.True(t, ok)
 	updated, _ := m.Update(press(x, y))
 	m = requireModel(t, updated)
-	start := m.urlInput.Position()
+	start := m.editor.url.Position()
 	m.lastTextClickSource = ""
 	release := releaseAt(x+7, y)
 	updated, _ = m.Update(release)
 	m = requireModel(t, updated)
-	assert.Equal(t, start, m.urlSelection.Anchor)
-	assert.Equal(t, start+7, m.urlSelection.Cursor)
+	assert.Equal(t, start, m.editor.urlSelection.Anchor)
+	assert.Equal(t, start+7, m.editor.urlSelection.Cursor)
 
 	// A plain click's release at the same cell selects nothing.
 	m2 := editorTestModel(t, nil)
 	updated, _ = m2.Update(press(x, y))
 	m2 = requireModel(t, updated)
 	updated, _ = m2.Update(releaseAt(x, y))
-	assert.False(t, requireModel(t, updated).urlSelection.Active())
+	assert.False(t, requireModel(t, updated).editor.urlSelection.Active())
 }
 
 func releaseAt(x, y int) tea.MouseMsg {

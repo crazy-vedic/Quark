@@ -22,13 +22,13 @@ func TestRequestURLTabAcceptsLoadedURLSuggestion(t *testing.T) {
 	m.sidebar.collectionRequests = map[string][]*domain.Request{
 		"collection": {{URL: "https://api.example.com/users"}},
 	}
-	m.activeField = urlField
-	m.urlInput.SetValue("https://api.example.com/u")
+	m.editor.field = urlField
+	m.editor.url.SetValue("https://api.example.com/u")
 
 	updated, _ := m.handleRequestKey("", tea.KeyMsg{Type: tea.KeyTab})
 	m = requireModel(t, updated)
 
-	require.Equal(t, "https://api.example.com/users", m.urlInput.Value())
+	require.Equal(t, "https://api.example.com/users", m.editor.url.Value())
 }
 
 // The Raw tab label for a streamed response is user-visible text. Whichever
@@ -94,7 +94,7 @@ func TestBeginHeadersEdit_RefusesUnparseableHeaders(t *testing.T) {
 
 	m = m.beginHeadersEdit()
 
-	require.NotEqual(t, headersField, m.activeField, "editor must not open")
+	require.NotEqual(t, headersField, m.editor.field, "editor must not open")
 	require.Contains(t, m.statusErr, "headers")
 	require.Equal(t, stored, m.activeRequest.Headers, "stored headers must be untouched")
 }
@@ -128,9 +128,9 @@ func TestSaveBodyFormatsJSONBeforePersisting(t *testing.T) {
 		ID:      "request-1",
 		Headers: `{"Content-Type":"application/json"}`,
 	}
-	m.bodyTextarea = textarea.New()
-	m.bodyTextarea.SetValue(`{"name":"quark","items":[1,2]}`)
-	m.activeField = bodyField
+	m.editor.body = textarea.New()
+	m.editor.body.SetValue(`{"name":"quark","items":[1,2]}`)
+	m.editor.field = bodyField
 
 	updated, cmd := m.saveBody()
 	m = updated
@@ -138,7 +138,7 @@ func TestSaveBodyFormatsJSONBeforePersisting(t *testing.T) {
 	require.Equal(
 		t,
 		"{\n  \"name\": \"quark\",\n  \"items\": [\n    1,\n    2\n  ]\n}",
-		m.bodyTextarea.Value(),
+		m.editor.body.Value(),
 	)
 }
 
@@ -148,15 +148,15 @@ func TestSaveBodyStoresInvalidJSONAsWritten(t *testing.T) {
 		ID:      "request-1",
 		Headers: `{"Content-Type":"application/json"}`,
 	}
-	m.bodyTextarea = textarea.New()
-	m.bodyTextarea.SetValue(`{"invalid":`)
-	m.activeField = bodyField
+	m.editor.body = textarea.New()
+	m.editor.body.SetValue(`{"invalid":`)
+	m.editor.field = bodyField
 
 	updated, cmd := m.saveBody()
 	m = updated
 	require.NotNil(t, cmd, "malformed JSON is stored as written, so save must proceed")
 	require.Empty(t, m.statusErr)
-	require.Equal(t, `{"invalid":`, m.bodyTextarea.Value())
+	require.Equal(t, `{"invalid":`, m.editor.body.Value())
 }
 
 // A JSON body with an unquoted placeholder is not valid JSON until it is
@@ -167,9 +167,9 @@ func TestSaveBodyAcceptsJSONWithPlaceholders(t *testing.T) {
 		ID:      "request-1",
 		Headers: `{"Content-Type":"application/json"}`,
 	}
-	m.bodyTextarea = textarea.New()
-	m.bodyTextarea.SetValue(`{"id": {{id}}, "tags": {{tags}}}`)
-	m.activeField = bodyField
+	m.editor.body = textarea.New()
+	m.editor.body.SetValue(`{"id": {{id}}, "tags": {{tags}}}`)
+	m.editor.field = bodyField
 
 	updated, cmd := m.saveBody()
 	m = updated
@@ -184,14 +184,14 @@ func TestSaveBodyPreservesFileReference(t *testing.T) {
 		ID:      "request-1",
 		Headers: `{"Content-Type":"application/json"}`,
 	}
-	m.bodyTextarea = textarea.New()
-	m.bodyTextarea.SetValue("@payload.json")
-	m.activeField = bodyField
+	m.editor.body = textarea.New()
+	m.editor.body.SetValue("@payload.json")
+	m.editor.field = bodyField
 
 	updated, cmd := m.saveBody()
 	m = updated
 	require.NotNil(t, cmd)
-	require.Equal(t, "@payload.json", m.bodyTextarea.Value())
+	require.Equal(t, "@payload.json", m.editor.body.Value())
 }
 
 // E2E tests for JSON formatting on body save (Issue #49)
@@ -202,9 +202,9 @@ func TestFinishBodyEdit_FormatsJSONWhenEnabled(t *testing.T) {
 
 	m := New(Deps{Config: cfg})
 	m.activeRequest = &domain.Request{ID: "req-1"}
-	m.bodyTextarea = textarea.New()
-	m.bodyTextarea.SetValue(`{"name":"alice","age":30}`)
-	m.activeField = bodyField
+	m.editor.body = textarea.New()
+	m.editor.body.SetValue(`{"name":"alice","age":30}`)
+	m.editor.field = bodyField
 
 	updated := m.finishBodyEdit()
 	m = updated
@@ -220,10 +220,10 @@ func TestFinishBodyEdit_LeavesMalformedJSONUnchanged(t *testing.T) {
 
 	m := New(Deps{Config: cfg})
 	m.activeRequest = &domain.Request{ID: "req-1"}
-	m.bodyTextarea = textarea.New()
+	m.editor.body = textarea.New()
 	malformed := `{"invalid":,}`
-	m.bodyTextarea.SetValue(malformed)
-	m.activeField = bodyField
+	m.editor.body.SetValue(malformed)
+	m.editor.field = bodyField
 
 	updated := m.finishBodyEdit()
 	m = updated
@@ -238,10 +238,10 @@ func TestFinishBodyEdit_DisablesFormattingWhenConfigFalse(t *testing.T) {
 
 	m := New(Deps{Config: cfg})
 	m.activeRequest = &domain.Request{ID: "req-1"}
-	m.bodyTextarea = textarea.New()
+	m.editor.body = textarea.New()
 	minified := `{"name":"alice","age":30}`
-	m.bodyTextarea.SetValue(minified)
-	m.activeField = bodyField
+	m.editor.body.SetValue(minified)
+	m.editor.field = bodyField
 
 	updated := m.finishBodyEdit()
 	m = updated
@@ -257,10 +257,10 @@ func TestFinishBodyEdit_PresservesIndentStyle(t *testing.T) {
 
 	m := New(Deps{Config: cfg})
 	m.activeRequest = &domain.Request{ID: "req-1"}
-	m.bodyTextarea = textarea.New()
+	m.editor.body = textarea.New()
 	// Input with 4-space indent
-	m.bodyTextarea.SetValue("{\n    \"a\": 1\n}")
-	m.activeField = bodyField
+	m.editor.body.SetValue("{\n    \"a\": 1\n}")
+	m.editor.field = bodyField
 
 	updated := m.finishBodyEdit()
 	m = updated
@@ -276,11 +276,11 @@ func TestFinishBodyEdit_HandlesLargeNestedJSON(t *testing.T) {
 
 	m := New(Deps{Config: cfg})
 	m.activeRequest = &domain.Request{ID: "req-1"}
-	m.bodyTextarea = textarea.New()
+	m.editor.body = textarea.New()
 	// Deeply nested structure
 	deepJSON := `{"level1":{"level2":{"level3":{"level4":{"level5":{"value":42}}}}}}`
-	m.bodyTextarea.SetValue(deepJSON)
-	m.activeField = bodyField
+	m.editor.body.SetValue(deepJSON)
+	m.editor.field = bodyField
 
 	updated := m.finishBodyEdit()
 	m = updated
@@ -297,10 +297,10 @@ func TestFinishBodyEdit_PreservesNonJSONBody(t *testing.T) {
 
 	m := New(Deps{Config: cfg})
 	m.activeRequest = &domain.Request{ID: "req-1"}
-	m.bodyTextarea = textarea.New()
+	m.editor.body = textarea.New()
 	plainText := "This is plain text\nNot JSON"
-	m.bodyTextarea.SetValue(plainText)
-	m.activeField = bodyField
+	m.editor.body.SetValue(plainText)
+	m.editor.field = bodyField
 
 	updated := m.finishBodyEdit()
 	m = updated
@@ -315,11 +315,11 @@ func TestFinishBodyEdit_PreservesNumericPrecision(t *testing.T) {
 
 	m := New(Deps{Config: cfg})
 	m.activeRequest = &domain.Request{ID: "req-1"}
-	m.bodyTextarea = textarea.New()
+	m.editor.body = textarea.New()
 	// Large number that could lose precision
 	preciseJSON := `{"big":12345678901234567890,"float":3.14159265359}`
-	m.bodyTextarea.SetValue(preciseJSON)
-	m.activeField = bodyField
+	m.editor.body.SetValue(preciseJSON)
+	m.editor.field = bodyField
 
 	updated := m.finishBodyEdit()
 	m = updated
@@ -334,9 +334,9 @@ func TestFinishBodyEdit_EmptyBodyRemains(t *testing.T) {
 
 	m := New(Deps{Config: cfg})
 	m.activeRequest = &domain.Request{ID: "req-1"}
-	m.bodyTextarea = textarea.New()
-	m.bodyTextarea.SetValue("")
-	m.activeField = bodyField
+	m.editor.body = textarea.New()
+	m.editor.body.SetValue("")
+	m.editor.field = bodyField
 
 	updated := m.finishBodyEdit()
 	m = updated
@@ -373,14 +373,14 @@ func TestExternalEditorDone_NormalizesText(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			m := New(Deps{Config: config.Default(t.TempDir())})
 			m.activeRequest = &domain.Request{ID: "r", Method: "POST"}
-			m.activeField = bodyField
-			m.bodyTextarea.SetValue(tc.before)
+			m.editor.field = bodyField
+			m.editor.body.SetValue(tc.before)
 			path := filepath.Join(t.TempDir(), "body.txt")
 			require.NoError(t, os.WriteFile(path, []byte(tc.edited), 0o600))
 
 			m = m.handleExternalEditorDone(externalEditorDoneMsg{requestID: "r", path: path})
 
-			assert.Equal(t, tc.want, m.bodyTextarea.Value())
+			assert.Equal(t, tc.want, m.editor.body.Value())
 			_, err := os.Stat(path)
 			assert.Equal(t, tc.kept, err == nil, "temp file kept")
 		})

@@ -29,33 +29,33 @@ func pressMethodEnter(t *testing.T, m Model) (Model, tea.Cmd) {
 
 func TestEditMethodKeyOpensTheMethodInput(t *testing.T) {
 	m := New(Deps{Config: config.Default(t.TempDir())})
-	m.method = "PUT"
+	m.editor.method = "PUT"
 	m.focus = requestPane
 
 	updated, _ := m.handleRequestAction(keybindings.ActionEditMethod)
 	m = requireModel(t, updated)
 
-	require.Equal(t, methodField, m.activeField)
-	require.Equal(t, "PUT", m.methodInput.Value())
-	require.True(t, m.methodInput.Focused())
+	require.Equal(t, methodField, m.editor.field)
+	require.Equal(t, "PUT", m.editor.methodInput.Value())
+	require.True(t, m.editor.methodInput.Focused())
 	require.Contains(t, m.renderMethodInput(), "PUT")
 }
 
 func TestEditMethodCommitsUpperCasedCustomMethodAndSaves(t *testing.T) {
 	m := New(Deps{Config: config.Default(t.TempDir())})
 	m.activeRequest = &domain.Request{ID: "r1", Method: "GET", URL: "https://example.test"}
-	m.method = "GET"
+	m.editor.method = "GET"
 	updated, _ := m.handleRequestAction(keybindings.ActionEditMethod)
 	m = requireModel(t, updated)
 
-	m.methodInput.SetValue("")
+	m.editor.methodInput.SetValue("")
 	m = typeMethodKeys(t, m, " propfind ")
 	m, cmd := pressMethodEnter(t, m)
 
-	require.Equal(t, "PROPFIND", m.method)
+	require.Equal(t, "PROPFIND", m.editor.method)
 	require.Equal(t, "PROPFIND", m.activeRequest.Method)
-	require.Equal(t, noneField, m.activeField)
-	require.False(t, m.methodInput.Focused())
+	require.Equal(t, noneField, m.editor.field)
+	require.False(t, m.editor.methodInput.Focused())
 	require.NotNil(t, cmd, "a saved request must be persisted")
 }
 
@@ -64,15 +64,15 @@ func TestEditMethodRefusesInvalidTokensAndStaysOpen(t *testing.T) {
 		t.Run(bad, func(t *testing.T) {
 			m := New(Deps{Config: config.Default(t.TempDir())})
 			m.activeRequest = &domain.Request{ID: "r1", Method: "GET", URL: "https://example.test"}
-			m.method = "GET"
+			m.editor.method = "GET"
 			updated, _ := m.handleRequestAction(keybindings.ActionEditMethod)
 			m = requireModel(t, updated)
 
-			m.methodInput.SetValue(bad)
+			m.editor.methodInput.SetValue(bad)
 			m, cmd := pressMethodEnter(t, m)
 
-			require.Equal(t, methodField, m.activeField, "the field stays open to be corrected")
-			require.Equal(t, "GET", m.method)
+			require.Equal(t, methodField, m.editor.field, "the field stays open to be corrected")
+			require.Equal(t, "GET", m.editor.method)
 			require.Equal(t, "GET", m.activeRequest.Method)
 			require.Nil(t, cmd, "nothing is saved for a refused method")
 		})
@@ -81,28 +81,28 @@ func TestEditMethodRefusesInvalidTokensAndStaysOpen(t *testing.T) {
 
 func TestEditMethodEscRestoresTheMethodItStartedWith(t *testing.T) {
 	m := New(Deps{Config: config.Default(t.TempDir())})
-	m.method = "GET"
+	m.editor.method = "GET"
 	updated, _ := m.handleRequestAction(keybindings.ActionEditMethod)
 	m = requireModel(t, updated)
 	m = typeMethodKeys(t, m, "SEARCH")
 
 	m = m.handleEsc()
 
-	require.Equal(t, noneField, m.activeField)
-	require.Equal(t, "GET", m.method)
-	require.False(t, m.methodInput.Focused())
+	require.Equal(t, noneField, m.editor.field)
+	require.Equal(t, "GET", m.editor.method)
+	require.False(t, m.editor.methodInput.Focused())
 }
 
 func TestEditMethodWithoutActiveRequestOnlySetsTheMethod(t *testing.T) {
 	m := New(Deps{Config: config.Default(t.TempDir())})
-	m.method = "GET"
+	m.editor.method = "GET"
 	updated, _ := m.handleRequestAction(keybindings.ActionEditMethod)
 	m = requireModel(t, updated)
-	m.methodInput.SetValue("MKCOL")
+	m.editor.methodInput.SetValue("MKCOL")
 
 	m, cmd := pressMethodEnter(t, m)
 
-	require.Equal(t, "MKCOL", m.method)
+	require.Equal(t, "MKCOL", m.editor.method)
 	require.Nil(t, m.activeRequest)
 	require.Nil(t, cmd)
 }
@@ -110,18 +110,18 @@ func TestEditMethodWithoutActiveRequestOnlySetsTheMethod(t *testing.T) {
 func TestEditMethodDefaultKeyOpensTheInputFromTheRequestPane(t *testing.T) {
 	m := New(Deps{Config: config.Default(t.TempDir())})
 	m.focus = requestPane
-	m.method = "GET"
+	m.editor.method = "GET"
 
 	updated, _ := m.handleNormalKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
 	m = requireModel(t, updated)
 
-	require.Equal(t, methodField, m.activeField)
-	require.Equal(t, "GET", m.methodInput.Value())
+	require.Equal(t, methodField, m.editor.field)
+	require.Equal(t, "GET", m.editor.methodInput.Value())
 }
 
 func TestMethodEditClickOnBadgeKeepsInputOpenAndElsewhereCancels(t *testing.T) {
 	m := editorTestModel(t, nil)
-	m.method = "GET"
+	m.editor.method = "GET"
 	updated, _ := m.handleRequestAction(keybindings.ActionEditMethod)
 	m = requireModel(t, updated)
 	m = typeMethodKeys(t, m, "X")
@@ -130,11 +130,11 @@ func TestMethodEditClickOnBadgeKeepsInputOpenAndElsewhereCancels(t *testing.T) {
 	require.True(t, ok)
 	updated, _ = m.handleRequestClick(press(bx, by))
 	m = requireModel(t, updated)
-	require.Equal(t, methodField, m.activeField, "a click on the badge keeps the input open")
-	require.Equal(t, "GET", m.method)
+	require.Equal(t, methodField, m.editor.field, "a click on the badge keeps the input open")
+	require.Equal(t, "GET", m.editor.method)
 
 	updated, _ = m.handleRequestClick(press(0, 0))
 	m = requireModel(t, updated)
-	require.Equal(t, noneField, m.activeField, "a click elsewhere cancels the edit")
-	require.Equal(t, "GET", m.method)
+	require.Equal(t, noneField, m.editor.field, "a click elsewhere cancels the edit")
+	require.Equal(t, "GET", m.editor.method)
 }

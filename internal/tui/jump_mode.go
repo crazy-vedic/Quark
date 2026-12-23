@@ -91,7 +91,7 @@ func (m Model) applyJumpTarget(t jumpTarget) (tea.Model, tea.Cmd) {
 	m = m.closeJumpMode()
 	if t.sidebar {
 		m.focus = sidebarPane
-		m.activeField = noneField
+		m.editor.field = noneField
 		if t.row.kind == sidebarRequestRow {
 			return m.selectSidebarRequest(t.row.colIndex, t.row.reqIndex)
 		}

@@ -142,12 +142,12 @@ func (m Model) WithFocus(p paneID) Model   { m.focus = p; return m }
 func (m Model) WithMode(mo modeID) Model   { m.mode = mo; return m }
 
 func (m Model) WithURLValue(v string) Model {
-	m.urlInput.SetValue(v)
+	m.editor.url.SetValue(v)
 	return m
 }
 
 func (m Model) WithBodyValue(v string) Model {
-	m.bodyTextarea.SetValue(v)
+	m.editor.body.SetValue(v)
 	return m
 }
 
@@ -164,9 +164,9 @@ func (m Model) WithCollectionRequests(c map[string][]*domain.Request) Model {
 }
 
 func (m Model) WithColCursor(n int) Model             { m.sidebar.colCursor = n; return m }
-func (m Model) WithMethod(s string) Model             { m.method = s; return m }
+func (m Model) WithMethod(s string) Model             { m.editor.method = s; return m }
 func (m Model) WithResponseTab(t responseTabID) Model { m.response.tab = t; return m }
-func (m Model) WithActiveField(f requestField) Model  { m.activeField = f; return m }
+func (m Model) WithActiveField(f requestField) Model  { m.editor.field = f; return m }
 
 func (m Model) WithActiveRequest(r *domain.Request) Model {
 	m.activeRequest = r
@@ -174,7 +174,7 @@ func (m Model) WithActiveRequest(r *domain.Request) Model {
 }
 
 func (m Model) WithURLSelection(start, end int) Model {
-	m.urlSelection.SelectRange(start, end)
+	m.editor.urlSelection.SelectRange(start, end)
 	return m
 }
 
@@ -375,7 +375,7 @@ func (m Model) RequestURLTextClickPosAtColumn(col int) (x, y int, ok bool) {
 
 // URLCursorPosition returns the current URL textinput cursor byte offset.
 func (m Model) URLCursorPosition() int {
-	return m.urlInput.Position()
+	return m.editor.url.Position()
 }
 
 // HeaderListRowClickPos returns coordinates for clicking a header pair row in
@@ -426,10 +426,10 @@ func (m Model) HeaderValueInputClickPosAtColumn(col int) (x, y int, ok bool) {
 
 // AuthRowClickPos returns coordinates for clicking an auth editor row.
 func (m Model) AuthRowClickPos(rowIndex int) (x, y int, ok bool) {
-	if m.width <= 0 || m.height <= 0 || m.activeField != authField {
+	if m.width <= 0 || m.height <= 0 || m.editor.field != authField {
 		return 0, 0, false
 	}
-	rows := m.authEditor.rows()
+	rows := m.editor.auth.rows()
 	if rowIndex < 0 || rowIndex >= len(rows) {
 		return 0, 0, false
 	}
@@ -443,12 +443,12 @@ func (m Model) AuthRowClickPos(rowIndex int) (x, y int, ok bool) {
 
 // BodyTextareaClickPos returns coordinates for clicking a body editor line/column.
 func (m Model) BodyTextareaClickPos(displayLine, col int) (x, y int, ok bool) {
-	if m.width <= 0 || m.height <= 0 || m.activeField != bodyField {
+	if m.width <= 0 || m.height <= 0 || m.editor.field != bodyField {
 		return 0, 0, false
 	}
 	layout := m.currentLayout()
 	ll := m.requestPaneLineLayout(layout)
-	if displayLine < 0 || displayLine >= m.bodyTextarea.Height() {
+	if displayLine < 0 || displayLine >= m.editor.body.Height() {
 		return 0, 0, false
 	}
 	return m.bodyTextareaTextLeft(layout) + col, ll.editorContentY + displayLine, true
@@ -456,7 +456,7 @@ func (m Model) BodyTextareaClickPos(displayLine, col int) (x, y int, ok bool) {
 
 // BodyTextareaWheelPos returns a point inside the editable request body.
 func (m Model) BodyTextareaWheelPos() (x, y int, ok bool) {
-	if m.width <= 0 || m.height <= 0 || m.activeField != bodyField {
+	if m.width <= 0 || m.height <= 0 || m.editor.field != bodyField {
 		return 0, 0, false
 	}
 	r := m.requestBodyTextRect(m.currentLayout())
@@ -472,7 +472,7 @@ func (m Model) RequestBodyPreviewWheelPos() (x, y int, ok bool) {
 	return r.left, r.top, r.right >= r.left && r.bottom >= r.top
 }
 
-func (m Model) RequestTextOffset() int { return m.requestText.offset }
+func (m Model) RequestTextOffset() int { return m.editor.preview.offset }
 
 // RequestSendButtonClickPos returns terminal coordinates for clicking the send button.
 func (m Model) RequestSendButtonClickPos() (x, y int, ok bool) {
@@ -501,27 +501,27 @@ func (m Model) RequestPaneContentClickPos() (x, y int, ok bool) {
 	return x, y, true
 }
 
-func (m Model) Method() string                           { return m.method }
-func (m Model) URLValue() string                         { return m.urlInput.Value() }
-func (m Model) URLSelection() textedit.Selection         { return m.urlSelection }
-func (m Model) BodySelection() textedit.Selection        { return m.bodySelection }
+func (m Model) Method() string                           { return m.editor.method }
+func (m Model) URLValue() string                         { return m.editor.url.Value() }
+func (m Model) URLSelection() textedit.Selection         { return m.editor.urlSelection }
+func (m Model) BodySelection() textedit.Selection        { return m.editor.bodySelection }
 func (m Model) HeaderKeySelection() textedit.Selection   { return m.pairs.keySelection }
 func (m Model) HeaderValueSelection() textedit.Selection { return m.pairs.valueSelection }
 func (m Model) SearchSelection() textedit.Selection      { return m.searchSelection }
 func (m Model) ViewerFindSelection() textedit.Selection  { return m.viewer.findSelection }
 func (m Model) ImportInputSelection() textedit.Selection { return m.importInputSelection }
-func (m Model) AuthTokenSelection() textedit.Selection   { return m.authEditor.tokenSelection }
+func (m Model) AuthTokenSelection() textedit.Selection   { return m.editor.auth.tokenSelection }
 func (m Model) AuthUsernameSelection() textedit.Selection {
-	return m.authEditor.usernameSelection
+	return m.editor.auth.usernameSelection
 }
 func (m Model) AuthPasswordSelection() textedit.Selection {
-	return m.authEditor.passwordSelection
+	return m.editor.auth.passwordSelection
 }
 func (m Model) AuthAPIKeyNameSelection() textedit.Selection {
-	return m.authEditor.apiKeyNameSelection
+	return m.editor.auth.apiKeyNameSelection
 }
 func (m Model) AuthAPIKeyValueSelection() textedit.Selection {
-	return m.authEditor.apiKeyValueSelection
+	return m.editor.auth.apiKeyValueSelection
 }
 func (m Model) EnvEditKeySelection() textedit.Selection { return m.envEditor.keySel }
 func (m Model) EnvEditValSelection() textedit.Selection { return m.envEditor.valSel }
@@ -623,17 +623,17 @@ func (m Model) ScheduleInputValue() string     { return m.scheduleInput.Value() 
 func (m Model) ImportPreview() interface{}     { return m.importPreview }
 func (m Model) TmuxDetected() bool             { return m.tmuxDetected }
 func (m Model) TmuxWarning() string            { return m.tmuxWarning }
-func (m Model) ActiveField() requestField      { return m.activeField }
+func (m Model) ActiveField() requestField      { return m.editor.field }
 func (m Model) ActiveRequest() *domain.Request { return m.activeRequest }
-func (m Model) BodyValue() string              { return m.bodyTextarea.Value() }
+func (m Model) BodyValue() string              { return m.editor.body.Value() }
 func (m Model) HeaderPairs() []headerPair      { return m.pairs.items }
 func (m Model) HeaderEditing() bool            { return m.pairs.editing }
 func (m Model) CookieEditing() bool            { return m.pairs.cookies }
-func (m Model) AuthEditor() authEditor         { return m.authEditor }
-func (m Model) OptionsEditor() optionsEditor   { return m.optionsEditor }
-func (m Model) OptionsError() string           { return m.optionsEditor.err }
-func (m Model) OptionsCursor() int             { return m.optionsEditor.cursor }
-func (m Model) OptionsEditing() bool           { return m.optionsEditor.editing }
+func (m Model) AuthEditor() authEditor         { return m.editor.auth }
+func (m Model) OptionsEditor() optionsEditor   { return m.editor.options }
+func (m Model) OptionsError() string           { return m.editor.options.err }
+func (m Model) OptionsCursor() int             { return m.editor.options.cursor }
+func (m Model) OptionsEditing() bool           { return m.editor.options.editing }
 
 // Row indexes for the options editor, for tests.
 const (
@@ -645,31 +645,31 @@ const (
 // WithOptionsFieldEdit opens the options editor on one row with its text input
 // in edit mode, the way a user reaches it.
 func (m Model) WithOptionsFieldEdit(row int, value string) Model {
-	m.activeField = optionsField
-	m.optionsEditor = newOptionsEditor(&domain.Request{})
-	m.optionsEditor.cursor = row
-	_, in := m.optionsEditor.input(m.optionsEditor.currentRow())
+	m.editor.field = optionsField
+	m.editor.options = newOptionsEditor(&domain.Request{})
+	m.editor.options.cursor = row
+	_, in := m.editor.options.input(m.editor.options.currentRow())
 	in.SetValue(value)
-	m.optionsEditor.beginEdit()
+	m.editor.options.beginEdit()
 	return m
 }
 
 // OptionsTimeoutValue, OptionsMaxRedirectsValue and OptionsProxyValue return the
 // text inputs of the options editor.
 func (m Model) OptionsTimeoutValue() string {
-	return m.optionsEditor.timeoutInput.Value()
+	return m.editor.options.timeoutInput.Value()
 }
 
 func (m Model) OptionsMaxRedirectsValue() string {
-	return m.optionsEditor.maxRedirectsInput.Value()
+	return m.editor.options.maxRedirectsInput.Value()
 }
 
 func (m Model) OptionsProxyValue() string {
-	return m.optionsEditor.proxyInput.Value()
+	return m.editor.options.proxyInput.Value()
 }
 
 // AuthCursor returns the index of the auth field that has focus.
-func (m Model) AuthCursor() int                      { return m.authEditor.cursor }
+func (m Model) AuthCursor() int                      { return m.editor.auth.cursor }
 func (m Model) Searched() bool                       { return m.searched }
 func (m Model) PromptMode() promptType               { return m.promptMode }
 func (m Model) HelpScrollOffset() int                { return m.helpScrollOffset }
@@ -718,7 +718,7 @@ func (m Model) WithMethodEdit() Model {
 }
 
 // MethodInputValue returns the text typed into the method input.
-func (m Model) MethodInputValue() string { return m.methodInput.Value() }
+func (m Model) MethodInputValue() string { return m.editor.methodInput.Value() }
 
 // WithURLEdit starts editing the URL field the way pressing u does: the value
 // is remembered for cancel and the input is focused.
@@ -739,7 +739,7 @@ func StubClipboardForTest(read func() (string, error)) (restore func()) {
 // header row does.
 func (m Model) WithHeaderPairEdit(key, value string) Model {
 	mm, _ := m.beginHeaderPairEdit(headerPair{Key: key, Value: value})
-	mm.activeField = headersField
+	mm.editor.field = headersField
 	return mm
 }
 
@@ -771,8 +771,8 @@ func (m Model) WithAuthFieldEdit(authType string, rowIndex int, value string) Mo
 	case authRowScope:
 		ed.scopeInput.SetValue(value)
 	}
-	m.authEditor = ed
-	m.activeField = authField
+	m.editor.auth = ed
+	m.editor.field = authField
 	return m
 }
 
@@ -783,13 +783,13 @@ func (m Model) HeaderKeyValue() string { return m.pairs.key.Value() }
 func (m Model) HeaderValueValue() string { return m.pairs.value.Value() }
 
 // AuthTokenValue returns the bearer token input's text.
-func (m Model) AuthTokenValue() string { return m.authEditor.tokenInput.Value() }
+func (m Model) AuthTokenValue() string { return m.editor.auth.tokenInput.Value() }
 
 // AuthPasswordValue returns the basic auth password input's text.
-func (m Model) AuthPasswordValue() string { return m.authEditor.passwordInput.Value() }
+func (m Model) AuthPasswordValue() string { return m.editor.auth.passwordInput.Value() }
 
 // AuthAPIKeyValueValue returns the API key value input's text.
-func (m Model) AuthAPIKeyValueValue() string { return m.authEditor.apiKeyValueInput.Value() }
+func (m Model) AuthAPIKeyValueValue() string { return m.editor.auth.apiKeyValueInput.Value() }
 
 // WithViewerFilterEdit opens the response viewer with the jq filter input
 // focused and holding text, as the viewer does after the | key.
@@ -805,19 +805,19 @@ func (m Model) WithViewerFilterEdit(text string) Model {
 func (m Model) ViewerFilterValue() string { return m.viewer.filter.input.Value() }
 
 // AuthAuthURLValue returns the OAuth 2.0 authorization URL input's text.
-func (m Model) AuthAuthURLValue() string { return m.authEditor.authURLInput.Value() }
+func (m Model) AuthAuthURLValue() string { return m.editor.auth.authURLInput.Value() }
 
 // AuthTokenURLValue returns the OAuth 2.0 token URL input's text.
-func (m Model) AuthTokenURLValue() string { return m.authEditor.tokenURLInput.Value() }
+func (m Model) AuthTokenURLValue() string { return m.editor.auth.tokenURLInput.Value() }
 
 // AuthClientIDValue returns the OAuth 2.0 client ID input's text.
-func (m Model) AuthClientIDValue() string { return m.authEditor.clientIDInput.Value() }
+func (m Model) AuthClientIDValue() string { return m.editor.auth.clientIDInput.Value() }
 
 // AuthClientSecretValue returns the OAuth 2.0 client secret input's text.
-func (m Model) AuthClientSecretValue() string { return m.authEditor.clientSecretInput.Value() }
+func (m Model) AuthClientSecretValue() string { return m.editor.auth.clientSecretInput.Value() }
 
 // AuthScopeValue returns the OAuth 2.0 scope input's text.
-func (m Model) AuthScopeValue() string { return m.authEditor.scopeInput.Value() }
+func (m Model) AuthScopeValue() string { return m.editor.auth.scopeInput.Value() }
 
 // WithImportInputEdit opens the import dialog in its input stage with text in
 // the multi-line input, as the replace and import flows do before a preview.
@@ -846,10 +846,10 @@ func (m Model) WithWSInputEdit(text string) Model {
 func (m Model) WSInputValue() string { return m.ws.input.Value() }
 
 // AuthUsernameValue returns the basic auth username input's text.
-func (m Model) AuthUsernameValue() string { return m.authEditor.usernameInput.Value() }
+func (m Model) AuthUsernameValue() string { return m.editor.auth.usernameInput.Value() }
 
 // AuthAPIKeyNameValue returns the API key name input's text.
-func (m Model) AuthAPIKeyNameValue() string { return m.authEditor.apiKeyNameInput.Value() }
+func (m Model) AuthAPIKeyNameValue() string { return m.editor.auth.apiKeyNameInput.Value() }
 
 // WithEnvValEdit puts the env editor in edit mode on the value field with text.
 func (m Model) WithEnvValEdit(text string) Model {
@@ -896,8 +896,8 @@ func BlurredModelForTest() Model {
 	m := New(Deps{})
 	// The auth and env editors build their inputs only when opened, so build
 	// them here the same way the editors do.
-	m.authEditor = newAuthEditor(&domain.Request{AuthType: "bearer"})
-	m.optionsEditor = newOptionsEditor(&domain.Request{})
+	m.editor.auth = newAuthEditor(&domain.Request{AuthType: "bearer"})
+	m.editor.options = newOptionsEditor(&domain.Request{})
 	m.envEditor.editKey = textinput.New()
 	m.envEditor.editVal = textinput.New()
 	m.ws.input = textinput.New()
@@ -913,39 +913,39 @@ func BlurredModelForTest() Model {
 func (m Model) PasteTargetForTest() any { return m.pasteTargetOf() }
 
 // ExtractRules returns the extraction rules open in the request pane editor.
-func (m Model) ExtractRules() []domain.Extraction { return m.extract.rules }
+func (m Model) ExtractRules() []domain.Extraction { return m.editor.extract.rules }
 
 // ExtractEditing reports whether one extraction rule row is being edited.
-func (m Model) ExtractEditing() bool { return m.extract.editing }
+func (m Model) ExtractEditing() bool { return m.editor.extract.editing }
 
 // ExtractError returns the validation error for the open rule row, if any.
-func (m Model) ExtractError() string { return m.extract.err }
+func (m Model) ExtractError() string { return m.editor.extract.err }
 
 // ExtractVarValue returns the variable input of the open rule row.
-func (m Model) ExtractVarValue() string { return m.extract.varInput.Value() }
+func (m Model) ExtractVarValue() string { return m.editor.extract.varInput.Value() }
 
 // ExtractSourceValue returns the source input of the open rule row.
-func (m Model) ExtractSourceValue() string { return m.extract.srcInput.Value() }
+func (m Model) ExtractSourceValue() string { return m.editor.extract.srcInput.Value() }
 
 // WithExtractRowEdit opens the extraction editor with one rule row in edit
 // mode, its variable input focused and holding name.
 func (m Model) WithExtractRowEdit(name, source string) Model {
-	m.extract = extractEditor{
+	m.editor.extract = extractEditor{
 		rules:   []domain.Extraction{{}},
 		editing: true,
 	}
-	m.extract.varInput, m.extract.srcInput = newExtractInputs()
-	m.extract.varInput.SetValue(name)
-	m.extract.srcInput.SetValue(source)
-	m.extract.varInput.Focus()
-	m.activeField = extractField
+	m.editor.extract.varInput, m.editor.extract.srcInput = newExtractInputs()
+	m.editor.extract.varInput.SetValue(name)
+	m.editor.extract.srcInput.SetValue(source)
+	m.editor.extract.varInput.Focus()
+	m.editor.field = extractField
 	return m
 }
 
 // WithExtractSourceFocused moves focus to the source input of the open row.
 func (m Model) WithExtractSourceFocused() Model {
-	m.extract.varInput.Blur()
-	m.extract.srcInput.Focus()
+	m.editor.extract.varInput.Blur()
+	m.editor.extract.srcInput.Focus()
 	return m
 }
 
@@ -960,39 +960,43 @@ func (m Model) WithSyncExecProcess() Model {
 }
 
 // AssertRules returns the assertions open in the request pane editor.
-func (m Model) AssertRules() []domain.Assertion { return m.assert.rules }
+func (m Model) AssertRules() []domain.Assertion { return m.editor.assert.rules }
 
 // AssertEditing reports whether one assertion row is being edited.
-func (m Model) AssertEditing() bool { return m.assert.editing }
+func (m Model) AssertEditing() bool { return m.editor.assert.editing }
 
 // AssertError returns the validation error for the open assertion row.
-func (m Model) AssertError() string { return m.assert.err }
+func (m Model) AssertError() string { return m.editor.assert.err }
 
 // AssertInputValue returns the text of the open assertion row.
-func (m Model) AssertInputValue() string { return m.assert.input.Value() }
+func (m Model) AssertInputValue() string { return m.editor.assert.input.Value() }
 
 // WithAssertRowEdit opens the assertion editor with one row in edit mode
 // holding text.
 func (m Model) WithAssertRowEdit(text string) Model {
-	m.assert = assertEditor{rules: []domain.Assertion{{}}, editing: true, input: newAssertInput()}
-	m.assert.input.SetValue(text)
-	m.assert.input.Focus()
-	m.activeField = assertField
+	m.editor.assert = assertEditor{
+		rules:   []domain.Assertion{{}},
+		editing: true,
+		input:   newAssertInput(),
+	}
+	m.editor.assert.input.SetValue(text)
+	m.editor.assert.input.Focus()
+	m.editor.field = assertField
 	return m
 }
 
 // ScriptText returns the text of the script textarea.
-func (m Model) ScriptText() string { return m.scripts.area.Value() }
+func (m Model) ScriptText() string { return m.editor.scripts.area.Value() }
 
 // ScriptPhase reports whether the post-response script is shown (1) or the
 // pre-request script (0).
-func (m Model) ScriptPhase() int { return m.scripts.phase }
+func (m Model) ScriptPhase() int { return m.editor.scripts.phase }
 
 // WithScriptEdit opens the script editor on the pre-request script with text.
 func (m Model) WithScriptEdit(text string) Model {
-	m.scripts = scriptEditor{area: newScriptArea(), pre: text}
-	m.scripts.area.SetValue(text)
-	m.scripts.area.Focus()
-	m.activeField = scriptField
+	m.editor.scripts = scriptEditor{area: newScriptArea(), pre: text}
+	m.editor.scripts.area.SetValue(text)
+	m.editor.scripts.area.Focus()
+	m.editor.field = scriptField
 	return m
 }

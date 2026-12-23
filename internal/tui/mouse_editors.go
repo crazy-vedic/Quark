@@ -73,12 +73,12 @@ func (m Model) bodyTextareaTextLeft(layout normalLayout) int {
 }
 
 func (m Model) urlCursorPosFromClick(relX int, layout normalLayout) int {
-	value := m.urlInput.Value()
-	if m.activeField == urlField {
+	value := m.editor.url.Value()
+	if m.editor.field == urlField {
 		return displayColumnToByteOffset(value, relX)
 	}
 
-	urlAvail := layout.mainW - 2 - m.methodBadgeWidth(m.method) - 4
+	urlAvail := layout.mainW - 2 - m.methodBadgeWidth(m.editor.method) - 4
 	if urlAvail < 10 {
 		urlAvail = 10
 	}
@@ -138,28 +138,28 @@ func (m Model) handleURLLineClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 
 	var cmd tea.Cmd
 	// Shift+click keeps the anchor and moves only the cursor end.
-	extend := msg.Shift && m.activeField == urlField
-	oldPos := m.urlInput.Position()
-	if m.activeField != urlField {
+	extend := msg.Shift && m.editor.field == urlField
+	oldPos := m.editor.url.Position()
+	if m.editor.field != urlField {
 		m, cmd = m.beginURLEdit()
 	} else {
-		m.urlInput.Focus()
+		m.editor.url.Focus()
 	}
 
 	cursorPos := m.urlCursorPosFromClick(relX, layout)
-	m.urlInput.SetCursor(cursorPos)
+	m.editor.url.SetCursor(cursorPos)
 	if extend {
-		clickSelect(&m.urlSelection, true, oldPos, cursorPos)
+		clickSelect(&m.editor.urlSelection, true, oldPos, cursorPos)
 		return m, textinput.Blink
 	}
-	m.urlSelection.Collapse(cursorPos)
+	m.editor.urlSelection.Collapse(cursorPos)
 
 	// Double-click selects word at cursor
 	if m.isDoubleTextClick(msg, "request-url") {
-		runes := stringToRunes(m.urlInput.Value())
+		runes := stringToRunes(m.editor.url.Value())
 		start, end := wordBoundsAt(runes, cursorPos)
-		m.urlSelection.SelectRange(start, end)
-		m.urlInput.SetCursor(end)
+		m.editor.urlSelection.SelectRange(start, end)
+		m.editor.url.SetCursor(end)
 	}
 
 	if cmd == nil {
@@ -199,7 +199,7 @@ func (m Model) handleHeaderEditClick(msg tea.MouseMsg) (Model, tea.Cmd) {
 
 	switch msg.Y {
 	case ll.headerKeyInputY:
-		if m.activeField == pathField {
+		if m.editor.field == pathField {
 			// Path placeholder names are fixed.
 			return m, nil
 		}
@@ -238,7 +238,7 @@ func (m Model) handleAuthEditClick(msg tea.MouseMsg) (Model, tea.Cmd) {
 
 	// Auth editor: title, hint, blank, then one row per auth field.
 	rowStartY := ll.editorContentY + 3
-	rows := m.authEditor.rows()
+	rows := m.editor.auth.rows()
 
 	for idx, row := range rows {
 		y := rowStartY + idx
@@ -246,8 +246,8 @@ func (m Model) handleAuthEditClick(msg tea.MouseMsg) (Model, tea.Cmd) {
 			continue
 		}
 
-		sameRow := m.authEditor.editing && m.authEditor.cursor == idx
-		m.authEditor.cursor = idx
+		sameRow := m.editor.auth.editing && m.editor.auth.cursor == idx
+		m.editor.auth.cursor = idx
 		if !authRowEditable(row) {
 			return m, nil
 		}
@@ -258,14 +258,14 @@ func (m Model) handleAuthEditClick(msg tea.MouseMsg) (Model, tea.Cmd) {
 			relX = 0
 		}
 
-		m.authEditor.beginEdit()
-		in := m.authEditor.inputForRow(row)
+		m.editor.auth.beginEdit()
+		in := m.editor.auth.inputForRow(row)
 		oldPos := in.Position()
 		in.SetCursor(displayColumnToByteOffset(in.Value(), relX))
-		if sel, _ := m.authEditor.activeInput(row); sel != nil {
+		if sel, _ := m.editor.auth.activeInput(row); sel != nil {
 			clickSelect(sel, msg.Shift && sameRow, oldPos, in.Position())
 		}
-		m.authEditor.assignInput(row, in)
+		m.editor.auth.assignInput(row, in)
 		return m, textinput.Blink
 	}
 
@@ -345,13 +345,13 @@ func (m Model) handleBodyTextareaClick(msg tea.MouseMsg) Model {
 
 	relY := msg.Y - ll.editorContentY
 	relX := msg.X - m.bodyTextareaTextLeft(layout)
-	if relY < 0 || relY >= m.bodyTextarea.Height() || relX < 0 {
+	if relY < 0 || relY >= m.editor.body.Height() || relX < 0 {
 		return m
 	}
 
-	backend := textedit.Area(&m.bodyTextarea)
+	backend := textedit.Area(&m.editor.body)
 	// Value() rebuilds the whole body, so read it once and share it.
-	text := m.bodyTextarea.Value()
+	text := m.editor.body.Value()
 	cursor := -1
 	curPos := func() int {
 		if cursor < 0 {
@@ -359,15 +359,15 @@ func (m Model) handleBodyTextareaClick(msg tea.MouseMsg) Model {
 		}
 		return cursor
 	}
-	anchor := m.bodySelection.Anchor
-	if !m.bodySelection.Active() {
+	anchor := m.editor.bodySelection.Anchor
+	if !m.editor.bodySelection.Active() {
 		anchor = curPos()
 	}
 	// Map the click through the visible window so scrolling and wrapped rows
 	// are handled; fall back to the unscrolled mapping if the window is unknown.
-	view := m.bodyView.lookup(&m.bodyTextarea, text)
+	view := m.editor.bodyView.lookup(&m.editor.body, text)
 	pos, ok := textedit.AreaOffsetAt(
-		view, &m.bodyTextarea, text, curPos(), bodyTextareaGutter, relY, relX,
+		view, &m.editor.body, text, curPos(), bodyTextareaGutter, relY, relX,
 	)
 	switch {
 	case ok:
@@ -379,15 +379,15 @@ func (m Model) handleBodyTextareaClick(msg tea.MouseMsg) Model {
 		return m
 	}
 	if msg.Shift {
-		m.bodySelection.SelectRange(anchor, cursor)
+		m.editor.bodySelection.SelectRange(anchor, cursor)
 		return m
 	}
-	m.newTextEditor().Sync(&m.bodySelection, backend)
+	m.newTextEditor().Sync(&m.editor.bodySelection, backend)
 	return m
 }
 
 func (m *Model) positionBodyCursorAtDisplayLine(displayLine, relX int) bool {
-	ta := &m.bodyTextarea
+	ta := &m.editor.body
 	width := ta.Width()
 	if width <= 0 {
 		return false
@@ -414,7 +414,7 @@ func (m *Model) positionBodyCursorAtDisplayLine(displayLine, relX int) bool {
 }
 
 func (m *Model) navigateBodyToLogicalLine(target int) {
-	ta := &m.bodyTextarea
+	ta := &m.editor.body
 	for guard := 0; guard < 4096; guard++ {
 		cur := ta.Line()
 		if cur == target {

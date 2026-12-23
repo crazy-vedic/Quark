@@ -76,7 +76,7 @@ func TestCollectionSettings_OpensWithStoredDefaults(t *testing.T) {
 	}, writer)
 
 	assert.Equal(t, collectionSettingsMode, m.mode)
-	assert.Equal(t, domain.AuthTypeBearer, m.authEditor.authType)
+	assert.Equal(t, domain.AuthTypeBearer, m.editor.auth.authType)
 	require.Len(t, m.collSettings.headers, 2)
 	assert.Equal(t, "Accept", m.collSettings.headers[0].Key, "headers are listed by name")
 	assert.Equal(t, "X-Team", m.collSettings.headers[1].Key)
@@ -88,7 +88,7 @@ func TestCollectionSettings_EmptyCollectionShowsInherit(t *testing.T) {
 		&domain.Collection{ID: "col", Name: "c"},
 		&fakeCollectionDefaults{},
 	)
-	assert.Equal(t, domain.AuthTypeInherit, m.authEditor.authType)
+	assert.Equal(t, domain.AuthTypeInherit, m.editor.auth.authType)
 	assert.Empty(t, m.collSettings.headers)
 }
 
@@ -98,7 +98,7 @@ func TestCollectionSettings_SaveWritesAuthAndHeaders(t *testing.T) {
 
 	m = pressCollKey(t, m, keyRight) // Inherit -> None (Inherit is last in the cycle)
 	m = pressCollKey(t, m, keyRight) // None -> Bearer
-	require.Equal(t, domain.AuthTypeBearer, m.authEditor.authType)
+	require.Equal(t, domain.AuthTypeBearer, m.editor.auth.authType)
 	m = pressCollKey(t, m, keyDown)  // token row
 	m = pressCollKey(t, m, keyEnter) // start editing the token
 	require.True(t, m.collSettings.editing)
@@ -128,7 +128,7 @@ func TestCollectionSettings_NoneIsStoredExplicitly(t *testing.T) {
 	writer := &fakeCollectionDefaults{}
 	m := collectionSettingsModel(t, &domain.Collection{ID: "col", Name: "c"}, writer)
 	m = pressCollKey(t, m, keyRight) // Inherit -> None
-	require.Equal(t, domain.AuthTypeNone, m.authEditor.authType)
+	require.Equal(t, domain.AuthTypeNone, m.editor.auth.authType)
 	m = pressCollKey(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
 
 	require.Len(t, writer.saved, 1)

@@ -252,7 +252,7 @@ func textValueOrPlaceholder(
 
 // viewOptionsEditor renders the options rows inside the request pane.
 func (m Model) viewOptionsEditor(_ int, contentWidth int) string {
-	ed := m.optionsEditor
+	ed := m.editor.options
 	selected := min(max(0, ed.cursor), len(optionRows)-1)
 	var sb strings.Builder
 	sb.WriteString(m.styles.titleStyle.Render("Options"))
@@ -287,14 +287,14 @@ func (m Model) beginOptionsEdit() Model {
 	if m.activeRequest == nil {
 		return m.status("error", "Select a request first")
 	}
-	m.optionsEditor = newOptionsEditor(m.activeRequest)
+	m.editor.options = newOptionsEditor(m.activeRequest)
 	m.styleInputs()
-	m.activeField = optionsField
+	m.editor.field = optionsField
 	return m.clearStatus()
 }
 
 func (m Model) handleOptionsFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if m.optionsEditor.editing {
+	if m.editor.options.editing {
 		return m.handleOptionsFieldEdit(msg)
 	}
 	action, ok := m.resolver.Resolve(keybindings.ModeOptions, 0, msg)
@@ -305,20 +305,20 @@ func (m Model) handleOptionsFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "save":
 		return m.saveOptions()
 	case keybindings.ActionNavigateDown:
-		m.optionsEditor.cursor++
-		m.optionsEditor.clampCursor()
+		m.editor.options.cursor++
+		m.editor.options.clampCursor()
 	case keybindings.ActionNavigateUp:
-		m.optionsEditor.cursor--
-		m.optionsEditor.clampCursor()
+		m.editor.options.cursor--
+		m.editor.options.clampCursor()
 	case "edit":
-		if m.optionsEditor.beginEdit() {
+		if m.editor.options.beginEdit() {
 			return m, textinput.Blink
 		}
-		m.optionsEditor.cycle(1)
+		m.editor.options.cycle(1)
 	case "option_next":
-		m.optionsEditor.cycle(1)
+		m.editor.options.cycle(1)
 	case "option_prev":
-		m.optionsEditor.cycle(-1)
+		m.editor.options.cycle(-1)
 	case keybindings.ActionCancel:
 		return m.cancelActiveFieldEdit(), nil
 	}
@@ -326,9 +326,9 @@ func (m Model) handleOptionsFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handleOptionsFieldEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	sel, input := m.optionsEditor.input(m.optionsEditor.currentRow())
+	sel, input := m.editor.options.input(m.editor.options.currentRow())
 	if input == nil {
-		m.optionsEditor.endEdit()
+		m.editor.options.endEdit()
 		return m, nil
 	}
 	ed := m.newTextEditor()
@@ -341,7 +341,7 @@ func (m Model) handleOptionsFieldEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.ctrlCNoSelection(), nil
 	}
 	if msg.Type == tea.KeyEnter {
-		m.optionsEditor.endEdit()
+		m.editor.options.endEdit()
 		return m, nil
 	}
 	var cmd tea.Cmd
@@ -356,14 +356,14 @@ func (m Model) saveOptions() (tea.Model, tea.Cmd) {
 	if m.activeRequest == nil {
 		return m, nil
 	}
-	opts, err := m.optionsEditor.options()
+	opts, err := m.editor.options.options()
 	if err != nil {
-		m.optionsEditor.err = err.Error()
+		m.editor.options.err = err.Error()
 		return m, nil
 	}
 	m.activeRequest.Options = opts
-	m.activeField = noneField
-	m.optionsEditor = optionsEditor{}
+	m.editor.field = noneField
+	m.editor.options = optionsEditor{}
 	m = m.status("success", "Options updated")
 	return m, saveRequestCmd(m.ctx, m.writer, m.reader, m.activeRequest)
 }

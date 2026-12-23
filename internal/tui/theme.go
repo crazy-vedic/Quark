@@ -70,28 +70,28 @@ func (m Model) useTheme(t theme.Theme) Model {
 
 func (m *Model) styleInputs() {
 	inputs := []*textinput.Model{
-		&m.urlInput, &m.methodInput, &m.searchInput, &m.viewer.find,
+		&m.editor.url, &m.editor.methodInput, &m.searchInput, &m.viewer.find,
 		&m.viewer.filter.input, &m.importName,
 		&m.postmanPath,
 		&m.promptInput, &m.scheduleInput, &m.clientCertHost, &m.clientCertFile,
 		&m.clientCertType, &m.clientCertKeyFile, &m.clientCertCAFile,
 		&m.clientCertPassword, &m.pairs.key, &m.pairs.value,
-		&m.authEditor.tokenInput, &m.authEditor.usernameInput,
-		&m.authEditor.passwordInput, &m.authEditor.apiKeyNameInput,
-		&m.authEditor.apiKeyValueInput, &m.authEditor.authURLInput,
-		&m.authEditor.tokenURLInput, &m.authEditor.clientIDInput,
-		&m.authEditor.clientSecretInput, &m.authEditor.scopeInput,
+		&m.editor.auth.tokenInput, &m.editor.auth.usernameInput,
+		&m.editor.auth.passwordInput, &m.editor.auth.apiKeyNameInput,
+		&m.editor.auth.apiKeyValueInput, &m.editor.auth.authURLInput,
+		&m.editor.auth.tokenURLInput, &m.editor.auth.clientIDInput,
+		&m.editor.auth.clientSecretInput, &m.editor.auth.scopeInput,
 		&m.envEditor.editKey, &m.envEditor.editVal,
-		&m.extract.varInput, &m.extract.srcInput, &m.assert.input,
+		&m.editor.extract.varInput, &m.editor.extract.srcInput, &m.editor.assert.input,
 		&m.ws.input,
-		&m.optionsEditor.timeoutInput, &m.optionsEditor.maxRedirectsInput,
-		&m.optionsEditor.proxyInput,
+		&m.editor.options.timeoutInput, &m.editor.options.maxRedirectsInput,
+		&m.editor.options.proxyInput,
 	}
 	for _, input := range inputs {
 		styleTextInput(input, m.theme)
 	}
 	styleTextarea(&m.importInput, m.theme)
-	styleTextarea(&m.bodyTextarea, m.theme)
+	styleTextarea(&m.editor.body, m.theme)
 }
 
 func styleTextInput(input *textinput.Model, t theme.Theme) {

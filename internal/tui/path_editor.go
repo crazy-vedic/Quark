@@ -29,13 +29,13 @@ func (m Model) beginPathEdit() Model {
 			"This request's stored path params are not valid JSON; refusing to edit and overwrite them",
 		)
 	}
-	names := domain.PathPlaceholders(m.urlInput.Value())
+	names := domain.PathPlaceholders(m.editor.url.Value())
 	pairs := make([]headerPair, 0, len(names))
 	for _, name := range names {
 		pairs = append(pairs, headerPair{Key: name, Value: stored.PathValues[name]})
 	}
 	m.pairs = m.pairs.load(pairs)
-	m.activeField = pathField
+	m.editor.field = pathField
 	return m.clearStatus()
 }
 
@@ -92,7 +92,7 @@ func (m Model) savePath() (Model, tea.Cmd) {
 	}
 	m.activeRequest.Params = stored.String()
 	m.pairs.items = nil
-	m.activeField = noneField
+	m.editor.field = noneField
 	m = m.status("success", "Path params updated")
 	return m, saveRequestCmd(m.ctx, m.writer, m.reader, m.activeRequest)
 }

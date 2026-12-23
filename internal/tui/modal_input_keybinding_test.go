@@ -174,7 +174,7 @@ func TestModalTextInputsAcceptEveryPrintableKeybinding(t *testing.T) {
 // discovers which one(s) receive input in the modal state created by each case.
 func textControls(m *Model) []textControl {
 	controls := []textControl{
-		{name: "url", focused: m.urlInput.Focused, value: m.urlInput.Value},
+		{name: "url", focused: m.editor.url.Focused, value: m.editor.url.Value},
 		{name: "request search", focused: m.searchInput.Focused, value: m.searchInput.Value},
 		{name: "viewer find", focused: m.viewer.find.Focused, value: m.viewer.find.Value},
 		{name: "curl command", focused: m.importInput.Focused, value: m.importInput.Value},
@@ -224,28 +224,28 @@ func textControls(m *Model) []textControl {
 		},
 		{
 			name:    "auth token",
-			focused: m.authEditor.tokenInput.Focused,
-			value:   m.authEditor.tokenInput.Value,
+			focused: m.editor.auth.tokenInput.Focused,
+			value:   m.editor.auth.tokenInput.Value,
 		},
 		{
 			name:    "auth username",
-			focused: m.authEditor.usernameInput.Focused,
-			value:   m.authEditor.usernameInput.Value,
+			focused: m.editor.auth.usernameInput.Focused,
+			value:   m.editor.auth.usernameInput.Value,
 		},
 		{
 			name:    "auth password",
-			focused: m.authEditor.passwordInput.Focused,
-			value:   m.authEditor.passwordInput.Value,
+			focused: m.editor.auth.passwordInput.Focused,
+			value:   m.editor.auth.passwordInput.Value,
 		},
 		{
 			name:    "auth API key name",
-			focused: m.authEditor.apiKeyNameInput.Focused,
-			value:   m.authEditor.apiKeyNameInput.Value,
+			focused: m.editor.auth.apiKeyNameInput.Focused,
+			value:   m.editor.auth.apiKeyNameInput.Value,
 		},
 		{
 			name:    "auth API key value",
-			focused: m.authEditor.apiKeyValueInput.Focused,
-			value:   m.authEditor.apiKeyValueInput.Value,
+			focused: m.editor.auth.apiKeyValueInput.Focused,
+			value:   m.editor.auth.apiKeyValueInput.Value,
 		},
 		{
 			name:    "environment variable name",
@@ -257,7 +257,7 @@ func textControls(m *Model) []textControl {
 			focused: m.envEditor.editVal.Focused,
 			value:   m.envEditor.editVal.Value,
 		},
-		{name: "body editor", focused: m.bodyTextarea.Focused, value: m.bodyTextarea.Value},
+		{name: "body editor", focused: m.editor.body.Focused, value: m.editor.body.Value},
 	}
 	return controls
 }

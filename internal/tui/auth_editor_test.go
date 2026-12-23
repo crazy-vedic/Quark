@@ -42,15 +42,15 @@ func TestAuthEditor_Digest(t *testing.T) {
 func TestAuthEditor_DigestSavesToRequest(t *testing.T) {
 	req := &domain.Request{ID: "req-digest", Method: "GET", URL: "https://example.com"}
 	m := editorTestModel(t, req)
-	m.activeField = authField
-	m.authEditor = newAuthEditor(req)
+	m.editor.field = authField
+	m.editor.auth = newAuthEditor(req)
 	// None -> Bearer -> Basic -> API Key -> Digest.
 	for range 4 {
-		m.authEditor.cycleType(1)
+		m.editor.auth.cycleType(1)
 	}
-	require.Equal(t, domain.AuthTypeDigest, m.authEditor.authType)
-	m.authEditor.usernameInput.SetValue("bob")
-	m.authEditor.passwordInput.SetValue("pw")
+	require.Equal(t, domain.AuthTypeDigest, m.editor.auth.authType)
+	m.editor.auth.usernameInput.SetValue("bob")
+	m.editor.auth.passwordInput.SetValue("pw")
 
 	m = m.finishAuthEdit()
 	assert.Equal(t, domain.AuthTypeDigest, m.activeRequest.AuthType)
@@ -114,18 +114,18 @@ func TestAuthEditor_OAuth2LoadsAndRedactsSecret(t *testing.T) {
 func TestAuthEditor_OAuth2SavesConfigPerGrant(t *testing.T) {
 	req := &domain.Request{ID: "req-oauth", Method: "GET", URL: "https://example.com"}
 	m := editorTestModel(t, req)
-	m.activeField = authField
-	m.authEditor = newAuthEditor(req)
+	m.editor.field = authField
+	m.editor.auth = newAuthEditor(req)
 	// None -> Bearer -> Basic -> API Key -> Digest -> Client Credentials.
 	for range 5 {
-		m.authEditor.cycleType(1)
+		m.editor.auth.cycleType(1)
 	}
-	require.Equal(t, domain.AuthTypeOAuth2ClientCredentials, m.authEditor.authType)
-	m.authEditor.tokenURLInput.SetValue("https://auth.example.test/token")
-	m.authEditor.clientIDInput.SetValue("app")
-	m.authEditor.clientSecretInput.SetValue("s3cret")
-	m.authEditor.scopeInput.SetValue("read")
-	m.authEditor.authURLInput.SetValue("https://ignored.example.test/authorize")
+	require.Equal(t, domain.AuthTypeOAuth2ClientCredentials, m.editor.auth.authType)
+	m.editor.auth.tokenURLInput.SetValue("https://auth.example.test/token")
+	m.editor.auth.clientIDInput.SetValue("app")
+	m.editor.auth.clientSecretInput.SetValue("s3cret")
+	m.editor.auth.scopeInput.SetValue("read")
+	m.editor.auth.authURLInput.SetValue("https://ignored.example.test/authorize")
 
 	m = m.finishAuthEdit()
 	assert.Equal(t, domain.AuthTypeOAuth2ClientCredentials, m.activeRequest.AuthType)
@@ -141,12 +141,12 @@ func TestAuthEditor_OAuth2SavesConfigPerGrant(t *testing.T) {
 func TestAuthEditor_OAuth2AuthCodeKeepsAuthURL(t *testing.T) {
 	req := &domain.Request{ID: "req-oauth-ac", Method: "GET", URL: "https://example.com"}
 	m := editorTestModel(t, req)
-	m.activeField = authField
-	m.authEditor = newAuthEditor(req)
-	m.authEditor.authType = domain.AuthTypeOAuth2AuthorizationCode
-	m.authEditor.authURLInput.SetValue("https://auth.example.test/authorize")
-	m.authEditor.tokenURLInput.SetValue("https://auth.example.test/token")
-	m.authEditor.clientIDInput.SetValue("app")
+	m.editor.field = authField
+	m.editor.auth = newAuthEditor(req)
+	m.editor.auth.authType = domain.AuthTypeOAuth2AuthorizationCode
+	m.editor.auth.authURLInput.SetValue("https://auth.example.test/authorize")
+	m.editor.auth.tokenURLInput.SetValue("https://auth.example.test/token")
+	m.editor.auth.clientIDInput.SetValue("app")
 
 	m = m.finishAuthEdit()
 	cfg, err := domain.ParseAuthConfig(m.activeRequest.AuthConfig)

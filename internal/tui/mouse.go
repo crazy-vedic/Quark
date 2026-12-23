@@ -41,17 +41,17 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		case sidebarPane:
 			return m.handleSidebarWheel(msg)
 		case requestPane:
-			if m.activeField == bodyField && m.requestBodyTextRect(layout).contains(msg.X, msg.Y) {
+			if m.editor.field == bodyField && m.requestBodyTextRect(layout).contains(msg.X, msg.Y) {
 				var cmd tea.Cmd
-				m.bodyTextarea, cmd = m.bodyTextarea.Update(msg)
+				m.editor.body, cmd = m.editor.body.Update(msg)
 				return m, cmd
 			}
-			if m.activeField == noneField &&
+			if m.editor.field == noneField &&
 				m.requestBodyPreviewRect(layout).contains(msg.X, msg.Y) {
 				timingSpan := m.timing.Track("tui.handle_request_wheel")
 				defer timingSpan.Done()
-				m.requestText.SetDebugLog(m.debugLog, "request")
-				m.requestText.SetTiming(m.timing)
+				m.editor.preview.SetDebugLog(m.debugLog, "request")
+				m.editor.preview.SetTiming(m.timing)
 				m.setRequestTextContent(timingSpan)
 				r := m.requestBodyPreviewRect(layout)
 				delta := 0
@@ -62,7 +62,7 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 					delta = -3
 				}
 				if delta != 0 {
-					m.requestText.Scroll(
+					m.editor.preview.Scroll(
 						delta,
 						max(1, r.right-r.left+1),
 						max(1, r.bottom-r.top+1),
@@ -99,7 +99,7 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	// click sequence intact instead of resetting it here.
 	textClick := pane == requestPane &&
 		m.requestPaneChromeRects(layout).urlLine.contains(msg.X, msg.Y)
-	if pane == requestPane && m.activeField == noneField {
+	if pane == requestPane && m.editor.field == noneField {
 		r := m.requestBodyPreviewRect(layout)
 		if r.contains(msg.X, msg.Y) {
 			textClick = true
@@ -144,7 +144,7 @@ func (m Model) handleShiftClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if pane, ok := layout.paneAt(msg.X, msg.Y); !ok || pane != requestPane {
 		return m, nil
 	}
-	switch m.activeField {
+	switch m.editor.field {
 	case urlField:
 		if m.requestPaneChromeRects(layout).urlLine.contains(msg.X, msg.Y) {
 			return m.handleURLLineClick(msg)
@@ -154,12 +154,12 @@ func (m Model) handleShiftClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			return m.handleHeaderEditClick(msg)
 		}
 	case authField:
-		if m.authEditor.editing {
+		if m.editor.auth.editing {
 			return m.handleAuthEditClick(msg)
 		}
 	case bodyField:
 		ll := m.requestPaneLineLayout(layout)
-		if msg.Y >= ll.editorContentY && msg.Y < ll.editorContentY+m.bodyTextarea.Height() {
+		if msg.Y >= ll.editorContentY && msg.Y < ll.editorContentY+m.editor.body.Height() {
 			return m.handleBodyTextareaClick(msg), nil
 		}
 	}
@@ -197,7 +197,7 @@ func (m Model) handleViewerMouse(msg tea.MouseMsg) Model {
 }
 
 func (m Model) requestBodyTextRect(layout normalLayout) layoutRect {
-	if m.activeField != bodyField {
+	if m.editor.field != bodyField {
 		return layoutRect{left: 1, top: 1, right: 0, bottom: 0}
 	}
 	ll := m.requestPaneLineLayout(layout)
@@ -205,13 +205,13 @@ func (m Model) requestBodyTextRect(layout normalLayout) layoutRect {
 	return layoutRect{
 		left:   left,
 		top:    ll.editorContentY,
-		right:  left + max(1, m.bodyTextarea.Width()) - 1,
-		bottom: ll.editorContentY + max(1, m.bodyTextarea.Height()) - 1,
+		right:  left + max(1, m.editor.body.Width()) - 1,
+		bottom: ll.editorContentY + max(1, m.editor.body.Height()) - 1,
 	}
 }
 
 func (m Model) requestBodyPreviewRect(layout normalLayout) layoutRect {
-	if m.activeField != noneField || m.activeRequest == nil {
+	if m.editor.field != noneField || m.activeRequest == nil {
 		return layoutRect{left: 1, top: 1, right: 0, bottom: 0}
 	}
 	ll := m.requestPaneLineLayout(layout)
@@ -227,7 +227,7 @@ func (m Model) requestBodyPreviewRect(layout normalLayout) layoutRect {
 func (m Model) handleResponseClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	layout := m.currentLayout()
 	m.focus = responsePane
-	m.activeField = noneField
+	m.editor.field = noneField
 
 	if m.selectedExecution() == nil && m.response.result == nil {
 		return m, nil
@@ -259,7 +259,7 @@ func (m Model) handleResponseWheel(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			fmt.Sprintf("x=%d y=%d button=%d", msg.X, msg.Y, msg.Button))
 	}()
 	m.focus = responsePane
-	m.activeField = noneField
+	m.editor.field = noneField
 	layout := m.currentLayout()
 	textRect := m.responseTextRect(layout)
 	if !textRect.contains(msg.X, msg.Y) && len(m.response.executions) > 1 {
@@ -392,7 +392,7 @@ func (m Model) handleRequestClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 
 	// While the method is being typed, clicks on the badge keep the input open
 	// and clicks anywhere else cancel the edit, as Esc does.
-	if m.activeField == methodField {
+	if m.editor.field == methodField {
 		if chrome.methodBadge.contains(msg.X, msg.Y) {
 			return m, nil
 		}
@@ -408,7 +408,7 @@ func (m Model) handleRequestClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m.handleURLLineClick(msg)
 	}
 
-	switch m.activeField {
+	switch m.editor.field {
 	case headersField, paramsField, pathField, bodyFormField:
 		if m.pairs.editing {
 			return m.handleHeaderEditClick(msg)
@@ -418,7 +418,7 @@ func (m Model) handleRequestClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m.handleAuthEditClick(msg)
 	case bodyField:
 		ll := m.requestPaneLineLayout(layout)
-		if msg.Y >= ll.editorContentY && msg.Y < ll.editorContentY+m.bodyTextarea.Height() {
+		if msg.Y >= ll.editorContentY && msg.Y < ll.editorContentY+m.editor.body.Height() {
 			return m.handleBodyTextareaClick(msg), nil
 		}
 	}

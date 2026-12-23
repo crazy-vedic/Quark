@@ -221,7 +221,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// The labels were placed for the old size.
 			m = m.closeJumpMode()
 		}
-		if m.activeField == bodyField {
+		if m.editor.field == bodyField {
 			m = m.resizeBodyTextarea()
 		}
 		if m.mode == importMode && m.importPreview == nil {
@@ -240,7 +240,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.mode == jumpMode {
 			m = m.closeJumpMode()
 		}
-		if m.activeField == bodyField {
+		if m.editor.field == bodyField {
 			m = m.resizeBodyTextarea()
 		}
 		if m.mode == importMode && m.importPreview == nil {
@@ -330,7 +330,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		// A terminal paste in normal mode has no field to receive it. Its text
 		// must not be read as shortcuts such as q, so it is dropped here.
-		if msg.Paste && m.activeField == noneField && m.mode == normalMode {
+		if msg.Paste && m.editor.field == noneField && m.mode == normalMode {
 			if isCurlCommand(string(msg.Runes)) {
 				return m.openCurlReplaceFromPaste(string(msg.Runes)), nil
 			}
@@ -529,14 +529,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	}
 	// Delegate to active inline fields for non-key messages (cursor blink, etc.).
-	if m.activeField == urlField {
+	if m.editor.field == urlField {
 		var cmd tea.Cmd
-		m.urlInput, cmd = m.urlInput.Update(msg)
+		m.editor.url, cmd = m.editor.url.Update(msg)
 		return m, cmd
 	}
-	if m.activeField == methodField {
+	if m.editor.field == methodField {
 		var cmd tea.Cmd
-		m.methodInput, cmd = m.methodInput.Update(msg)
+		m.editor.methodInput, cmd = m.editor.methodInput.Update(msg)
 		return m, cmd
 	}
 	if m.mode == importMode && m.importPreview == nil {
@@ -544,52 +544,52 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.importInput, cmd = m.importInput.Update(msg)
 		return m, cmd
 	}
-	if m.activeField == bodyField {
+	if m.editor.field == bodyField {
 		var cmd tea.Cmd
-		m.bodyTextarea, cmd = m.bodyTextarea.Update(msg)
-		m.newTextEditor().Sync(&m.bodySelection, textedit.Area(&m.bodyTextarea))
+		m.editor.body, cmd = m.editor.body.Update(msg)
+		m.newTextEditor().Sync(&m.editor.bodySelection, textedit.Area(&m.editor.body))
 		return m, cmd
 	}
-	if m.activeField == authField {
-		if !m.authEditor.editing {
+	if m.editor.field == authField {
+		if !m.editor.auth.editing {
 			return m, nil
 		}
 		var cmd tea.Cmd
-		switch m.authEditor.currentRow() {
+		switch m.editor.auth.currentRow() {
 		case authRowToken:
-			m.authEditor.tokenInput, cmd = m.authEditor.tokenInput.Update(msg)
+			m.editor.auth.tokenInput, cmd = m.editor.auth.tokenInput.Update(msg)
 		case authRowUsername:
-			m.authEditor.usernameInput, cmd = m.authEditor.usernameInput.Update(msg)
+			m.editor.auth.usernameInput, cmd = m.editor.auth.usernameInput.Update(msg)
 		case authRowPassword:
-			m.authEditor.passwordInput, cmd = m.authEditor.passwordInput.Update(msg)
+			m.editor.auth.passwordInput, cmd = m.editor.auth.passwordInput.Update(msg)
 		case authRowAPIKeyName:
-			m.authEditor.apiKeyNameInput, cmd = m.authEditor.apiKeyNameInput.Update(msg)
+			m.editor.auth.apiKeyNameInput, cmd = m.editor.auth.apiKeyNameInput.Update(msg)
 		case authRowAPIKeyValue:
-			m.authEditor.apiKeyValueInput, cmd = m.authEditor.apiKeyValueInput.Update(msg)
+			m.editor.auth.apiKeyValueInput, cmd = m.editor.auth.apiKeyValueInput.Update(msg)
 		case authRowAuthURL:
-			m.authEditor.authURLInput, cmd = m.authEditor.authURLInput.Update(msg)
+			m.editor.auth.authURLInput, cmd = m.editor.auth.authURLInput.Update(msg)
 		case authRowTokenURL:
-			m.authEditor.tokenURLInput, cmd = m.authEditor.tokenURLInput.Update(msg)
+			m.editor.auth.tokenURLInput, cmd = m.editor.auth.tokenURLInput.Update(msg)
 		case authRowClientID:
-			m.authEditor.clientIDInput, cmd = m.authEditor.clientIDInput.Update(msg)
+			m.editor.auth.clientIDInput, cmd = m.editor.auth.clientIDInput.Update(msg)
 		case authRowClientSecret:
-			m.authEditor.clientSecretInput, cmd = m.authEditor.clientSecretInput.Update(msg)
+			m.editor.auth.clientSecretInput, cmd = m.editor.auth.clientSecretInput.Update(msg)
 		case authRowScope:
-			m.authEditor.scopeInput, cmd = m.authEditor.scopeInput.Update(msg)
+			m.editor.auth.scopeInput, cmd = m.editor.auth.scopeInput.Update(msg)
 		}
 		return m, cmd
 	}
-	if m.activeField == assertField && m.assert.editing {
+	if m.editor.field == assertField && m.editor.assert.editing {
 		var cmd tea.Cmd
-		m.assert.input, cmd = m.assert.input.Update(msg)
+		m.editor.assert.input, cmd = m.editor.assert.input.Update(msg)
 		return m, cmd
 	}
-	if m.activeField == extractField && m.extract.editing {
+	if m.editor.field == extractField && m.editor.extract.editing {
 		var cmd tea.Cmd
-		if m.extract.varInput.Focused() {
-			m.extract.varInput, cmd = m.extract.varInput.Update(msg)
+		if m.editor.extract.varInput.Focused() {
+			m.editor.extract.varInput, cmd = m.editor.extract.varInput.Update(msg)
 		} else {
-			m.extract.srcInput, cmd = m.extract.srcInput.Update(msg)
+			m.editor.extract.srcInput, cmd = m.editor.extract.srcInput.Update(msg)
 		}
 		return m, cmd
 	}
@@ -634,13 +634,13 @@ func (m Model) handleEsc() Model {
 		m.loading = false
 	}
 	// Esc closes one open rule row and keeps the rule list.
-	if m.activeField == extractField && m.extract.editing {
+	if m.editor.field == extractField && m.editor.extract.editing {
 		return m.cancelExtractRuleEdit()
 	}
-	if m.activeField == assertField && m.assert.editing {
+	if m.editor.field == assertField && m.editor.assert.editing {
 		return m.cancelAssertRowEdit()
 	}
-	if m.activeField == scriptField {
+	if m.editor.field == scriptField {
 		return m.cancelScriptEdit()
 	}
 	// Blur active inline field and revert changes.
@@ -662,7 +662,7 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	// When any inline field is active, all keys go directly to the request handler.
 	// This prevents 'q', '/', '?' etc. from firing global shortcuts mid-edit.
-	if m.activeField != noneField {
+	if m.editor.field != noneField {
 		return m.handleRequestKey("", msg)
 	}
 
@@ -677,9 +677,9 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.handleResponseAction("history_prev", timingSpan)
 		}
 	}
-	if m.focus == requestPane && m.activeField == noneField && isVerticalScrollKey(msg) {
-		m.requestText.SetDebugLog(m.debugLog, "request")
-		m.requestText.SetTiming(m.timing)
+	if m.focus == requestPane && m.editor.field == noneField && isVerticalScrollKey(msg) {
+		m.editor.preview.SetDebugLog(m.debugLog, "request")
+		m.editor.preview.SetTiming(m.timing)
 		m.setRequestTextContent(timingSpan)
 		r := m.requestBodyPreviewRect(m.currentLayout())
 		if r.right >= r.left && r.bottom >= r.top {
@@ -690,7 +690,7 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if msg.Type == tea.KeyPgUp || msg.Type == tea.KeyPgDown {
 				delta *= max(1, r.bottom-r.top)
 			}
-			m.requestText.Scroll(
+			m.editor.preview.Scroll(
 				delta,
 				max(1, r.right-r.left+1),
 				max(1, r.bottom-r.top+1),
@@ -743,22 +743,22 @@ func (m Model) dispatchNormalAction(action string) (tea.Model, tea.Cmd) {
 		return m.openSearch()
 	case keybindings.ActionFocusSidebar:
 		m.focus = sidebarPane
-		m.activeField = noneField
+		m.editor.field = noneField
 		return m, nil
 	case keybindings.ActionFocusRequest:
 		m.focus = requestPane
 		return m, nil
 	case keybindings.ActionFocusResponse:
 		m.focus = responsePane
-		m.activeField = noneField
+		m.editor.field = noneField
 		return m, nil
 	case "pane_next":
 		m.focus = (m.focus + 1) % 3
-		m.activeField = noneField
+		m.editor.field = noneField
 		return m, nil
 	case "pane_prev":
 		m.focus = (m.focus + 2) % 3
-		m.activeField = noneField
+		m.editor.field = noneField
 		return m, nil
 	case keybindings.ActionJumpMode:
 		return m.openJumpMode(), nil
@@ -983,7 +983,7 @@ func (m Model) retryableRawRequest() (*domain.Request, error) {
 
 func (m Model) handleRequestKey(_ string, msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// Inline field routing — when active, all keys go to the field.
-	switch m.activeField {
+	switch m.editor.field {
 	case urlField:
 		// A pasted curl command (single- or multi-line) is handed to the
 		// parser instead of being inserted into the single-line field. The
@@ -993,8 +993,8 @@ func (m Model) handleRequestKey(_ string, msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.openCurlReplaceFromPaste(text), nil
 		}
 		ed := m.newTextEditor()
-		b := textedit.Input(&m.urlInput)
-		if cmd, handled := ed.HandleKey(&m.urlSelection, b, msg); handled {
+		b := textedit.Input(&m.editor.url)
+		if cmd, handled := ed.HandleKey(&m.editor.urlSelection, b, msg); handled {
 			return m, cmd
 		}
 		if m.textKeys().Copy.Match(msg.String()) {
@@ -1002,19 +1002,19 @@ func (m Model) handleRequestKey(_ string, msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.ctrlCNoSelection(), nil
 		}
 		if msg.Type == tea.KeyTab {
-			if suggestion := m.urlSuggestion(m.urlInput.Value()); suggestion != "" {
-				m.urlInput.SetValue(suggestion)
-				m.urlInput.SetCursor(len([]rune(suggestion)))
-				m.urlSelection.Collapse(len([]rune(suggestion)))
+			if suggestion := m.urlSuggestion(m.editor.url.Value()); suggestion != "" {
+				m.editor.url.SetValue(suggestion)
+				m.editor.url.SetCursor(len([]rune(suggestion)))
+				m.editor.urlSelection.Collapse(len([]rune(suggestion)))
 				return m, nil
 			}
 		}
 		var cmd tea.Cmd
-		m.urlInput, cmd = m.urlInput.Update(msg)
-		ed.Sync(&m.urlSelection, b)
+		m.editor.url, cmd = m.editor.url.Update(msg)
+		ed.Sync(&m.editor.urlSelection, b)
 		if msg.Type == tea.KeyEnter {
-			if isCurlCommand(m.urlInput.Value()) {
-				return m.openCurlReplace(m.urlInput.Value()), nil
+			if isCurlCommand(m.editor.url.Value()) {
+				return m.openCurlReplace(m.editor.url.Value()), nil
 			}
 			return m.finishURLEdit()
 		}
@@ -1024,16 +1024,16 @@ func (m Model) handleRequestKey(_ string, msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.finishMethodEdit()
 		}
 		ed := m.newTextEditor()
-		b := textedit.Input(&m.methodInput)
-		if cmd, handled := ed.HandleKey(&m.methodSelection, b, msg); handled {
+		b := textedit.Input(&m.editor.methodInput)
+		if cmd, handled := ed.HandleKey(&m.editor.methodSelection, b, msg); handled {
 			return m, cmd
 		}
 		if m.textKeys().Copy.Match(msg.String()) {
 			return m.ctrlCNoSelection(), nil
 		}
 		var cmd tea.Cmd
-		m.methodInput, cmd = m.methodInput.Update(msg)
-		ed.Sync(&m.methodSelection, b)
+		m.editor.methodInput, cmd = m.editor.methodInput.Update(msg)
+		ed.Sync(&m.editor.methodSelection, b)
 		return m, cmd
 	case bodyField:
 		return m.handleBodyFieldKey(msg)
@@ -1636,8 +1636,8 @@ func (m Model) openCurlImport() Model {
 	m.importInput.SetWidth(max(20, min(m.width-12, 100)))
 	m.importInput.SetHeight(max(6, min(m.height/3, 14)))
 	m.importInput.Focus()
-	m.activeField = noneField
-	m.urlInput.Blur()
+	m.editor.field = noneField
+	m.editor.url.Blur()
 	m.debugCurl("open input modal")
 	return m
 }
@@ -1651,8 +1651,8 @@ func (m Model) closeImport() Model {
 	m.importInput.SetValue("")
 	m.importInput.Blur()
 	m.importName.Blur()
-	m.activeField = noneField
-	m.urlInput.Blur()
+	m.editor.field = noneField
+	m.editor.url.Blur()
 	return m
 }
 
@@ -2273,7 +2273,7 @@ func (m Model) handleHTTPErr(msg httpErrMsg) (tea.Model, tea.Cmd) {
 
 func (m Model) handleBodyFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	ed := m.newTextEditor()
-	b := textedit.Area(&m.bodyTextarea)
+	b := textedit.Area(&m.editor.body)
 
 	// Body actions come first: Enter saves and Ctrl+J inserts a newline. The
 	// editor would otherwise take Enter as a plain newline.
@@ -2281,17 +2281,17 @@ func (m Model) handleBodyFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		switch action {
 		case "save":
 			saved, cmd := m.saveBody()
-			m.newTextEditor().Sync(&saved.bodySelection, textedit.Area(&saved.bodyTextarea))
+			m.newTextEditor().Sync(&saved.editor.bodySelection, textedit.Area(&saved.editor.body))
 			return saved, cmd
 		case "insert_newline":
-			ed.InsertText(&m.bodySelection, b, "\n")
+			ed.InsertText(&m.editor.bodySelection, b, "\n")
 			return m, nil
 		case keybindings.ActionBodyExternalEditor:
 			return m.openBodyInExternalEditor()
 		}
 	}
 
-	if cmd, handled := ed.HandleKey(&m.bodySelection, b, msg); handled {
+	if cmd, handled := ed.HandleKey(&m.editor.bodySelection, b, msg); handled {
 		return m, cmd
 	}
 	if m.textKeys().Copy.Match(msg.String()) {
@@ -2300,8 +2300,8 @@ func (m Model) handleBodyFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	var cmd tea.Cmd
-	m.bodyTextarea, cmd = m.bodyTextarea.Update(msg)
-	ed.Sync(&m.bodySelection, b)
+	m.editor.body, cmd = m.editor.body.Update(msg)
+	ed.Sync(&m.editor.bodySelection, b)
 	return m, cmd
 }
 
@@ -2312,7 +2312,7 @@ func (m Model) saveBody() (Model, tea.Cmd) {
 	// Pretty-print a valid JSON body in the editor when json_on_save is set.
 	// Malformed JSON and {{placeholders}} are stored exactly as typed; they are
 	// only validated (if at all) when the request is sent.
-	body := m.bodyTextarea.Value()
+	body := m.editor.body.Value()
 	if m.cfg.Format.JSONOnSave && requestBodyType(m.activeRequest) != domain.BodyTypeGraphQL &&
 		isJSONContentType(requestContentType(m.activeRequest)) {
 		var pretty bytes.Buffer
@@ -2320,13 +2320,13 @@ func (m Model) saveBody() (Model, tea.Cmd) {
 			body = pretty.String()
 		}
 	}
-	m.bodyTextarea.SetValue(body)
+	m.editor.body.SetValue(body)
 	m = m.finishBodyEdit()
 	return m, saveRequestCmd(m.ctx, m.writer, m.reader, m.activeRequest)
 }
 
 func (m Model) handleAuthFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if m.authEditor.editing {
+	if m.editor.auth.editing {
 		return m.handleAuthFieldEdit(msg)
 	}
 
@@ -2335,40 +2335,40 @@ func (m Model) handleAuthFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "save":
 			return m.saveAuth()
 		case keybindings.ActionNavigateDown:
-			m.authEditor.cursor++
-			m.authEditor.clampCursor()
+			m.editor.auth.cursor++
+			m.editor.auth.clampCursor()
 			return m, nil
 		case keybindings.ActionNavigateUp:
-			m.authEditor.cursor--
-			m.authEditor.clampCursor()
+			m.editor.auth.cursor--
+			m.editor.auth.clampCursor()
 			return m, nil
 		case "edit":
-			switch m.authEditor.currentRow() {
+			switch m.editor.auth.currentRow() {
 			case authRowType:
-				m.authEditor.cycleType(1)
+				m.editor.auth.cycleType(1)
 			case authRowAPIKeyIn:
-				m.authEditor.cycleAPIKeyIn(1)
+				m.editor.auth.cycleAPIKeyIn(1)
 			default:
-				m.authEditor.beginEdit()
-				if m.authEditor.editing {
+				m.editor.auth.beginEdit()
+				if m.editor.auth.editing {
 					return m, textinput.Blink
 				}
 			}
 			return m, nil
 		case "option_next":
-			switch m.authEditor.currentRow() {
+			switch m.editor.auth.currentRow() {
 			case authRowType:
-				m.authEditor.cycleType(1)
+				m.editor.auth.cycleType(1)
 			case authRowAPIKeyIn:
-				m.authEditor.cycleAPIKeyIn(1)
+				m.editor.auth.cycleAPIKeyIn(1)
 			}
 			return m, nil
 		case "option_prev":
-			switch m.authEditor.currentRow() {
+			switch m.editor.auth.currentRow() {
 			case authRowType:
-				m.authEditor.cycleType(-1)
+				m.editor.auth.cycleType(-1)
 			case authRowAPIKeyIn:
-				m.authEditor.cycleAPIKeyIn(-1)
+				m.editor.auth.cycleAPIKeyIn(-1)
 			}
 			return m, nil
 		}
@@ -2377,7 +2377,7 @@ func (m Model) handleAuthFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handleAuthFieldEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	sel, input := m.authEditor.activeInput(m.authEditor.currentRow())
+	sel, input := m.editor.auth.activeInput(m.editor.auth.currentRow())
 	if input == nil {
 		return m, nil
 	}
@@ -2394,7 +2394,7 @@ func (m Model) handleAuthFieldEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if msg.Type == tea.KeyEnter {
-		m.authEditor.endEdit()
+		m.editor.auth.endEdit()
 		return m, nil
 	}
 	var cmd tea.Cmd
@@ -2462,12 +2462,12 @@ func (m Model) handleHeaderFieldEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.ctrlCNoSelection(), nil
 	}
 
-	if msg.Type == tea.KeyTab && m.activeField == pathField {
+	if msg.Type == tea.KeyTab && m.editor.field == pathField {
 		// The placeholder name is fixed: only the value can be edited.
 		return m, nil
 	}
 	if msg.Type == tea.KeyTab &&
-		(m.activeField == paramsField || m.activeField == bodyFormField) {
+		(m.editor.field == paramsField || m.editor.field == bodyFormField) {
 		// Query params and form fields have no name/value suggestions: Tab only switches field.
 		m.pairs.switchInput()
 		return m, nil
@@ -2524,7 +2524,7 @@ func (m Model) saveHeaders() (Model, tea.Cmd) {
 	}
 	m.activeRequest.Headers = string(headersJSON)
 	m.pairs.items = nil
-	m.activeField = noneField
+	m.editor.field = noneField
 	m = m.status("success", "Headers updated")
 	return m, saveRequestCmd(m.ctx, m.writer, m.reader, m.activeRequest)
 }
@@ -2777,7 +2777,7 @@ func (m Model) handleCollectionPromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				req := &domain.Request{
 					CollectionID: m.promptTargetID,
 					Name:         val,
-					Method:       m.method,
+					Method:       m.editor.method,
 					URL:          "",
 					Headers:      "{}",
 					Body:         "",

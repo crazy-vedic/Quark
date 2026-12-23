@@ -31,9 +31,7 @@ func (m Model) clearStatus() Model {
 
 func (m Model) beginURLEdit() (Model, tea.Cmd) {
 	m = m.leavePastRun()
-	m.preEditURL = m.urlInput.Value()
-	m.activeField = urlField
-	m.urlInput.Focus()
+	m.editor = m.editor.beginURL()
 	return m, textinput.Blink
 }
 
@@ -57,11 +55,7 @@ func (m Model) beginBodyEdit() Model {
 		}
 		text = domain.GraphQLEditorText(graphQL)
 	}
-	m.preEditBody = text
-	m.bodyTextarea.SetValue(text)
-	m.bodyTextarea.Focus()
-	m.bodySelection.Collapse(0)
-	m.activeField = bodyField
+	m.editor = m.editor.beginBody(text)
 	m = m.clearStatus()
 	return m.resizeBodyTextarea()
 }
@@ -71,9 +65,9 @@ func (m Model) beginAuthEdit() Model {
 	if m.activeRequest == nil {
 		return m.status("error", "Select a request first")
 	}
-	m.authEditor = newAuthEditor(m.activeRequest)
+	m.editor.auth = newAuthEditor(m.activeRequest)
 	m.styleInputs()
-	m.activeField = authField
+	m.editor.field = authField
 	return m.clearStatus()
 }
 
@@ -90,7 +84,7 @@ func (m Model) beginHeadersEdit() Model {
 	}
 	m.pairs = m.pairs.load(parseHeadersJSON(m.activeRequest.Headers))
 	m.pairs.cookies = false
-	m.activeField = headersField
+	m.editor.field = headersField
 	return m.clearStatus()
 }
 
@@ -102,7 +96,7 @@ func (m Model) beginHeaderPairEdit(pair headerPair) (Model, tea.Cmd) {
 func (m Model) finishHeaderPairEdit() Model {
 	if prev, ok := m.pairs.selected(); ok {
 		key := m.pairs.key.Value()
-		if m.activeField == pathField {
+		if m.editor.field == pathField {
 			// A path placeholder's name comes from the URL and cannot be renamed here.
 			key = prev.Key
 		}
@@ -114,54 +108,27 @@ func (m Model) finishHeaderPairEdit() Model {
 		}
 	}
 	m.pairs = m.pairs.endEdit()
-	if m.activeField == paramsField {
+	if m.editor.field == paramsField {
 		m = m.syncParamsURL()
 	}
 	return m
 }
 
+// cancelActiveFieldEdit closes the open field and drops its changes.
 func (m Model) cancelActiveFieldEdit() Model {
-	switch m.activeField {
-	case urlField:
-		m.activeField = noneField
-		m.urlInput.SetValue(m.preEditURL)
-		m.urlInput.Blur()
-		m.urlSelection.Collapse(0)
-	case methodField:
-		m.activeField = noneField
-		m.methodInput.Blur()
-		m.methodSelection.Collapse(0)
-	case bodyField:
-		m.activeField = noneField
-		m.bodyTextarea.Blur()
-		m.bodyTextarea.SetValue(m.preEditBody)
-		m.bodySelection.Collapse(0)
-	case authField:
-		m.activeField = noneField
-		m.authEditor = authEditor{}
-	case optionsField:
-		m.activeField = noneField
-		m.optionsEditor.endEdit()
-		m.optionsEditor = optionsEditor{}
-	case extractField:
-		m.activeField = noneField
-		m.extract = extractEditor{}
-	case scriptField:
-		m.activeField = noneField
-		m.scripts = scriptEditor{}
-	case assertField:
-		m.activeField = noneField
-		m.assert = assertEditor{}
+	switch m.editor.field {
 	case headersField, paramsField, pathField, bodyFormField:
-		if m.activeField == paramsField {
-			m.urlInput.SetValue(m.preEditURL)
+		if m.editor.field == paramsField {
+			m.editor.url.SetValue(m.editor.urlBefore)
 		}
-		m.activeField = noneField
+		m.editor.field = noneField
 		m.pairs = m.pairs.endEdit()
 		m.pairs.items = nil
 		m.pairs.cookies = false
 		m.pairs.keySelection.Collapse(0)
 		m.pairs.valueSelection.Collapse(0)
+	default:
+		m.editor = m.editor.cancel()
 	}
 	return m
 }
@@ -170,29 +137,29 @@ func (m Model) cancelActiveFieldEdit() Model {
 // the change to the active request. Returns a save command when there is a
 // saved active request to update.
 func (m Model) cycleMethod(cycle func(string) string) (Model, tea.Cmd) {
-	m.method = cycle(m.method)
+	m.editor.method = cycle(m.editor.method)
 	if m.activeRequest == nil {
 		return m, nil
 	}
-	m.activeRequest.Method = m.method
+	m.activeRequest.Method = m.editor.method
 	return m, saveRequestCmd(m.ctx, m.writer, m.reader, m.activeRequest)
 }
 
 // finishURLEdit commits the edited URL to the active request and persists it.
 // Returns a save command when there is a saved active request to update.
 func (m Model) finishURLEdit() (Model, tea.Cmd) {
-	m.activeField = noneField
-	m.urlInput.Blur()
-	m.urlSelection.Collapse(0)
+	m.editor.field = noneField
+	m.editor.url.Blur()
+	m.editor.urlSelection.Collapse(0)
 	if m.activeRequest == nil {
 		return m, nil
 	}
-	m.activeRequest.URL = strings.TrimSpace(m.urlInput.Value())
+	m.activeRequest.URL = strings.TrimSpace(m.editor.url.Value())
 	return m, saveRequestCmd(m.ctx, m.writer, m.reader, m.activeRequest)
 }
 
 func (m Model) finishBodyEdit() Model {
-	body := m.bodyTextarea.Value()
+	body := m.editor.body.Value()
 	statusMsg := "Body updated"
 
 	if requestBodyType(m.activeRequest) == domain.BodyTypeGraphQL {
@@ -202,8 +169,8 @@ func (m Model) finishBodyEdit() Model {
 			return m.status("error", "Could not save GraphQL body: "+err.Error())
 		}
 		m.activeRequest.Body = stored
-		m.bodyTextarea.Blur()
-		m.activeField = noneField
+		m.editor.body.Blur()
+		m.editor.field = noneField
 		return m.status("success", statusMsg)
 	}
 
@@ -216,20 +183,20 @@ func (m Model) finishBodyEdit() Model {
 	}
 
 	m.activeRequest.Body = body
-	m.bodyTextarea.Blur()
-	m.activeField = noneField
+	m.editor.body.Blur()
+	m.editor.field = noneField
 	return m.status("success", statusMsg)
 }
 
 func (m Model) finishAuthEdit() Model {
-	m.activeRequest.AuthType = m.authEditor.authType
-	if m.authEditor.authType == domain.AuthTypeNone {
+	m.activeRequest.AuthType = m.editor.auth.authType
+	if m.editor.auth.authType == domain.AuthTypeNone {
 		m.activeRequest.AuthConfig = "{}"
 	} else {
-		m.activeRequest.AuthConfig = marshalAuthConfig(m.authEditor.config())
+		m.activeRequest.AuthConfig = marshalAuthConfig(m.editor.auth.config())
 	}
-	m.activeField = noneField
-	m.authEditor = authEditor{}
+	m.editor.field = noneField
+	m.editor.auth = authEditor{}
 	return m.status("success", "Auth updated")
 }
 

@@ -13,12 +13,12 @@ func TestScriptEditorStashesTheShownPhase(t *testing.T) {
 	assert.Equal(t, "new pre", e.pre)
 	assert.Equal(t, "old post", e.post)
 
-	m := Model{scripts: e}
+	m := Model{editor: requestEditor{scripts: e}}
 	m = m.switchScriptPhase()
-	assert.Equal(t, scriptPhasePost, m.scripts.phase)
-	assert.Equal(t, "old post", m.scripts.area.Value())
+	assert.Equal(t, scriptPhasePost, m.editor.scripts.phase)
+	assert.Equal(t, "old post", m.editor.scripts.area.Value())
 
 	m = m.switchScriptPhase()
-	assert.Equal(t, scriptPhasePre, m.scripts.phase)
-	assert.Equal(t, "new pre", m.scripts.area.Value())
+	assert.Equal(t, scriptPhasePre, m.editor.scripts.phase)
+	assert.Equal(t, "new pre", m.editor.scripts.area.Value())
 }

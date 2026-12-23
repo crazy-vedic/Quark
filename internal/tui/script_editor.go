@@ -43,17 +43,17 @@ func (m Model) beginScriptEdit() Model {
 	if m.activeRequest == nil {
 		return m.status("error", "Select a request first")
 	}
-	m.scripts = scriptEditor{
+	m.editor.scripts = scriptEditor{
 		area: newScriptArea(),
 		pre:  m.activeRequest.PreScript,
 		post: m.activeRequest.PostScript,
 	}
-	m.scripts.sel.Collapse(0)
-	m.scripts.area.SetWidth(max(20, m.width-8))
-	styleTextarea(&m.scripts.area, m.theme)
-	m.scripts.area.SetValue(m.scripts.pre)
-	m.scripts.area.Focus()
-	m.activeField = scriptField
+	m.editor.scripts.sel.Collapse(0)
+	m.editor.scripts.area.SetWidth(max(20, m.width-8))
+	styleTextarea(&m.editor.scripts.area, m.theme)
+	m.editor.scripts.area.SetValue(m.editor.scripts.pre)
+	m.editor.scripts.area.Focus()
+	m.editor.field = scriptField
 	return m.clearStatus()
 }
 
@@ -68,7 +68,7 @@ func (e *scriptEditor) stashScriptPhase() {
 
 // switchScriptPhase shows the other phase.
 func (m Model) switchScriptPhase() Model {
-	e := &m.scripts
+	e := &m.editor.scripts
 	e.stashScriptPhase()
 	e.phase = (e.phase + 1) % 2
 	e.sel.Collapse(0)
@@ -92,23 +92,23 @@ func (m Model) handleScriptFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	ed := m.newTextEditor()
-	b := textedit.Area(&m.scripts.area)
-	if cmd, handled := ed.HandleKey(&m.scripts.sel, b, msg); handled {
+	b := textedit.Area(&m.editor.scripts.area)
+	if cmd, handled := ed.HandleKey(&m.editor.scripts.sel, b, msg); handled {
 		return m, cmd
 	}
 	if m.textKeys().Copy.Match(msg.String()) {
 		return m.ctrlCNoSelection(), nil
 	}
 	var cmd tea.Cmd
-	m.scripts.area, cmd = m.scripts.area.Update(msg)
-	ed.Sync(&m.scripts.sel, b)
+	m.editor.scripts.area, cmd = m.editor.scripts.area.Update(msg)
+	ed.Sync(&m.editor.scripts.sel, b)
 	return m, cmd
 }
 
 func (m Model) cancelScriptEdit() Model {
-	m.scripts.area.Blur()
-	m.activeField = noneField
-	m.scripts = scriptEditor{}
+	m.editor.scripts.area.Blur()
+	m.editor.field = noneField
+	m.editor.scripts = scriptEditor{}
 	return m
 }
 
@@ -117,9 +117,9 @@ func (m Model) saveScripts() (tea.Model, tea.Cmd) {
 	if m.activeRequest == nil {
 		return m, nil
 	}
-	m.scripts.stashScriptPhase()
-	m.activeRequest.PreScript = m.scripts.pre
-	m.activeRequest.PostScript = m.scripts.post
+	m.editor.scripts.stashScriptPhase()
+	m.activeRequest.PreScript = m.editor.scripts.pre
+	m.activeRequest.PostScript = m.editor.scripts.post
 	m = m.cancelScriptEdit()
 	m = m.status("success", "Scripts updated")
 	return m, saveRequestCmd(m.ctx, m.writer, m.reader, m.activeRequest)
@@ -128,7 +128,7 @@ func (m Model) saveScripts() (tea.Model, tea.Cmd) {
 // viewScriptEditor renders the script textarea with a heading for its phase.
 func (m Model) viewScriptEditor(maxRows, width int) string {
 	title := "Pre-request script"
-	if m.scripts.phase == scriptPhasePost {
+	if m.editor.scripts.phase == scriptPhasePost {
 		title = "Post-response script"
 	}
 	header := m.styles.titleStyle.Render(title) + "  " +
@@ -137,7 +137,7 @@ func (m Model) viewScriptEditor(maxRows, width int) string {
 				m.renderHintKeys([]string{"script_save"}, false)+" save, "+
 				m.renderHintKeys([]string{"script_cancel"}, false)+" cancel)",
 		)
-	area := m.scripts.area
+	area := m.editor.scripts.area
 	area.SetWidth(max(20, width))
 	area.SetHeight(max(3, maxRows-2))
 	return header + "\n" + area.View()

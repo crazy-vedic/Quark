@@ -487,8 +487,8 @@ func TestAuthEditorViewportShowsIndicatorsAndSelectedInputWarning(t *testing.T) 
 	request := &domain.Request{URL: "https://example.test", AuthType: domain.AuthTypeBasic,
 		AuthConfig: `{"username":"alice","password":"` + strings.Repeat("p", 300) + `"}`}
 	m := interactionModel().WithActiveRequest(request).beginAuthEdit()
-	m.authEditor.cursor = 2
-	m.authEditor.editing = true
+	m.editor.auth.cursor = 2
+	m.editor.auth.editing = true
 
 	view := m.viewAuthEditor(5, 100)
 	require.Contains(t, view, "↑ more above")
@@ -499,7 +499,7 @@ func TestAuthEditorViewportShowsIndicatorsAndSelectedInputWarning(t *testing.T) 
 	apiKeyModel := interactionModel().WithActiveRequest(&domain.Request{
 		URL: "https://example.test", AuthType: domain.AuthTypeAPIKey,
 	}).beginAuthEdit()
-	apiKeyModel.authEditor.cursor = 2
+	apiKeyModel.editor.auth.cursor = 2
 	viewport := apiKeyModel.viewAuthEditor(4, 80)
 	require.Contains(t, viewport, "↑ more above")
 	require.Contains(t, viewport, "↓ more below")
@@ -640,9 +640,9 @@ func TestMouseGeometryBranches(t *testing.T) {
 	m.height = 30
 	layout := m.currentLayout()
 	_ = m.requestBodyTextRect(layout)
-	m.activeField = bodyField
+	m.editor.field = bodyField
 	_ = m.requestBodyTextRect(layout)
-	m.activeField = noneField
+	m.editor.field = noneField
 	m.activeRequest = &domain.Request{ID: "r", URL: "https://example.test"}
 	collection := &domain.Collection{ID: "mouse-col", Name: "Mouse"}
 	request := &domain.Request{
@@ -775,12 +775,12 @@ func TestInlineEditorsAndWriteCommands(t *testing.T) {
 		ColWriter: st, EnvWriter: st, EnvReader: st,
 	})
 	m.activeRequest = request
-	m.bodyTextarea.SetValue("body updated")
+	m.editor.body.SetValue("body updated")
 	_, cmd := m.saveBody()
 	require.IsType(t, requestsLoadedMsg{}, cmd())
 
 	auth := m.beginAuthEdit()
-	auth.authEditor.tokenInput.SetValue("secret")
+	auth.editor.auth.tokenInput.SetValue("secret")
 	_, _ = auth.handleAuthFieldEdit(tea.KeyMsg{Type: tea.KeyTab})
 	_, _ = auth.handleAuthFieldEdit(tea.KeyMsg{Type: tea.KeyEnter})
 	_, cmd = auth.saveAuth()
@@ -937,10 +937,10 @@ func TestAuthAndHeaderEditorKeyPaths(t *testing.T) {
 		_, _ = m.handleAuthFieldKey(key)
 	}
 	for _, authType := range []string{"bearer", "basic", "apikey"} {
-		m.authEditor.authType = authType
-		for i := range m.authEditor.rows() {
-			m.authEditor.cursor = i
-			m.authEditor.editing = false
+		m.editor.auth.authType = authType
+		for i := range m.editor.auth.rows() {
+			m.editor.auth.cursor = i
+			m.editor.auth.editing = false
 			_, _ = m.handleAuthFieldKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
 			_, _ = m.handleAuthFieldEdit(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
 			_, _ = m.handleAuthFieldEdit(tea.KeyMsg{Type: tea.KeyTab})

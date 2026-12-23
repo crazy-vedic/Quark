@@ -59,10 +59,7 @@ func (m Model) openCurlReplaceFrom(raw string, fromPaste bool) Model {
 	m.mode = importMode
 	m.importName.Blur()
 	m.importInput.Blur()
-	m.activeField = noneField
-	m.urlInput.SetValue(m.preEditURL)
-	m.urlInput.Blur()
-	m.urlSelection.Collapse(0)
+	m.editor = m.editor.cancelURL()
 	return m
 }
 
@@ -97,9 +94,9 @@ func (m Model) confirmCurlReplace() (Model, tea.Cmd) {
 	req.AuthType = result.AuthType
 	req.AuthConfig = result.AuthConfig
 
-	m.method = result.Method
-	m.preEditURL = result.URL
-	m.urlInput.SetValue(result.URL)
+	m.editor.method = result.Method
+	m.editor.urlBefore = result.URL
+	m.editor.url.SetValue(result.URL)
 	m = m.closeImport()
 	cmd := saveRequestCmd(m.ctx, m.writer, m.reader, req)
 	return m.reportCurlReplace(result), cmd

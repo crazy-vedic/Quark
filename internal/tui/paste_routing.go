@@ -53,8 +53,8 @@ type namedWidget struct {
 // this list against Model by reflection. The array length is bounded to 32
 // below, because each widget uses one bit of the uint64 mask.
 var textWidgets = [...]namedWidget{
-	{"urlInput", func(m *Model) TextWidget { return &m.urlInput }},
-	{"methodInput", func(m *Model) TextWidget { return &m.methodInput }},
+	{"editor.url", func(m *Model) TextWidget { return &m.editor.url }},
+	{"editor.methodInput", func(m *Model) TextWidget { return &m.editor.methodInput }},
 	{"viewer.find", func(m *Model) TextWidget { return &m.viewer.find }},
 	{"viewer.filter.input", func(m *Model) TextWidget { return &m.viewer.filter.input }},
 	{"searchInput", func(m *Model) TextWidget { return &m.searchInput }},
@@ -69,37 +69,49 @@ var textWidgets = [...]namedWidget{
 	{"clientCertKeyFile", func(m *Model) TextWidget { return &m.clientCertKeyFile }},
 	{"clientCertCAFile", func(m *Model) TextWidget { return &m.clientCertCAFile }},
 	{"clientCertPassword", func(m *Model) TextWidget { return &m.clientCertPassword }},
-	{"bodyTextarea", func(m *Model) TextWidget { return &m.bodyTextarea }},
+	{"editor.body", func(m *Model) TextWidget { return &m.editor.body }},
 	{"pairs.key", func(m *Model) TextWidget { return &m.pairs.key }},
 	{"pairs.value", func(m *Model) TextWidget { return &m.pairs.value }},
-	{"authEditor.tokenInput", func(m *Model) TextWidget { return &m.authEditor.tokenInput }},
-	{"authEditor.usernameInput", func(m *Model) TextWidget { return &m.authEditor.usernameInput }},
-	{"authEditor.passwordInput", func(m *Model) TextWidget { return &m.authEditor.passwordInput }},
-	{"authEditor.apiKeyNameInput", func(m *Model) TextWidget {
-		return &m.authEditor.apiKeyNameInput
+	{"editor.auth.tokenInput", func(m *Model) TextWidget { return &m.editor.auth.tokenInput }},
+	{
+		"editor.auth.usernameInput",
+		func(m *Model) TextWidget { return &m.editor.auth.usernameInput },
+	},
+	{
+		"editor.auth.passwordInput",
+		func(m *Model) TextWidget { return &m.editor.auth.passwordInput },
+	},
+	{"editor.auth.apiKeyNameInput", func(m *Model) TextWidget {
+		return &m.editor.auth.apiKeyNameInput
 	}},
-	{"authEditor.apiKeyValueInput", func(m *Model) TextWidget {
-		return &m.authEditor.apiKeyValueInput
+	{"editor.auth.apiKeyValueInput", func(m *Model) TextWidget {
+		return &m.editor.auth.apiKeyValueInput
 	}},
-	{"extract.varInput", func(m *Model) TextWidget { return &m.extract.varInput }},
-	{"extract.srcInput", func(m *Model) TextWidget { return &m.extract.srcInput }},
-	{"authEditor.authURLInput", func(m *Model) TextWidget { return &m.authEditor.authURLInput }},
-	{"authEditor.tokenURLInput", func(m *Model) TextWidget { return &m.authEditor.tokenURLInput }},
-	{"authEditor.clientIDInput", func(m *Model) TextWidget { return &m.authEditor.clientIDInput }},
-	{"authEditor.clientSecretInput", func(m *Model) TextWidget {
-		return &m.authEditor.clientSecretInput
+	{"editor.extract.varInput", func(m *Model) TextWidget { return &m.editor.extract.varInput }},
+	{"editor.extract.srcInput", func(m *Model) TextWidget { return &m.editor.extract.srcInput }},
+	{"editor.auth.authURLInput", func(m *Model) TextWidget { return &m.editor.auth.authURLInput }},
+	{
+		"editor.auth.tokenURLInput",
+		func(m *Model) TextWidget { return &m.editor.auth.tokenURLInput },
+	},
+	{
+		"editor.auth.clientIDInput",
+		func(m *Model) TextWidget { return &m.editor.auth.clientIDInput },
+	},
+	{"editor.auth.clientSecretInput", func(m *Model) TextWidget {
+		return &m.editor.auth.clientSecretInput
 	}},
-	{"authEditor.scopeInput", func(m *Model) TextWidget { return &m.authEditor.scopeInput }},
-	{"assert.input", func(m *Model) TextWidget { return &m.assert.input }},
-	{"scripts.area", func(m *Model) TextWidget { return &m.scripts.area }},
-	{"optionsEditor.timeoutInput", func(m *Model) TextWidget {
-		return &m.optionsEditor.timeoutInput
+	{"editor.auth.scopeInput", func(m *Model) TextWidget { return &m.editor.auth.scopeInput }},
+	{"editor.assert.input", func(m *Model) TextWidget { return &m.editor.assert.input }},
+	{"editor.scripts.area", func(m *Model) TextWidget { return &m.editor.scripts.area }},
+	{"editor.options.timeoutInput", func(m *Model) TextWidget {
+		return &m.editor.options.timeoutInput
 	}},
-	{"optionsEditor.maxRedirectsInput", func(m *Model) TextWidget {
-		return &m.optionsEditor.maxRedirectsInput
+	{"editor.options.maxRedirectsInput", func(m *Model) TextWidget {
+		return &m.editor.options.maxRedirectsInput
 	}},
-	{"optionsEditor.proxyInput", func(m *Model) TextWidget {
-		return &m.optionsEditor.proxyInput
+	{"editor.options.proxyInput", func(m *Model) TextWidget {
+		return &m.editor.options.proxyInput
 	}},
 	{"envEditor.editKey", func(m *Model) TextWidget { return &m.envEditor.editKey }},
 	{"envEditor.editVal", func(m *Model) TextWidget { return &m.envEditor.editVal }},
@@ -126,7 +138,7 @@ func (m Model) pasteTargetOf() pasteTarget {
 	t := pasteTarget{
 		mode:       m.mode,
 		pane:       m.focus,
-		field:      m.activeField,
+		field:      m.editor.field,
 		header:     -1,
 		auth:       -1,
 		env:        -1,
@@ -143,8 +155,8 @@ func (m Model) pasteTargetOf() pasteTarget {
 			t.header++
 		}
 	}
-	if m.authEditor.editing {
-		t.auth = m.authEditor.cursor
+	if m.editor.auth.editing {
+		t.auth = m.editor.auth.cursor
 	}
 	if m.envEditor.editing {
 		t.env = 2 * m.envEditor.varCursor

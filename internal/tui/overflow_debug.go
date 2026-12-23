@@ -80,7 +80,7 @@ func (m Model) logVisualOverflow(r *visualOverflowReport) {
 	fmt.Fprintf(m.debugLog, "  terminal=%dx%d rendered=%dx%d excessH=%d excessW=%d\n",
 		r.budgetW, r.budgetH, r.renderedW, r.renderedH, excessH, excessW)
 	fmt.Fprintf(m.debugLog, "  mode=%d focus=%d responseTab=%d activeField=%d\n",
-		m.mode, m.focus, m.response.tab, m.activeField)
+		m.mode, m.focus, m.response.tab, m.editor.field)
 
 	if r.layout != nil {
 		l := r.layout

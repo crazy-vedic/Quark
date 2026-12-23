@@ -76,9 +76,9 @@ func TestImportCurlKeyOpensDedicatedMultilineModal(t *testing.T) {
 func TestURLFieldNeverAutoImportsCurl(t *testing.T) {
 	importer := &pasteImporter{}
 	m := New(Deps{Importer: importer})
-	m.activeField = urlField
-	m.urlInput.Focus()
-	m.urlInput.SetValue("curl https://example.com")
+	m.editor.field = urlField
+	m.editor.url.Focus()
+	m.editor.url.SetValue("curl https://example.com")
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}, Paste: true})
 	var ok bool
@@ -250,14 +250,14 @@ func TestImportConfirmationPersistsDigestAuth(t *testing.T) {
 
 func TestImportCancelDoesNotChangeCurrentURL(t *testing.T) {
 	m := New(Deps{Importer: curl.NewImporter()})
-	m.urlInput.SetValue("https://current.example")
+	m.editor.url.SetValue("https://current.example")
 	m = m.openCurlImport()
 	m.importInput.SetValue(strings.ReplaceAll(exactIAMCurl, "access.dev", "other.dev"))
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	m = requireImportModel(t, updated)
 	require.Equal(t, normalMode, m.mode)
-	require.Equal(t, "https://current.example", m.urlInput.Value())
+	require.Equal(t, "https://current.example", m.editor.url.Value())
 }
 
 func TestImportCertificateSaveFailureKeepsModalAndRestoresCertificates(t *testing.T) {

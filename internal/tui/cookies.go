@@ -58,7 +58,7 @@ func (m Model) beginCookiesEdit() Model {
 	}
 	m.pairs = m.pairs.load(requestCookiePairs(m.activeRequest.Headers))
 	m.pairs.cookies = true
-	m.activeField = headersField
+	m.editor.field = headersField
 	return m.clearStatus()
 }
 
@@ -95,7 +95,7 @@ func (m Model) saveCookies() (Model, tea.Cmd) {
 	m.activeRequest.Headers = string(encoded)
 	m.pairs.items = nil
 	m.pairs.cookies = false
-	m.activeField = noneField
+	m.editor.field = noneField
 	m = m.status("success", "Cookies updated")
 	return m, saveRequestCmd(m.ctx, m.writer, m.reader, m.activeRequest)
 }
