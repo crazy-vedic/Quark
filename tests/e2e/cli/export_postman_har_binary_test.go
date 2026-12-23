@@ -221,11 +221,11 @@ func TestCLI_ExportPostmanReportsUnexportableRequests(t *testing.T) {
 		require.NoError(t, st.DeleteRequest(context.Background(), findRequestID(t, st, colID, "bad-auth")))
 	})
 	seedRequest(t, home, colID, &domain.Request{
-		Name: "digest", Method: "GET", URL: "https://example.test/c", AuthType: "digest", AuthConfig: "{}",
+		Name: "digest", Method: "GET", URL: "https://example.test/c", AuthType: "oauth2_client_credentials", AuthConfig: "{}",
 	})
 	_, errOut, code = runQuarkWithHome(t, home, "export-postman", "API")
 	assert.NotEqual(t, 0, code)
-	assert.Contains(t, errOut, `auth type "digest" has no Postman equivalent`)
+	assert.Contains(t, errOut, `auth type "oauth2_client_credentials" has no Postman equivalent`)
 
 	_, errOut, code = runQuarkWithHome(t, home, "export-postman", "NoSuchCollection")
 	assert.NotEqual(t, 0, code)
