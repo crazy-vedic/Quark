@@ -120,3 +120,30 @@ func TestE2E_ScratchRequest_MoveNeedsSavedRequest(t *testing.T) {
 	assert.NotEqual(t, tui.PromptMoveRequest, m.PromptMode(), "a collection row is not a request")
 	assertViewContains(t, m, "Select a saved request first")
 }
+
+// Deleting from the request pane of a small terminal deletes the open scratch
+// request, although it has no collection.
+func TestE2E_ScratchRequest_DeleteFromRequestPane(t *testing.T) {
+	st := setupStore(t)
+	loose := &domain.Request{
+		ID: "req-loose", Name: "Loose", Method: "GET", URL: "https://example.com/loose",
+	}
+	seedRequests(t, st, "", loose)
+
+	m := newE2EModel(t, st, &mockExecutor{})
+	m = resize(t, m, 100, 30)
+	m = callUpdate(t, m, tui.RequestsLoadedMsg("", []*domain.Request{loose}))
+	m = m.WithActiveRequest(loose).WithFocus(tui.RequestPane)
+
+	press := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}}
+	m = callUpdate(t, m, press)
+	require.Equal(t, tui.PromptDeleteTiny, m.PromptMode())
+	assertViewContains(t, m, "Delete Request")
+	m, cmd := callUpdateWithCmd(t, m, press)
+	m = executeCmdUpdate(t, m, cmd)
+
+	assert.Empty(t, m.StatusErr())
+	left, err := st.ListRequests(context.Background(), "")
+	require.NoError(t, err)
+	assert.Empty(t, left)
+}
