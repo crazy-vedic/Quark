@@ -54,6 +54,8 @@ Triggers: PR `opened` / `reopened` / `synchronize` / `edited` (body/title edits)
 |---|---|
 | `validate-release` | Parse `Release: vX.Y.Z` from PR body; validate semver; publish GitHub check |
 
+If the PR has no `Release:` line, the workflow adds the next patch version once. Delete the line to merge without a release; it is not added again.
+
 ## Linting
 
 Config: [`.golangci.yaml`](.golangci.yaml)

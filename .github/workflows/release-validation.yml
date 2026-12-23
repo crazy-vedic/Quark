@@ -21,6 +21,7 @@ jobs:
       - name: Validate requested release version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           PR_BODY: ${{ github.event.pull_request.body }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -106,7 +107,20 @@ jobs:
           fi
 
           if [ -z "$RAW_VERSION" ]; then
-            if [ -n "$SUGGESTED_RELEASE" ]; then
+            # Add the default line once per PR. If this bot has already edited the
+            # description, someone removed the line on purpose: no release.
+            BOT_EDITS=$(gh api graphql \
+              -F owner='{owner}' -F repo='{repo}' -F pr="$PR_NUMBER" \
+              -f query='query($owner: String!, $repo: String!, $pr: Int!) {
+                repository(owner: $owner, name: $repo) {
+                  pullRequest(number: $pr) {
+                    userContentEdits(first: 100) { nodes { editor { login } } }
+                  }
+                }
+              }' \
+              --jq '[.data.repository.pullRequest.userContentEdits.nodes[]?
+                | select(.editor.login == "github-actions")] | length')
+            if [ -n "$SUGGESTED_RELEASE" ] && [ "$BOT_EDITS" -eq 0 ]; then
               if [ -n "$PR_BODY" ]; then
                 UPDATED_BODY=$(printf '%s\n\nRelease: %s %s' "${PR_BODY%$'\n'}" "$SUGGESTED_RELEASE" "$AUTO_MARKER")
               else
@@ -125,7 +139,7 @@ jobs:
                 "The PR description now includes \`Release: ${SUGGESTED_RELEASE}\`. Edit that line for a minor or major release.\n\n$CHECK_LINK"
               exit 0
             fi
-            echo "No previous releases found and no release version requested. Skipping validation."
+            echo "No release version requested. Skipping validation."
             RELEASE_HINT="Add \`Release: vX.Y.Z\` to the PR body when you want this PR to create a release on merge."
             CHECK_TITLE="No release requested"
             publish_check \
