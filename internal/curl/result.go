@@ -1,7 +1,11 @@
 // Package curl parses curl commands into structured HTTP request data.
 package curl
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/crazy-vedic/quark/internal/domain"
+)
 
 // SecurityLevel classifies the risk level of a parsed curl command.
 type SecurityLevel int
@@ -32,12 +36,18 @@ func (s SecurityLevel) String() string {
 // ImportResult holds the parsed output of a curl command.
 // error is always its own return value — never part of this struct.
 type ImportResult struct {
-	Method      string
-	URL         string
-	Headers     http.Header
-	Body        string
+	Method  string
+	URL     string
+	Headers http.Header
+	Body    string
+	// BodyType is domain.BodyTypeFormURLEncoded for a urlencoded body (Body
+	// is then already encoded) and empty otherwise.
+	BodyType    string
 	Security    SecurityLevel
 	Certificate *CertificateSpec
+	// Options holds the per-request settings curl set: -k, -L, --max-redirs,
+	// -x and -m. Unset options keep Quark's defaults.
+	Options domain.RequestOptions
 	// Warnings is sorted lexicographically before return.
 	// Tests must use assert.Equal, not assert.ElementsMatch.
 	Warnings []string

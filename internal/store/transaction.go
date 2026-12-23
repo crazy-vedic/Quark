@@ -58,6 +58,9 @@ func (t *Transaction) DeleteCollection(ctx context.Context, id string) error {
 
 // SaveRequest inserts or updates a request within the transaction.
 func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) error {
+	if err := domain.ValidMethod(req.Method); err != nil {
+		return fmt.Errorf("store: save request %q: %w", req.Name, err)
+	}
 	if req.ID == "" {
 		req.ID = uuid.New().String()
 	}
@@ -70,10 +73,22 @@ func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) erro
 	if authConfig == "" {
 		authConfig = "{}"
 	}
-	_, err := t.tx.ExecContext(
+	bodyType, err := domain.NormalizeBodyType(req.BodyType)
+	if err != nil {
+		return fmt.Errorf("store: save request: %w", err)
+	}
+	if err := req.Options.Validate(); err != nil {
+		return fmt.Errorf("store: save request %q: %w", req.ID, err)
+	}
+	optionsJSON, err := req.Options.JSON()
+	if err != nil {
+		return fmt.Errorf("store: save request %q: encode options: %w", req.ID, err)
+	}
+	_, err = t.tx.ExecContext(
 		ctx,
-		`INSERT INTO requests (id, collection_id, name, method, url, headers, auth_type, auth_config, body, sort_order, enabled)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO requests (id, collection_id, name, method, url, headers, auth_type, auth_config, body, body_type, params, sort_order, enabled, extractions, assertions,
+		 pre_script, post_script, options)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET
 		   name=excluded.name,
 		   method=excluded.method,
@@ -82,8 +97,15 @@ func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) erro
 		   auth_type=excluded.auth_type,
 		   auth_config=excluded.auth_config,
 		   body=excluded.body,
+		   body_type=excluded.body_type,
+		   params=excluded.params,
 		   sort_order=excluded.sort_order,
 		   enabled=excluded.enabled,
+		   extractions=excluded.extractions,
+		   assertions=excluded.assertions,
+		   pre_script=excluded.pre_script,
+		   post_script=excluded.post_script,
+		   options=excluded.options,
 		   updated_at=CURRENT_TIMESTAMP`,
 		req.ID,
 		collectionArg(req.CollectionID),
@@ -94,8 +116,15 @@ func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) erro
 		req.AuthType,
 		authConfig,
 		req.Body,
+		bodyType,
+		requestParamsColumn(req.Params),
 		req.SortOrder,
-		req.Enabled,
+		!req.Disabled,
+		storedExtractions(req.Extractions),
+		storedAssertions(req.Assertions),
+		req.PreScript,
+		req.PostScript,
+		optionsJSON,
 	)
 	if err != nil {
 		if isSQLiteUnique(err) {

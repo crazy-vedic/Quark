@@ -4,7 +4,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -26,6 +25,7 @@ import (
 	"github.com/crazy-vedic/quark/internal/curl"
 	"github.com/crazy-vedic/quark/internal/exec"
 	"github.com/crazy-vedic/quark/internal/keybindings"
+	"github.com/crazy-vedic/quark/internal/postmanimport"
 	"github.com/crazy-vedic/quark/internal/search"
 	"github.com/crazy-vedic/quark/internal/store"
 	"github.com/crazy-vedic/quark/internal/theme"
@@ -46,6 +46,10 @@ var (
 	configDir  string
 	dimFlag    string
 	themeFlag  string
+
+	// configWarnings holds unknown-key warnings from config.toml. They are
+	// printed by runtimeOnce and shown in the TUI status bar.
+	configWarnings []string
 )
 
 func main() {
@@ -119,10 +123,12 @@ func runWithArgs(args []string) error {
 		}
 		// A missing config file means defaults. A config that exists but does
 		// not parse is an error: continuing would hide the user's settings.
-		cfg, err := config.Load(configDir)
+		cfg, warnings, err := config.LoadWithWarnings(configDir)
 		if err != nil {
 			return nil, fmt.Errorf("load config: %w", err)
 		}
+		configWarnings = warnings
+		config.WriteWarnings(os.Stderr, warnings)
 		if selected := os.Getenv("QUARK_THEME"); selected != "" {
 			cfg.UI.Theme = selected
 		}
@@ -139,9 +145,9 @@ func runWithArgs(args []string) error {
 		dbPath := filepath.Join(configDir, "quark.db")
 		backupDir := cfg.BackupDir(configDir)
 
-		storeOpts := []store.Option{store.WithBackup(backupDir, cfg.Backup.KeepLast)}
-		if !cfg.Backup.AutoBackup {
-			storeOpts = []store.Option{}
+		storeOpts := []store.Option{store.WithHistoryKeepLast(cfg.History.KeepLast)}
+		if cfg.Backup.AutoBackup {
+			storeOpts = append(storeOpts, store.WithBackup(backupDir, cfg.Backup.KeepLast))
 		}
 		st, err := store.New(dbPath, storeOpts...)
 		if err != nil {
@@ -152,11 +158,24 @@ func runWithArgs(args []string) error {
 		if err != nil {
 			return nil, fmt.Errorf("configure HTTP transport: %w", err)
 		}
-		executor := exec.New(httpTransport,
+		scripts := exec.NewScriptHook(st)
+		executorOpts := []exec.Option{
 			exec.WithTimeout(cfg.Timeout()),
 			exec.WithRedirects(cfg.HTTP.FollowRedirects, cfg.HTTP.MaxRedirects),
+			exec.WithMaxDownload(cfg.MaxDownload()),
 			exec.WithExecutionWriter(st),
-		)
+			exec.WithFileBaseDir(configDir),
+			exec.WithPreRequestHooks([]exec.PreRequestHook{scripts}),
+			exec.WithPostResponseHooks([]exec.PostResponseHook{
+				exec.NewExtractionHook(st),
+				exec.NewAssertionHook(),
+				scripts,
+			}),
+		}
+		if cfg.HTTP.CookieJar {
+			executorOpts = append(executorOpts, exec.WithCookieJar(exec.NewSessionJar()))
+		}
+		executor := exec.New(httpTransport, executorOpts...)
 		importer := curl.NewImporter()
 		searcher := search.New(st)
 
@@ -167,6 +186,7 @@ func runWithArgs(args []string) error {
 			transport: httpTransport,
 			importer:  importer,
 			searcher:  searcher,
+			configDir: configDir,
 		}
 		return rt, nil
 	}
@@ -177,10 +197,16 @@ func runWithArgs(args []string) error {
 	root.AddCommand(lazyCollectionCmd(runtimeOnce))
 	root.AddCommand(lazyRequestCmd(runtimeOnce))
 	root.AddCommand(lazyRunCmd(runtimeOnce))
+	root.AddCommand(lazyHistoryCmd(runtimeOnce))
+	root.AddCommand(lazyTestCmd(runtimeOnce))
 	root.AddCommand(lazySearchCmd(runtimeOnce))
 	root.AddCommand(lazyScheduleCmd(runtimeOnce))
 	root.AddCommand(lazyImportCmd(runtimeOnce))
 	root.AddCommand(lazyImportPostmanCmd(runtimeOnce))
+	root.AddCommand(lazyExportCmd(runtimeOnce))
+	root.AddCommand(lazyExportPostmanCmd(runtimeOnce))
+	root.AddCommand(lazyExportHARCmd(runtimeOnce))
+	root.AddCommand(lazyImportOpenAPICmd(runtimeOnce))
 	root.AddCommand(lazyEnvCmd(runtimeOnce))
 	root.AddCommand(lazyClientCertCmd())
 	root.AddCommand(lazyKeybindingsCmd())
@@ -240,27 +266,22 @@ type runtime struct {
 	transport *transport.Manager
 	importer  *curl.Importer
 	searcher  *search.Searcher
+	configDir string
 }
 
+// tuiPostmanImporter adapts the Postman import service to the TUI. The TUI
+// never prompts, so name conflicts always import a suffixed duplicate.
 type tuiPostmanImporter struct {
-	st cli.ImportPostmanStore
+	st postmanimport.Store
 }
 
-func (i tuiPostmanImporter) ImportPostman(ctx context.Context, path string) (string, error) {
-	command := cli.NewImportPostmanCmd(i.st, cli.NewDebugLogger(nil))
-	command.SilenceUsage = true
-	command.SilenceErrors = true
-	command.SetArgs([]string{path, "--on-duplicate", "duplicate"})
-	command.SetIn(strings.NewReader(""))
-	var output, diagnostics bytes.Buffer
-	command.SetOut(&output)
-	command.SetErr(&diagnostics)
-	err := command.ExecuteContext(ctx)
-	combined := output.String()
-	if diagnostics.Len() > 0 {
-		combined += diagnostics.String()
-	}
-	return combined, err
+func (i tuiPostmanImporter) ImportPostman(
+	ctx context.Context,
+	path string,
+) (postmanimport.Result, error) {
+	return postmanimport.New(i.st, nil).Import(ctx, path, postmanimport.Options{
+		OnDuplicate: postmanimport.ActionDuplicate,
+	})
 }
 
 func saveRuntimeImportedCertificate(r *runtime, spec *curl.CertificateSpec, rawURL string) error {
@@ -373,6 +394,7 @@ func launchTUI(
 		Reader:             st,
 		Writer:             st,
 		ColWriter:          st,
+		CollectionDefaults: st,
 		ExecutionReader:    st,
 		Executor:           executor,
 		Searcher:           searcher,
@@ -383,6 +405,7 @@ func launchTUI(
 		ActiveEnvStore:     st,
 		Scheduler:          st,
 		Config:             cfg,
+		ConfigWarnings:     configWarnings,
 		Resolver:           keybindings.NewResolver(cfg.Keybindings),
 		Ctx:                ctx, // signal-aware context: TUI goroutines cancel on SIGINT/SIGTERM
 		DebugLog:           debugLog,

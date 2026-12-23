@@ -24,7 +24,7 @@ Help text and implementation both use this path.
 
 ### Plaintext credentials
 
-Bearer tokens, Basic passwords, API keys, and Authorization headers are stored **unencrypted** in SQLite (`requests.auth_config`, headers JSON). Backups are full DB copies.
+Bearer tokens, Basic passwords, API keys, OAuth 2.0 client secrets, and Authorization headers are stored **unencrypted** in SQLite (`requests.auth_config`, headers JSON). Backups are full DB copies.
 
 Protection is filesystem permissions only:
 
@@ -50,7 +50,7 @@ crashes cannot produce a history row. Unsaved TUI sends (`req.ID == ""`) skip hi
 **Not a daemon.** `quark schedule add` only writes a DB row. Nothing fires automatically unless:
 
 - `quark schedule run-due` is invoked (cron, systemd timer, CI), or
-- TUI in-app timer checks due runs
+- TUI in-app timer checks due runs (runs overdue at TUI startup need confirmation first)
 
 Design implication: do not assume background scheduling exists in CLI-only deployments.
 
@@ -92,7 +92,7 @@ Never reorder or remove entries in `internal/store/migrations.go`. Add new migra
 ## HTTP Execution
 
 - 4xx/5xx responses are **success** from `Execute()` — check `StatusCode`
-- Only `http`/`https` schemes allowed
+- `Execute()` allows only `http`/`https`; `OpenWebSocket()` allows only `ws`/`wss`
 - Malformed headers JSON → warn and proceed without headers
 - Post-response hook errors → logged, not returned
 

@@ -2,15 +2,37 @@ package curl
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/crazy-vedic/quark/internal/domain"
 )
 
+// ExportOption configures ExportRequest.
+type ExportOption func(*exportOptions)
+
+type exportOptions struct {
+	fileBaseDir string
+}
+
+// WithFileBaseDir sets the directory relative @file references are resolved
+// against, so the exported command names the same file Quark sends.
+func WithFileBaseDir(dir string) ExportOption {
+	return func(o *exportOptions) { o.fileBaseDir = dir }
+}
+
 // ExportRequest formats a saved request as a POSIX-shell-safe curl command.
-func ExportRequest(req *domain.Request) (string, error) {
+// Body and header values follow Quark's send rules (domain.ParseFileRef): an
+// @file body becomes --data-binary @file, an @file header value is read with
+// $(cat file), and an escaped "@@..." value is exported as the literal text.
+func ExportRequest(req *domain.Request, opts ...ExportOption) (string, error) {
+	var o exportOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
 	if req == nil {
 		return "", fmt.Errorf("request is required")
 	}
@@ -34,7 +56,14 @@ func ExportRequest(req *domain.Request) (string, error) {
 	sort.Strings(keys)
 	for _, key := range keys {
 		for _, value := range headers[key] {
-			args = append(args, "-H", shellQuote(key+": "+value))
+			path, isFile, literal := domain.ParseFileRef(value)
+			if isFile {
+				resolved := domain.ResolveFileRefPath(o.fileBaseDir, path)
+				args = append(args, "-H",
+					shellQuote(key+": ")+`"$(cat `+shellQuote(resolved)+`)"`)
+				continue
+			}
+			args = append(args, "-H", shellQuote(key+": "+literal))
 		}
 	}
 	if strings.TrimSpace(req.AuthType) != "" {
@@ -64,13 +93,81 @@ func ExportRequest(req *domain.Request) (string, error) {
 			return "", fmt.Errorf("unsupported authorization type %q", req.AuthType)
 		}
 	}
-	if req.Body != "" {
-		args = append(args, "--data-raw", shellQuote(req.Body))
+	args = append(args, optionArgs(req.Options)...)
+	bodyType, err := domain.NormalizeBodyType(req.BodyType)
+	if err != nil {
+		return "", fmt.Errorf("export request body: %w", err)
+	}
+	// A body type of none sends no body, so none is exported. A graphql body
+	// is exported as the payload that is sent.
+	body := req.Body
+	switch bodyType {
+	case domain.BodyTypeNone:
+		body = ""
+	case domain.BodyTypeGraphQL:
+		payload, err := domain.GraphQLRequestPayload(req.Body)
+		if err != nil {
+			return "", fmt.Errorf("export graphql body: %w", err)
+		}
+		body = payload
+	}
+	if body != "" {
+		if ct := domain.DefaultBodyContentType(bodyType); ct != "" &&
+			!hasHeader(headers, "Content-Type") {
+			args = append(args, "-H", shellQuote("Content-Type: "+ct))
+		}
+		path, isFile, literal := domain.ParseFileRef(body)
+		if isFile {
+			resolved := domain.ResolveFileRefPath(o.fileBaseDir, path)
+			args = append(args, "--data-binary", shellQuote("@"+resolved))
+		} else {
+			args = append(args, "--data-raw", shellQuote(literal))
+		}
 	}
 	args = append(args, shellQuote(requestURL))
 	return strings.Join(args, " "), nil
 }
 
+// optionArgs writes the request's per-request options as the curl flags the
+// importer reads back (see parser.go), so a copied command keeps its settings.
+// Options left unset are omitted and keep Quark's defaults.
+func optionArgs(opts domain.RequestOptions) []string {
+	var args []string
+	if opts.FollowRedirects != nil {
+		if *opts.FollowRedirects {
+			args = append(args, "-L")
+		} else {
+			// Following nothing is the same as following with a zero limit, and
+			// that form survives import, unlike a bare "no -L".
+			args = append(args, "-L", "--max-redirs", "0")
+		}
+	}
+	if opts.MaxRedirects != nil && (opts.FollowRedirects == nil || *opts.FollowRedirects) {
+		args = append(args, "--max-redirs", strconv.Itoa(*opts.MaxRedirects))
+	}
+	if opts.SkipTLSVerify {
+		args = append(args, "-k")
+	}
+	if opts.Proxy != "" {
+		args = append(args, "-x", shellQuote(opts.Proxy))
+	}
+	if opts.TimeoutMS > 0 {
+		seconds := strconv.FormatFloat(float64(opts.TimeoutMS)/1000, 'f', -1, 64)
+		args = append(args, "--max-time", seconds)
+	}
+	return args
+}
+
 func shellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", "'\\''") + "'"
+}
+
+// hasHeader reports whether headers has key, ignoring case.
+func hasHeader(headers http.Header, key string) bool {
+	for name := range headers {
+		if strings.EqualFold(name, key) {
+			return true
+		}
+	}
+	return false
 }

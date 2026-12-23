@@ -171,7 +171,7 @@ func (m Model) handleShiftClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		if m.requestPaneChromeRects(layout).urlLine.contains(msg.X, msg.Y) {
 			return m.handleURLLineClick(msg)
 		}
-	case headersField:
+	case headersField, paramsField, pathField, bodyFormField:
 		if m.headerEditing {
 			return m.handleHeaderEditClick(msg)
 		}
@@ -267,7 +267,7 @@ func (m Model) handleResponseClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 
 	if idx, ok := m.responseHistoryHitAt(msg.X, msg.Y, layout); ok {
 		m.execCursor = idx
-		return m, nil
+		return m, m.loadSelectedExecutionBodyCmd()
 	}
 	return m, nil
 }
@@ -357,7 +357,7 @@ func (m Model) responseTextRect(layout normalLayout) layoutRect {
 // responseHistoryHitAt returns the execution index under (x,y) when the history
 // popup is visible on the right side of the response pane.
 func (m Model) responseHistoryHitAt(x, y int, layout normalLayout) (int, bool) {
-	if !m.viewingHistoricalExecution() {
+	if !m.executionHistoryPopupVisible() {
 		return 0, false
 	}
 	content := layout.responseContentRect()
@@ -412,6 +412,15 @@ func (m Model) handleRequestClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 
 	m.focus = requestPane
 
+	// While the method is being typed, clicks on the badge keep the input open
+	// and clicks anywhere else cancel the edit, as Esc does.
+	if m.activeField == methodField {
+		if chrome.methodBadge.contains(msg.X, msg.Y) {
+			return m, nil
+		}
+		m = m.cancelActiveFieldEdit()
+	}
+
 	switch {
 	case chrome.sendButton.contains(msg.X, msg.Y):
 		return m.handleRequestAction(keybindings.ActionSendRequest)
@@ -422,7 +431,7 @@ func (m Model) handleRequestClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 
 	switch m.activeField {
-	case headersField:
+	case headersField, paramsField, pathField, bodyFormField:
 		if m.headerEditing {
 			return m.handleHeaderEditClick(msg)
 		}
@@ -468,19 +477,19 @@ func (m Model) handleSidebarClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	case sidebarListHitTitle:
 		return m, nil
 	case sidebarListHitMoreAbove:
-		if m.sidebarOffset > 0 {
-			m.sidebarOffset--
+		if m.sidebar.offset > 0 {
+			m.sidebar.offset--
 		}
 		return m, nil
 	case sidebarListHitMoreBelow:
-		rows, _ := m.buildSidebarRows()
+		rows, _ := m.sidebar.buildRows()
 		maxScroll := max(0, len(rows)-m.sidebarVisible())
-		if m.sidebarOffset < maxScroll {
-			m.sidebarOffset++
+		if m.sidebar.offset < maxScroll {
+			m.sidebar.offset++
 		}
 		return m, nil
 	case sidebarListHitCollection:
-		if m.colCursor == hit.row.colIndex {
+		if m.sidebar.colCursor == hit.row.colIndex {
 			return m.toggleSidebarCollectionExpand(hit.row.colIndex)
 		}
 		return m.selectSidebarCollection(hit.row.colIndex), nil
@@ -494,34 +503,34 @@ func (m Model) handleSidebarClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) selectSidebarCollection(colIndex int) Model {
-	if colIndex < 0 || colIndex > len(m.collections) {
+	if colIndex < 0 || colIndex > len(m.sidebar.collections) {
 		return m
 	}
-	m.colCursor = colIndex
-	m.reqCursor = -1
+	m.sidebar.colCursor = colIndex
+	m.sidebar.reqCursor = -1
 	m = m.ensureSidebarCollectionVisible()
-	if colID, _ := m.sidebarCollection(colIndex); m.expanded[colID] {
-		m.requests = m.collectionRequests[colID]
+	if colID, _ := m.sidebar.collection(colIndex); m.sidebar.expanded[colID] {
+		m.sidebar.requests = m.sidebar.collectionRequests[colID]
 	}
 	return m
 }
 
 func (m Model) toggleSidebarCollectionExpand(colIndex int) (Model, tea.Cmd) {
-	if colIndex < 0 || colIndex > len(m.collections) {
+	if colIndex < 0 || colIndex > len(m.sidebar.collections) {
 		return m, nil
 	}
-	m.colCursor = colIndex
-	m.reqCursor = -1
+	m.sidebar.colCursor = colIndex
+	m.sidebar.reqCursor = -1
 	m = m.ensureSidebarCollectionVisible()
 
-	colID, _ := m.sidebarCollection(colIndex)
-	if m.expanded[colID] {
-		m.collapseCollectionSubtree(colID)
+	colID, _ := m.sidebar.collection(colIndex)
+	if m.sidebar.expanded[colID] {
+		m.sidebar.collapseSubtree(colID)
 		m, _ = m.selectRequest(nil)
 		return m, nil
 	}
 
-	m.expanded[colID] = true
+	m.sidebar.expanded[colID] = true
 	if m.reader != nil {
 		return m, loadRequestsCmd(m.ctx, m.reader, colID)
 	}
@@ -529,19 +538,19 @@ func (m Model) toggleSidebarCollectionExpand(colIndex int) (Model, tea.Cmd) {
 }
 
 func (m Model) selectSidebarRequest(colIndex, reqIndex int) (Model, tea.Cmd) {
-	if colIndex < 0 || colIndex > len(m.collections) {
+	if colIndex < 0 || colIndex > len(m.sidebar.collections) {
 		return m, nil
 	}
-	colID, _ := m.sidebarCollection(colIndex)
-	reqs := m.collectionRequests[colID]
+	colID, _ := m.sidebar.collection(colIndex)
+	reqs := m.sidebar.collectionRequests[colID]
 	if reqIndex < 0 || reqIndex >= len(reqs) {
 		return m, nil
 	}
 
-	m.colCursor = colIndex
-	m.reqCursor = reqIndex
+	m.sidebar.colCursor = colIndex
+	m.sidebar.reqCursor = reqIndex
 	m = m.ensureSidebarCollectionVisible()
-	m.requests = reqs
+	m.sidebar.requests = reqs
 	m.focus = requestPane
 	return m.selectRequest(reqs[reqIndex])
 }
@@ -557,9 +566,9 @@ func (m Model) sidebarContentRect(layout normalLayout) layoutRect {
 }
 
 func (m Model) sidebarListWindow() (rows []sidebarRow, start, end int) {
-	rows, _ = m.buildSidebarRows()
+	rows, _ = m.sidebar.buildRows()
 	visible := m.sidebarVisible()
-	start = min(m.sidebarOffset, max(0, len(rows)-visible))
+	start = min(m.sidebar.offset, max(0, len(rows)-visible))
 	end = min(len(rows), start+visible)
 	return rows, start, end
 }
@@ -638,7 +647,7 @@ func (m Model) sidebarTreeRowScreenPos(rowIndex int) (x, y int, ok bool) {
 }
 
 func (m Model) sidebarRowIndexForCollection(colIndex int) (int, bool) {
-	rows, _ := m.buildSidebarRows()
+	rows, _ := m.sidebar.buildRows()
 	for i, row := range rows {
 		if row.kind == sidebarCollectionRow && row.colIndex == colIndex {
 			return i, true
@@ -648,7 +657,7 @@ func (m Model) sidebarRowIndexForCollection(colIndex int) (int, bool) {
 }
 
 func (m Model) sidebarRowIndexForRequest(colIndex, reqIndex int) (int, bool) {
-	rows, _ := m.buildSidebarRows()
+	rows, _ := m.sidebar.buildRows()
 	for i, row := range rows {
 		if row.kind == sidebarRequestRow && row.colIndex == colIndex && row.reqIndex == reqIndex {
 			return i, true

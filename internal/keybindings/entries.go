@@ -23,7 +23,7 @@ var groups = []struct {
 	{"Global", []string{
 		"quit", "help", ActionSearch,
 		ActionFocusSidebar, ActionFocusRequest, ActionFocusResponse,
-		"pane_next", "pane_prev", ActionClientCerts, ActionImportCurl,
+		"pane_next", "pane_prev", ActionClientCerts, ActionImportCurl, ActionJumpMode,
 	}},
 	{"Client Certificates", []string{
 		"cert_down", "cert_up", "cert_add", "cert_edit", "cert_delete", "cert_close",
@@ -32,7 +32,7 @@ var groups = []struct {
 	{"Sidebar", []string{
 		"sidebar_down", "sidebar_up", "sidebar_expand", "sidebar_collapse",
 		"sidebar_add_request", "sidebar_add", "sidebar_delete", "sidebar_rename",
-		ActionImportPostman,
+		ActionImportPostman, ActionSidebarCollectionSettings,
 	}},
 	{"Env Editor", []string{
 		"env_save", "env_cancel", "env_create",
@@ -51,29 +51,54 @@ var groups = []struct {
 			ActionEditURL,
 			ActionMethodNext,
 			ActionMethodPrev,
+			ActionEditMethod,
 			ActionSendRequest,
 			ActionScheduleRun,
+			ActionDuplicateRequest,
+			ActionToggleRequest,
 			ActionExportCurl,
 			ActionEditBody,
+			ActionBodyTypeNext,
+			ActionBodyTypeNext,
 			ActionEditHeaders,
+			ActionEditParams,
+			ActionEditPath,
 			ActionDeleteRequest,
 			ActionMoveRequest,
-			"edit_auth",
+			"edit_auth", ActionEditExtract, ActionEditAssert, ActionEditScripts, ActionEditOptions,
+			ActionEditCookies,
+			ActionClearCookies,
 		},
 	},
 	{"Body Editor", []string{
-		"body_save", "body_newline", "body_cancel",
+		"body_save", "body_newline", "body_cancel", ActionBodyExternalEditor,
 	}},
 	{"Header Editor", []string{
 		"header_down", "header_up", "header_add", "header_delete",
 		"header_edit", "header_save", "header_cancel", "header_switch_field",
+		"param_toggle",
+	}},
+	{"Options Editor", []string{
+		"options_down", "options_up", "options_edit", "options_save",
+		"options_cancel", "options_option_next", "options_option_prev",
+	}},
+	{"Script Editor", []string{
+		"script_save", "script_cancel", "script_switch",
+	}},
+	{"Assertion Editor", []string{
+		"assert_down", "assert_up", "assert_add", "assert_delete",
+		"assert_edit", "assert_save", "assert_cancel",
+	}},
+	{"Extraction Editor", []string{
+		"extract_down", "extract_up", "extract_add", "extract_delete",
+		"extract_edit", "extract_save", "extract_cancel", "extract_switch_field",
 	}},
 	{"Auth Editor", []string{
 		"auth_down", "auth_up", "auth_edit", "auth_save",
 		"auth_cancel", "auth_option_next", "auth_option_prev",
 	}},
 	{"Response", []string{
-		"response_down", "response_up", "response_retry",
+		"response_down", "response_up", "response_retry", "response_mark", "response_diff",
 		"tab_body", "tab_headers", "tab_raw", "tab_next", "tab_prev",
 	}},
 	{"Search", []string{

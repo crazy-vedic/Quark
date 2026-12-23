@@ -1096,3 +1096,304 @@ func TestExecutor_RequestAuth_APIKeyQueryKeepsExistingQuery(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "z=1&a=2&filter=a%20b,c&api+key=s%26cret", rawQuery)
 }
+
+// sendBodyType sends req to a test server and returns what the server saw.
+func sendBodyType(t *testing.T, req *domain.Request) (body, contentType string) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		body = string(data)
+		contentType = r.Header.Get("Content-Type")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+
+	req.URL = srv.URL + "/submit"
+	_, err := newTestExecutor(transport).Execute(context.Background(), req)
+	require.NoError(t, err)
+	return body, contentType
+}
+
+func TestExecutor_BodyTypeNoneSendsNoBody(t *testing.T) {
+	req := newTestRequest("POST", "", "stale text")
+	req.BodyType = domain.BodyTypeNone
+	body, contentType := sendBodyType(t, req)
+	assert.Empty(t, body)
+	assert.Empty(t, contentType)
+}
+
+func TestExecutor_BodyTypeRawSendsAsStoredWithoutContentType(t *testing.T) {
+	req := newTestRequest("POST", "", `{"a": 1}`)
+	req.BodyType = domain.BodyTypeRaw
+	body, contentType := sendBodyType(t, req)
+	assert.Equal(t, `{"a": 1}`, body)
+	assert.Empty(t, contentType)
+}
+
+func TestExecutor_BodyTypeJSONDefaultsContentType(t *testing.T) {
+	req := newTestRequest("POST", "", `{"a": 1}`)
+	req.BodyType = domain.BodyTypeJSON
+	body, contentType := sendBodyType(t, req)
+	assert.Equal(t, `{"a": 1}`, body)
+	assert.Equal(t, "application/json", contentType)
+}
+
+func TestExecutor_BodyTypeFormSendsEncodedWithContentType(t *testing.T) {
+	req := newTestRequest("POST", "", "grant_type=client+credentials&q=a%26b")
+	req.BodyType = domain.BodyTypeFormURLEncoded
+	body, contentType := sendBodyType(t, req)
+	assert.Equal(t, "grant_type=client+credentials&q=a%26b", body)
+	assert.Equal(t, "application/x-www-form-urlencoded", contentType)
+}
+
+func TestExecutor_BodyTypeKeepsExplicitContentType(t *testing.T) {
+	req := newTestRequest("POST", "", "a=1")
+	req.BodyType = domain.BodyTypeFormURLEncoded
+	req.Headers = `{"Content-Type":["application/x-custom"]}`
+	_, contentType := sendBodyType(t, req)
+	assert.Equal(t, "application/x-custom", contentType)
+}
+
+func TestExecutor_FormVariablesAreEncodedOnSend(t *testing.T) {
+	req := newTestRequest("POST", "", "q={{term}}&lang=en")
+	req.BodyType = domain.BodyTypeFormURLEncoded
+	prepared, err := exec.InterpolateRequest(req, map[string]string{"term": "a&b c=d"}, nil)
+	require.NoError(t, err)
+	body, _ := sendBodyType(t, prepared)
+	assert.Equal(t, "q=a%26b+c%3Dd&lang=en", body)
+}
+
+func TestExecutor_JSONVariablesAreNotEncoded(t *testing.T) {
+	req := newTestRequest("POST", "", `{"q":"{{term}}"}`)
+	req.BodyType = domain.BodyTypeJSON
+	prepared, err := exec.InterpolateRequest(req, map[string]string{"term": "a&b c"}, nil)
+	require.NoError(t, err)
+	body, _ := sendBodyType(t, prepared)
+	assert.Equal(t, `{"q":"a&b c"}`, body)
+}
+
+func TestExecutor_UnknownBodyTypeRefused(t *testing.T) {
+	req := newTestRequest("POST", "http://example.test/", "x")
+	req.BodyType = "xml"
+	_, err := newTestExecutor(&http.Transport{}).Execute(context.Background(), req)
+	assert.ErrorContains(t, err, `unsupported body type "xml"`)
+}
+
+func TestExecutor_PersistsBodyTypeInSnapshot(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+
+	writer := &recordingExecutionWriter{}
+	e := newTestExecutor(transport, exec.WithExecutionWriter(writer))
+	req := newTestRequest("POST", srv.URL, `a=1`)
+	req.BodyType = domain.BodyTypeFormURLEncoded
+	_, err := e.Execute(context.Background(), req)
+
+	require.NoError(t, err)
+	require.Len(t, writer.executions, 1)
+	assert.Contains(t, writer.executions[0].RequestSnapshot, `"body_type":"form-urlencoded"`)
+}
+
+func quarkTempFiles(t *testing.T) []string {
+	t.Helper()
+	matches, err := filepath.Glob(filepath.Join(os.TempDir(), "quark-response-*.tmp"))
+	require.NoError(t, err)
+	return matches
+}
+
+func TestExecutor_LargeResponse_OverMaxDownloadFailsAndRemovesFile(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	bigBody := strings.Repeat("z", 600*1024)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+		fmt.Fprint(w, bigBody)
+	}))
+	defer srv.Close()
+
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+
+	writer := &recordingExecutionWriter{}
+	e := newTestExecutor(transport,
+		exec.WithMaxResponseSize(64*1024),
+		exec.WithMaxDownload(256*1024),
+		exec.WithExecutionWriter(writer),
+	)
+	result, err := e.Execute(context.Background(), newTestRequest("GET", srv.URL, ""))
+
+	require.Error(t, err)
+	assert.Nil(t, result)
+	assert.ErrorIs(t, err, exec.ErrDownloadTooLarge)
+	assert.Contains(t, err.Error(), "http.max_download")
+	assert.Empty(t, quarkTempFiles(t), "partial download must be removed")
+	require.Len(t, writer.executions, 1)
+	assert.Contains(t, writer.executions[0].Error, "max_download")
+}
+
+func TestExecutor_SmallResponse_OverMaxDownloadFails(t *testing.T) {
+	// A limit below the in-memory threshold still applies.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, strings.Repeat("a", 2048))
+	}))
+	defer srv.Close()
+
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+
+	e := newTestExecutor(transport, exec.WithMaxDownload(1024))
+	_, err := e.Execute(context.Background(), newTestRequest("GET", srv.URL, ""))
+
+	require.ErrorIs(t, err, exec.ErrDownloadTooLarge)
+}
+
+func TestExecutor_ResponseAtMaxDownloadSucceeds(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	body := strings.Repeat("b", 128*1024)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, body)
+	}))
+	defer srv.Close()
+
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+
+	e := newTestExecutor(transport,
+		exec.WithMaxResponseSize(16*1024),
+		exec.WithMaxDownload(int64(len(body))),
+	)
+	result, err := e.Execute(context.Background(), newTestRequest("GET", srv.URL, ""))
+
+	require.NoError(t, err)
+	defer func() { _ = result.Cleanup() }()
+	assert.Equal(t, int64(len(body)), result.Size)
+	assert.NotEmpty(t, result.TempPath)
+}
+
+func TestExecutor_MaxDownloadZeroIsUnlimited(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	body := strings.Repeat("c", 300*1024)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, body)
+	}))
+	defer srv.Close()
+
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+
+	e := newTestExecutor(transport,
+		exec.WithMaxResponseSize(16*1024),
+		exec.WithMaxDownload(0),
+	)
+	result, err := e.Execute(context.Background(), newTestRequest("GET", srv.URL, ""))
+
+	require.NoError(t, err)
+	defer func() { _ = result.Cleanup() }()
+	assert.Equal(t, int64(len(body)), result.Size)
+}
+
+func TestExecutor_EscapedAtSendsLiteralText(t *testing.T) {
+	var receivedBody, receivedHeader string
+	transport := roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		receivedBody = string(body)
+		receivedHeader = r.Header.Get("X-User")
+		return &http.Response{
+			StatusCode: 200,
+			Status:     "200 OK",
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader("ok")),
+			Request:    r,
+		}, nil
+	})
+
+	req := &domain.Request{
+		Method:  http.MethodPost,
+		URL:     "https://example.test/notify",
+		Body:    "@@channel deploy done",
+		Headers: `{"X-User":"@@alice"}`,
+	}
+	_, err := newTestExecutor(transport).Execute(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, "@channel deploy done", receivedBody)
+	assert.Equal(t, "@alice", receivedHeader)
+	assert.Equal(t, "@@channel deploy done", req.Body, "the stored form keeps the escape")
+}
+
+func TestExecutor_RelativeFileRefsResolveFromBaseDir(t *testing.T) {
+	base := t.TempDir()
+	require.NoError(t,
+		os.WriteFile(filepath.Join(base, "payload.json"), []byte(`{"from":"base"}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(base, "token.txt"), []byte("base-token"), 0o600))
+
+	var receivedBody, receivedHeader string
+	transport := roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		receivedBody = string(body)
+		receivedHeader = r.Header.Get("X-Token")
+		return &http.Response{
+			StatusCode: 200,
+			Status:     "200 OK",
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader("ok")),
+			Request:    r,
+		}, nil
+	})
+
+	req := &domain.Request{
+		Method:  http.MethodPost,
+		URL:     "https://example.test/upload",
+		Body:    "@payload.json",
+		Headers: `{"X-Token":"@token.txt"}`,
+	}
+	_, err := newTestExecutor(transport, exec.WithFileBaseDir(base)).
+		Execute(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, `{"from":"base"}`, receivedBody)
+	assert.Equal(t, "base-token", receivedHeader)
+	assert.Equal(t, "@payload.json", req.Body, "the saved request keeps the relative reference")
+}
+
+func TestExecutor_GraphQLSendsQueryAndVariables(t *testing.T) {
+	var gotBody, gotContentType string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		gotBody = string(data)
+		gotContentType = r.Header.Get("Content-Type")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+
+	req := newTestRequest("POST", srv.URL+"/graphql", "")
+	req.BodyType = domain.BodyTypeGraphQL
+	req.Body = `{"query":"query U($id: ID!) { user(id: $id) { name } }","variables":"{\"id\": \"{{user_id}}\"}"}`
+	prepared, err := exec.InterpolateRequest(req, map[string]string{"user_id": "42"}, nil)
+	require.NoError(t, err)
+
+	_, err = newTestExecutor(transport).Execute(context.Background(), prepared)
+	require.NoError(t, err)
+	assert.Equal(t, "application/json", gotContentType)
+	assert.JSONEq(t,
+		`{"query":"query U($id: ID!) { user(id: $id) { name } }","variables":{"id":"42"}}`,
+		gotBody)
+}
+
+func TestExecutor_GraphQLVariablesMustBeObject(t *testing.T) {
+	req := newTestRequest("POST", "http://example.test/graphql", "")
+	req.BodyType = domain.BodyTypeGraphQL
+	req.Body = `{"query":"{ a }","variables":"[1]"}`
+	_, err := newTestExecutor(&http.Transport{}).Execute(context.Background(), req)
+	assert.ErrorContains(t, err, "variables must be a JSON object")
+}

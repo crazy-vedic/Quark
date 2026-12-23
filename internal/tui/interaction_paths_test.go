@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -79,11 +80,11 @@ func TestModelAndLayoutBranches(t *testing.T) {
 		require.NotEmpty(t, next)
 		require.NotEmpty(t, prev)
 	}
-	m.collections = []*domain.Collection{{ID: "a", Name: "A"}, {ID: "b", Name: "B"}}
-	m.colCursor = 9
-	require.Nil(t, m.selectedCollection())
-	m.colCursor = 0
-	require.Equal(t, "a", m.selectedCollection().ID)
+	m.sidebar.collections = []*domain.Collection{{ID: "a", Name: "A"}, {ID: "b", Name: "B"}}
+	m.sidebar.colCursor = 9
+	require.Nil(t, m.sidebar.selectedCollection())
+	m.sidebar.colCursor = 0
+	require.Equal(t, "a", m.sidebar.selectedCollection().ID)
 	require.Equal(t, []string{"a", "b"}, m.allCollectionIDs())
 	m.forceDim = DimAuto
 	m.width = 100
@@ -152,7 +153,17 @@ func TestCommandAndEnvironmentBranches(t *testing.T) {
 	require.Equal(t, normalMode, m.mode)
 	_, _ = m.handleNormalKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
 	_, _ = m.handleHelpKey(tea.KeyMsg{Type: tea.KeyEsc})
-	require.Empty(t, helpResetAllDiffs(keybindings.DefaultKeybindings()))
+	require.Empty(t, helpResetAllDiffs(runtime.GOOS, keybindings.DefaultKeybindings()))
+	cfg := config.Default(t.TempDir())
+	require.Equal(t,
+		"Ctrl+V: read clipboard   Ctrl+S: parse   Esc: cancel",
+		New(Deps{Config: cfg}).importKeyLegend())
+	cfg.Keybindings.ImportParse = "ctrl+p"
+	cfg.Keybindings.ImportCancel = ""
+	cfg.Keybindings.RequestDelete = "x"
+	m = New(Deps{Config: cfg, Resolver: keybindings.NewResolver(cfg.Keybindings)})
+	require.Equal(t, "Ctrl+V: read clipboard   Ctrl+P: parse", m.importKeyLegend())
+	require.Equal(t, "Press x again to confirm", m.tinyDeletePlaceholder())
 	require.Empty(t, parseHeadersJSON("not-json"))
 	require.NotEmpty(t, parseHeadersJSON(`{"X":"one","Y":"two"}`))
 	_, _ = m.handleCollectionPromptKey(tea.KeyMsg{Type: tea.KeyEsc})
@@ -232,18 +243,19 @@ func TestModelCommands(t *testing.T) {
 	msg = saveRequestCmdWithRollback(ctx, failingWriter, st, req, rollback)()
 	require.IsType(t, errLoadMsg{}, msg)
 	require.True(t, rolled)
-	require.IsType(t, httpResponseMsg{}, dispatchCmd(ctx, fakeExecutor{}, req)())
-	require.IsType(t, httpErrMsg{}, dispatchCmd(ctx, fakeExecutor{err: errors.New("exec")}, req)())
+	require.IsType(t, httpResponseMsg{}, dispatchCmd(ctx, fakeExecutor{}, req, 0)())
+	require.IsType(t, httpErrMsg{},
+		dispatchCmd(ctx, fakeExecutor{err: errors.New("exec")}, req, 0)())
 	require.IsType(t, scheduledRunSaveErrMsg{}, saveScheduledRunCmd(ctx, nil, req.ID, time.Now())())
 	require.IsType(t, scheduledRunSavedMsg{}, saveScheduledRunCmd(ctx, st, req.ID, time.Now())())
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	require.Nil(t, scheduleWakeAfterCmd(cancelled, time.Second, 1)())
-	require.Nil(t, scheduleNextWakeCmd(ctx, nil, nil, time.Now, 1)())
+	require.Nil(t, scheduleNextWakeCmd(ctx, nil, nil, time.Now, 1, nil)())
 	require.Equal(t, "scheduled request", scheduledRunName(ctx, nil, nil))
 	require.Equal(t, req.Name, scheduledRunName(ctx, st, &domain.ScheduledRun{RequestID: req.ID}))
 	require.Equal(t, "Interaction / Get", scheduledRunSuccessLabel(ctx, st, req))
-	dueRunsCmd := executeDueScheduledRunsCmd(ctx, nil, nil, nil, nil, nil, nil, nil, time.Now)
+	dueRunsCmd := executeDueScheduledRunsCmd(ctx, nil, nil, nil, nil, nil, nil, nil, time.Now, nil)
 	require.NotNil(t, dueRunsCmd())
 	_, cmd := interactionModel().armScheduleTimer()
 	require.Nil(t, cmd)
@@ -275,9 +287,12 @@ func (f failingRequestReader) ListRequests(context.Context, string) ([]*domain.R
 	return nil, errors.New("requests")
 }
 func (f failingRequestReader) ListExecutionsByRequest(
-	context.Context, string,
+	context.Context, string, int,
 ) ([]*domain.Execution, error) {
 	return nil, errors.New("history")
+}
+func (f failingRequestReader) GetExecution(context.Context, string) (*domain.Execution, error) {
+	return nil, errors.New("history body")
 }
 
 type failingActiveEnvironmentStore struct{}
@@ -339,14 +354,14 @@ func TestHelpKeyRecordingResetAndErrorBranches(t *testing.T) {
 	m = updatedCertificateModel(t, updated)
 	require.Equal(t, helpRecording, m.helpEditState)
 	m.helpEditAction = "quit"
-	updated, _ = m.handleHelpKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Z'}})
-	m = updatedCertificateModel(t, updated)
+	updated, cmd := m.handleHelpKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Z'}})
+	m, _ = finishConfigSave(t, updatedCertificateModel(t, updated), cmd)
 	require.Equal(t, helpViewing, m.helpEditState)
 
 	m.helpEditState = helpRecording
 	m.helpEditAction = "quit"
-	updated, _ = m.handleHelpKey(tea.KeyMsg{Type: tea.KeyBackspace})
-	m = updatedCertificateModel(t, updated)
+	updated, cmd = m.handleHelpKey(tea.KeyMsg{Type: tea.KeyBackspace})
+	m, _ = finishConfigSave(t, updatedCertificateModel(t, updated), cmd)
 	require.Equal(t, helpViewing, m.helpEditState)
 
 	m.helpEditState = helpRecording
@@ -363,16 +378,18 @@ func TestHelpKeyRecordingResetAndErrorBranches(t *testing.T) {
 	m.configDir = badConfig
 	m.helpEditState = helpRecording
 	m.helpEditAction = "help_close"
-	updated, _ = m.handleHelpKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
-	require.Equal(t, helpError, updatedCertificateModel(t, updated).helpEditState)
+	updated, cmd = m.handleHelpKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	m, _ = finishConfigSave(t, updatedCertificateModel(t, updated), cmd)
+	require.Equal(t, helpError, m.helpEditState)
 
 	m.configDir = configDir
 	m.helpEditState = helpConfirmResetAll
 	updated, _ = m.handleHelpKey(tea.KeyMsg{Type: tea.KeyEsc})
 	require.Equal(t, helpViewing, updatedCertificateModel(t, updated).helpEditState)
 	m.helpEditState = helpConfirmResetAll
-	updated, _ = m.handleHelpKey(tea.KeyMsg{Type: tea.KeyEnter})
-	require.Equal(t, helpViewing, updatedCertificateModel(t, updated).helpEditState)
+	updated, cmd = m.handleHelpKey(tea.KeyMsg{Type: tea.KeyEnter})
+	m, _ = finishConfigSave(t, updatedCertificateModel(t, updated), cmd)
+	require.Equal(t, helpViewing, m.helpEditState)
 }
 
 func TestNormalPaneActionBranches(t *testing.T) {
@@ -394,8 +411,8 @@ func TestNormalPaneActionBranches(t *testing.T) {
 			EnvReader: st, EnvWriter: st, ActiveEnvStore: st,
 			Scheduler: st, Executor: fakeExecutor{},
 		})
-		m.collections = []*domain.Collection{collection}
-		m.collectionRequests = map[string][]*domain.Request{collection.ID: {request}}
+		m.sidebar.collections = []*domain.Collection{collection}
+		m.sidebar.collectionRequests = map[string][]*domain.Request{collection.ID: {request}}
 		m.activeRequest = request
 		m.focus = requestPane
 		return m
@@ -573,7 +590,7 @@ func TestViewPaneStates(t *testing.T) {
 		Warnings: []string{"review this import"},
 	}
 	require.NotEmpty(t, m.viewImportModal())
-	require.NotEmpty(t, m.viewLiveResponseStatus())
+	require.NotEmpty(t, m.viewLiveResponseStatus(80))
 	m.response = nil
 	m.executions = []*domain.Execution{
 		{
@@ -602,7 +619,7 @@ func TestViewPaneStates(t *testing.T) {
 	require.NotEmpty(t, m.renderSearchHit(m.searchResults[0], "req", 50))
 	require.NotEmpty(t, m.collectionNameForSearchHit(m.searchResults[0]))
 	m.mode = normalMode
-	m.collections = []*domain.Collection{{ID: "c", Name: "Collection"}}
+	m.sidebar.collections = []*domain.Collection{{ID: "c", Name: "Collection"}}
 	m.promptMode = promptAdd
 	m.promptInput.SetValue("new")
 	require.NotEmpty(t, m.viewCollectionPromptModal())
@@ -632,8 +649,8 @@ func TestMouseGeometryBranches(t *testing.T) {
 		ID: "mouse-req", CollectionID: collection.ID, Name: "Request",
 		Method: "GET", URL: "https://example.test",
 	}
-	m.collections = []*domain.Collection{collection}
-	m.collectionRequests = map[string][]*domain.Request{collection.ID: {request}}
+	m.sidebar.collections = []*domain.Collection{collection}
+	m.sidebar.collectionRequests = map[string][]*domain.Request{collection.ID: {request}}
 	_, _ = m.selectSidebarRequest(99, 0)
 	_, _ = m.selectSidebarRequest(0, 99)
 	_, _ = m.selectSidebarRequest(0, 0)
@@ -658,7 +675,7 @@ func TestUpdateMessageDispatchBranches(t *testing.T) {
 	messages := []tea.Msg{
 		themeWatchTickMsg{},
 		textedit.PasteResultMsg{Err: errors.New("clipboard")},
-		postmanImportResultMsg{output: " imported ", err: errors.New("import failed")},
+		postmanImportResultMsg{err: errors.New("import failed")},
 		tea.WindowSizeMsg{Width: 80, Height: 24},
 		softWindowSizeMsg{Width: 90, Height: 30},
 		collectionsLoadedMsg{collections: []*domain.Collection{collection}},
@@ -684,7 +701,7 @@ func TestUpdateMessageDispatchBranches(t *testing.T) {
 	}
 
 	m := New(Deps{Config: config.Default(""), Ctx: ctx})
-	m.collections = []*domain.Collection{collection}
+	m.sidebar.collections = []*domain.Collection{collection}
 	m.activeRequest = request
 	m.activeEnvStore = nil
 	updated, _ := m.Update(
@@ -701,7 +718,7 @@ func TestUpdateMessageDispatchBranches(t *testing.T) {
 	postmanModel := base
 	postmanModel.mode = postmanImportMode
 	postmanModel.postmanBusy = true
-	updated, cmd := postmanModel.Update(postmanImportResultMsg{output: " done "})
+	updated, cmd := postmanModel.Update(postmanImportResultMsg{})
 	require.False(t, updatedCertificateModel(t, updated).postmanBusy)
 	require.Nil(t, cmd)
 
@@ -1038,8 +1055,8 @@ func TestActiveEnvName_IsCachedAcrossRenders(t *testing.T) {
 
 	reader := &countingEnvReader{EnvironmentHierarchyReader: st}
 	m := New(Deps{Config: config.Default(""), Ctx: ctx, Reader: st, EnvReader: reader})
-	m.collections = []*domain.Collection{col}
-	m.colCursor = 0
+	m.sidebar.collections = []*domain.Collection{col}
+	m.sidebar.colCursor = 0
 
 	require.Equal(t, defaultEnvironmentName, m.activeEnvName())
 	afterFirst := reader.reads
@@ -1097,9 +1114,9 @@ func TestCollectionsReload_KeepsSelectedCollection(t *testing.T) {
 	m := New(Deps{Config: config.Default("")})
 	updated, _ := m.Update(collectionsLoadedMsg{collections: cols("alpha", "beta", "gamma")})
 	m = updatedCertificateModel(t, updated)
-	for idx, col := range m.collections {
+	for idx, col := range m.sidebar.collections {
 		if col.ID == "id-gamma" {
-			m.colCursor = idx
+			m.sidebar.colCursor = idx
 		}
 	}
 	require.Equal(t, "id-gamma", m.activeCollectionID())
