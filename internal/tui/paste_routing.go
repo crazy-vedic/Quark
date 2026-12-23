@@ -115,6 +115,7 @@ var textWidgets = [...]namedWidget{
 	}},
 	{"envEditor.editKey", func(m *Model) TextWidget { return &m.envEditor.editKey }},
 	{"envEditor.editVal", func(m *Model) TextWidget { return &m.envEditor.editVal }},
+	{"saving.input", func(m *Model) TextWidget { return &m.saving.input }},
 	{"ws.input", func(m *Model) TextWidget { return &m.ws.input }},
 }
 

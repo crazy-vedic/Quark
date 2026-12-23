@@ -65,6 +65,7 @@ const (
 
 	NormalMode           = normalMode
 	ViewerMode           = viewerMode
+	SaveBodyMode         = saveBodyMode
 	SearchMode           = searchMode
 	HelpMode             = helpMode
 	ImportMode           = importMode
@@ -815,6 +816,9 @@ func (m Model) WithWSInputEdit(text string) Model {
 	m.ws.input.Focus()
 	return m
 }
+
+// SaveBodyPath returns the path typed in the save prompt.
+func (m Model) SaveBodyPath() string { return m.saving.input.Value() }
 
 // WSInputValue returns the WebSocket modal's input text.
 func (m Model) WSInputValue() string { return m.ws.input.Value() }

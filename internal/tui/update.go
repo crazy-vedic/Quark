@@ -172,6 +172,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case externalEditorDoneMsg:
 		return m.handleExternalEditorDone(msg), nil
 
+	case saveBodyDoneMsg:
+		return m.handleSaveBodyDone(msg), nil
+
 	case postmanImportResultMsg:
 		m.postman.busy = false
 		m.postman.output = formatPostmanImportResult(msg.result, msg.err)
@@ -544,6 +547,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleOverdueRunsKey(msg)
 	case jumpMode:
 		return m.handleJumpKey(msg)
+	case saveBodyMode:
+		return m.handleSaveBodyKey(msg)
 	default:
 		return m.handleNormalKey(msg)
 	}
@@ -725,7 +730,7 @@ func isVerticalScrollKey(msg tea.KeyMsg) bool {
 func (m Model) dispatchNormalAction(action string) (tea.Model, tea.Cmd) {
 	switch action {
 	case "quit":
-		return m, tea.Quit
+		return m.quit()
 	case "help":
 		return m.openHelp(), nil
 	case keybindings.ActionSearch:
@@ -913,6 +918,8 @@ func (m Model) handleResponseAction(action string, parent ...*timing.Span) (tea.
 		return m.toggleHistoryMark(), nil
 	case "history_diff":
 		return m.compareMarkedHistory()
+	case keybindings.ActionResponseSave:
+		return m.openSaveBody()
 	case "retry_request":
 		if m.loading || m.executor == nil {
 			return m, nil
@@ -1401,6 +1408,7 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Schedule request", Action: keybindings.ActionScheduleRun},
 	{Title: "Enable or disable request", Action: keybindings.ActionToggleRequest},
 	{Title: "Copy request as curl", Action: keybindings.ActionExportCurl},
+	{Title: "Save response body to a file", Action: keybindings.ActionResponseSave},
 	{Title: "Open environment editor", Action: keybindings.ActionEnvOpen},
 	{Title: "Next environment", Action: keybindings.ActionEnvNext},
 	{Title: "Previous environment", Action: keybindings.ActionEnvPrev},
@@ -1487,7 +1495,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 	m = m.closeSearch()
 	switch action {
 	case "quit":
-		return m, tea.Quit
+		return m.quit()
 	case "help":
 		return m.openHelp(), nil
 	case keybindings.ActionSendRequest:
@@ -1535,6 +1543,9 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 		keybindings.ActionDuplicateRequest,
 		keybindings.ActionMoveRequest:
 		m.focus = requestPane
+		return m.dispatchNormalAction(action)
+	case keybindings.ActionResponseSave:
+		m.focus = responsePane
 		return m.dispatchNormalAction(action)
 	case actionScratchAdd:
 		m.focus = sidebarPane

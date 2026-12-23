@@ -59,6 +59,8 @@ const (
 	ActionCertAdd                   = "cert_add"
 	ActionRequestDelete             = "request_delete"
 	ActionQuit                      = "quit"
+	// ActionResponseSave saves the shown response body to a file.
+	ActionResponseSave = "response_save"
 
 	ActionNavigateDown = "navigate_down"
 	ActionNavigateUp   = "navigate_up"

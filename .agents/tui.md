@@ -84,6 +84,7 @@ ConfigDir       string
 | Assertion editor | `A` (request pane) | Esc | Edit response assertions |
 | Script editor | `J` (request pane) | Esc | Edit pre-request and post-response scripts (Tab switches, Ctrl+S saves) |
 | Collection settings | `o` (sidebar) | Esc | Edit a collection's default auth and headers; `s` saves |
+| Save body | `w` (response pane or viewer) | Esc | Save the response body to a file (`save_body.go`) |
 | Options editor | options key (`O`) | Esc | Timeout, redirects, proxy and TLS verify (`options_editor.go`) |
 
 Exact keys are configurable — see keybindings section.
@@ -125,7 +126,13 @@ caches are invalidated while preserving scroll position on theme changes.
 4. Result message updates response pane. The live status line appends
    `ExecuteResult.Timing.Compact()` (DNS/connect/TLS/TTFB/download) only when
    it fits the pane's inner width, so it never wraps and steals a body row.
-5. Old temp file cleaned up on new response (BUG-007)
+5. Old temp file cleaned up on new response (BUG-007). A reader that outlives the
+   response (open viewer, running save) takes `ExecuteResult.HoldTempFile()`, and
+   `Cleanup` then deletes the file on the last release
+
+`Model.shownResponseBody()` (`response_body.go`) returns the received bytes of the run on
+screen. History stores a prefix, so it uses the live result when
+`ExecuteResult.ExecutionID` matches the selected entry; check `truncated()` otherwise.
 
 Context from `Deps.Ctx` propagates cancellation on SIGINT.
 

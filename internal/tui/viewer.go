@@ -28,7 +28,10 @@ func (m Model) openViewerForResponse() Model {
 	if m.response.text.cache != nil {
 		display = m.response.text.cache.content
 	}
-	return m.openViewer(display, m.responseCopyText(display))
+	body, err := m.shownResponseBody()
+	m = m.openViewer(display, m.responseCopyText(display))
+	m.viewer = m.viewer.showBody(body, err)
+	return m
 }
 
 func (m Model) openViewerForRequest() Model {
@@ -52,6 +55,7 @@ func (m Model) openViewer(content, copyText string) Model {
 
 func (m Model) closeViewer() Model {
 	m.mode = normalMode
+	m.viewer = m.viewer.showBody(nil, errNotResponse)
 	m.viewer.resetFilter()
 	m.viewer = m.viewer.resetFind()
 	return m
@@ -68,6 +72,7 @@ func (m Model) handleViewerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.viewer.filter.open {
 		return m.handleViewerFilterKey(msg)
 	}
+	m.viewer.notice = ""
 	key := msg.String()
 	keys := m.textKeys()
 	if m.viewer.findOpen {
@@ -116,6 +121,8 @@ func (m Model) handleViewerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.openViewerFilter()
 	case keys.ViewerCopy.Match(key):
 		return m, copyViewerContentCmd(m.viewer.copyText)
+	case keys.ViewerSave.Match(key):
+		return m.openSaveBody()
 	}
 	return m, nil
 }
@@ -202,7 +209,7 @@ func copyCurlCommandCmd(content string) tea.Cmd {
 func (m Model) viewViewer() string {
 	keys := m.textKeys()
 	help := "[" + keys.ViewerFind[0] + "] find  [" + keys.ViewerFilter[0] + "] jq filter  [" +
-		keys.ViewerCopy[0] + "] copy body  [" +
+		keys.ViewerCopy[0] + "] copy body  [" + keys.ViewerSave[0] + "] save  [" +
 		strings.Join(keys.ViewerClose, "/") + "] close  [shift+click] terminal select"
 	matchStatus := m.viewer.matchStatus()
 	switch {
@@ -220,6 +227,9 @@ func (m Model) viewViewer() string {
 		if status := m.viewer.filterStatus(); status != "" {
 			help = strings.TrimPrefix(status, "  ") + "  " + help
 		}
+	}
+	if m.viewer.notice != "" {
+		help = firstLine(m.viewer.notice) + "  " + help
 	}
 	help = truncate(stripANSI(help), max(1, m.width))
 	help = m.styles.mutedStyle.Render(help)

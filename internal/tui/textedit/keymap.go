@@ -49,6 +49,7 @@ type Keymap struct {
 	ViewerCopy         Binding
 	ViewerFilter       Binding
 	ViewerClose        Binding
+	ViewerSave         Binding
 	HistoryNext        Binding
 	HistoryPrev        Binding
 }
@@ -101,6 +102,7 @@ func DefaultKeymapFor(goos string) Keymap {
 		ViewerCopy:   Binding{"c"},
 		ViewerFilter: Binding{"|"},
 		ViewerClose:  Binding{"esc", "tab", "shift+tab"},
+		ViewerSave:   Binding{"w"},
 		HistoryNext:  Binding{"shift+down", "shift+pgdown", "shift+pagedown", "alt+pgdown"},
 		HistoryPrev:  Binding{"shift+up", "shift+pgup", "shift+pageup", "alt+pgup"},
 	}
@@ -146,6 +148,7 @@ func KeymapFromConfigFor(goos string, cfg keybindings.Keybindings) Keymap {
 	override(&k.ViewerCopy, cfg.ViewerCopy, defs.ViewerCopy)
 	override(&k.ViewerFilter, cfg.ViewerFilter, defs.ViewerFilter)
 	override(&k.ViewerClose, cfg.ViewerClose, defs.ViewerClose)
+	override(&k.ViewerSave, cfg.ResponseSave, defs.ResponseSave)
 	override(&k.HistoryNext, cfg.HistoryNext, defs.HistoryNext)
 	override(&k.HistoryPrev, cfg.HistoryPrev, defs.HistoryPrev)
 	return k

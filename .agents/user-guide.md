@@ -14,6 +14,7 @@ or run `quark keybindings list` to see yours.
 - [Feature Notes](#feature-notes)
 - [Sending Requests From the CLI](#sending-requests-from-the-cli)
 - [Request history](#request-history)
+- [Save a response body](#save-a-response-body)
 - [Edit a body in your own editor](#edit-a-body-in-your-own-editor)
 - [Cookies](#cookies)
 - [Query parameters](#query-parameters)
@@ -172,6 +173,22 @@ follows: it shows the method, URL, auth, headers and body that the selected run
 sent, with variables already filled in. This view is read-only. Editing or
 sending returns to your saved request; the retry key replays the selected run.
 The newest run shows the saved request.
+
+## Save a response body
+
+Press `w` in the response pane or in the response viewer (double-click the body to
+open the viewer) and enter a path. Relative paths start at the folder you started
+Quark in, and `~/` is your home folder. The file gets the body exactly as received:
+binary data and large streamed bodies included, without pretty-printing and without the
+viewer's jq filter. (A compressed response is saved decompressed.)
+
+- If the file exists, Quark asks first: press `w` again to overwrite it or `Esc` to
+  change the path. The old file is replaced only when the new one is complete.
+- New files are readable only by you. An overwritten file keeps its permissions.
+- History keeps the first 1 MiB of a body. The latest run saves in full for as long as
+  its response is loaded; for an older or reloaded run that was cut, the prompt says how
+  much is missing before you save.
+- Quitting while a file is being written needs a second `q`.
 
 ## Edit a body in your own editor
 
@@ -594,6 +611,7 @@ select_line_up = "shift+up"
 | `find_next` / `find_prev` | `enter` / `shift+enter` | Next/previous find match |
 | `history_next` / `history_prev` | `shift+pgdown` / `shift+pgup` | Next/previous response history entry |
 | `viewer_find` / `viewer_copy` / `viewer_filter` / `viewer_close` | `f` / `c` / `\|` / `esc` | Response viewer find, copy, jq filter, close |
+| `response_save` | `w` | Save the response body to a file; in the response pane and the viewer |
 
 Key labels follow your platform. On macOS, hints show `⌘` and `⌥`, `find_open` also accepts `cmd+f`, and the send hint reads `⌘+Enter`. On Windows and Linux, hints show `Ctrl` and `Alt` only, and no `cmd` binding is active by default; the send alias is `Alt+Enter`.
 

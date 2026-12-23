@@ -59,6 +59,7 @@ const (
 	overdueRunsMode
 	jumpMode
 	collectionSettingsMode
+	saveBodyMode
 )
 
 // promptType identifies which collection prompt is active.
@@ -320,6 +321,7 @@ type Model struct {
 	prompt     promptState
 	schedule   scheduleState
 	certs      clientCertEditor
+	saving     saveBodyState
 
 	// --- Request editor ---
 	editor requestEditor
@@ -571,6 +573,7 @@ func New(deps Deps) Model {
 		},
 		postman: postmanState{path: postmanPath},
 		prompt:  promptState{input: promptInput},
+		saving:  saveBodyState{input: newSaveBodyInput()},
 		curlImport: curlImportState{
 			name:  importName,
 			input: importTA,

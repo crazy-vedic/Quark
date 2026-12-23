@@ -153,6 +153,7 @@ func DefaultKeybindings() Keybindings {
 		ResponseRetry: "R",
 		ResponseMark:  "m",
 		ResponseDiff:  "D",
+		ResponseSave:  "w",
 		TabBody:       "b",
 		TabHeaders:    "h",
 		TabRaw:        "r",

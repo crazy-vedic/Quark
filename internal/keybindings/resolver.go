@@ -148,11 +148,13 @@ type Keybindings struct {
 	ResponseRetry string `toml:"response_retry"`
 	ResponseMark  string `toml:"response_mark"`
 	ResponseDiff  string `toml:"response_diff"`
-	TabBody       string `toml:"tab_body"`
-	TabHeaders    string `toml:"tab_headers"`
-	TabRaw        string `toml:"tab_raw"`
-	TabNext       string `toml:"tab_next"`
-	TabPrev       string `toml:"tab_prev"`
+	// ResponseSave works in the response pane and in the response viewer.
+	ResponseSave string `toml:"response_save"`
+	TabBody      string `toml:"tab_body"`
+	TabHeaders   string `toml:"tab_headers"`
+	TabRaw       string `toml:"tab_raw"`
+	TabNext      string `toml:"tab_next"`
+	TabPrev      string `toml:"tab_prev"`
 
 	// Search modal
 	SearchSelect string `toml:"search_select"`
@@ -336,6 +338,9 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.TabNext:       "tab_next",
 		binds.TabPrev:       "tab_prev",
 	}
+	// Added after the older actions so that a config written before these keys
+	// existed keeps its own bindings.
+	addAlias(response, binds.ResponseSave, ActionResponseSave)
 	addAlias(response, "down", "history_next")
 	addAlias(response, "up", "history_prev")
 	addAlias(response, "left", "tab_prev")
@@ -693,6 +698,7 @@ func Validate(binds Keybindings) map[string][]string {
 		{{binds.ResponseDown, "response_down"}, {binds.ResponseUp, "response_up"},
 			{binds.ResponseRetry, "response_retry"},
 			{binds.ResponseMark, "response_mark"}, {binds.ResponseDiff, "response_diff"},
+			{binds.ResponseSave, ActionResponseSave},
 			{binds.TabBody, "tab_body"}, {binds.TabHeaders, "tab_headers"},
 			{binds.TabRaw, "tab_raw"}, {binds.TabNext, "tab_next"},
 			{binds.TabPrev, "tab_prev"}},

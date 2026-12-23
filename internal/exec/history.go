@@ -51,6 +51,10 @@ func (e *Executor) recordExecution(
 	saveCtx := context.WithoutCancel(ctx)
 	if err := e.executionWriter.SaveExecution(saveCtx, ex); err != nil {
 		e.logger.Warn("exec: save execution history failed", "err", err, "request_id", req.ID)
+		return
+	}
+	if result != nil {
+		result.ExecutionID = ex.ID
 	}
 }
 

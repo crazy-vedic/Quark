@@ -79,6 +79,7 @@ var helpActionLabels = map[string]string{
 	"response_retry":                     "retry request",
 	"response_mark":                      "mark history entry",
 	"response_diff":                      "compare marked entries",
+	keybindings.ActionResponseSave:       "save body to file",
 	actionTabBody:                        "show body",
 	actionTabHeaders:                     "show headers",
 	actionTabRaw:                         "show raw",
@@ -190,6 +191,8 @@ func (m Model) View() string {
 			out = m.viewOverdueRunsModal()
 		case jumpMode:
 			out = m.viewJumpMode()
+		case saveBodyMode:
+			out = m.viewSaveBodyModal()
 		default:
 			out = m.viewByDim()
 		}
@@ -1169,6 +1172,7 @@ func (m Model) viewTabBar(maxWidth int) string {
 	hintItems := []hintItem{
 		{Label: "view", Actions: []string{actionTabPrev, actionTabNext}},
 		{Label: "retry", Actions: []string{"response_retry"}},
+		{Label: "save", Actions: []string{keybindings.ActionResponseSave}},
 	}
 	if len(m.response.executions) > 1 {
 		hintItems = append(hintItems, hintItem{

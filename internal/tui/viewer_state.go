@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -15,6 +16,13 @@ type viewerState struct {
 	text     scrollableText
 	content  string // text on screen, before find highlighting
 	copyText string // what the copy key copies
+	notice   string // result of the last action, shown in the footer
+
+	// body is the response body on screen, held so that a new response does
+	// not delete it. bodyErr says why there is none.
+	body        *responseBody
+	bodyErr     error
+	releaseBody func()
 
 	find          textinput.Model
 	findSelection textedit.Selection
@@ -34,7 +42,22 @@ func (v viewerState) open(content, copyText string) viewerState {
 	v.text.SetContent(content)
 	// A filter left from an earlier viewer would otherwise run on that body.
 	v.resetFilter()
-	return v.resetFind()
+	v.notice = ""
+	return v.showBody(nil, errNotResponse).resetFind()
+}
+
+// errNotResponse is the reason a viewer of something else has no body.
+var errNotResponse = errors.New("this is not a response body")
+
+// showBody sets the response body the viewer shows, holding it until the next
+// call.
+func (v viewerState) showBody(body *responseBody, err error) viewerState {
+	if v.releaseBody != nil {
+		v.releaseBody()
+	}
+	v.body, v.bodyErr = body, err
+	v.releaseBody = body.acquire()
+	return v
 }
 
 // resetFind closes the find bar and clears its query and matches.
