@@ -20,10 +20,6 @@ headerless = $.header
 		{Variable: "request_id", Source: ExtractFromHeader, Path: "X-Request-Id"},
 		{Variable: "headerless", Source: ExtractFromBody, Path: "$.header"},
 	}, rules)
-
-	again, err := ParseExtractionText(FormatExtractionText(rules))
-	require.NoError(t, err)
-	assert.Equal(t, rules, again)
 }
 
 func TestParseExtractionTextErrors(t *testing.T) {

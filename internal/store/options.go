@@ -27,13 +27,6 @@ type Option interface {
 	apply(*options)
 }
 
-type loggerOption struct{ l *slog.Logger }
-
-func (o loggerOption) apply(opts *options) { opts.logger = o.l }
-
-// WithLogger sets a custom slog.Logger on the store.
-func WithLogger(l *slog.Logger) loggerOption { return loggerOption{l} }
-
 type cacheSizeOption int
 
 func (o cacheSizeOption) apply(opts *options) { opts.cacheSize = int(o) }

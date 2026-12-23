@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -51,7 +52,7 @@ func TestParseAssertionTextRejectsInvalidLines(t *testing.T) {
 	}
 }
 
-func TestFormatAssertionTextRoundTrips(t *testing.T) {
+func TestFormatAssertionRoundTrips(t *testing.T) {
 	rules := []Assertion{
 		{Kind: AssertStatus, Op: "=", Value: "200"},
 		{Kind: AssertTime, Op: "<", Value: "1s"},
@@ -60,7 +61,11 @@ func TestFormatAssertionTextRoundTrips(t *testing.T) {
 		{Kind: AssertJSONPath, Target: "$.empty", Op: "=", Value: ""},
 		{Kind: AssertHeader, Target: "X-Env", Op: "contains", Value: "prod"},
 	}
-	parsed, err := ParseAssertionText(FormatAssertionText(rules))
+	lines := make([]string, len(rules))
+	for i, rule := range rules {
+		lines[i] = FormatAssertion(rule)
+	}
+	parsed, err := ParseAssertionText(strings.Join(lines, "\n"))
 	require.NoError(t, err)
 	assert.Equal(t, rules, parsed)
 }

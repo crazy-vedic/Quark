@@ -13,7 +13,6 @@ import (
 
 func newVersionCmd() *cobra.Command {
 	var outputJSON bool
-	var checkOnly bool
 
 	cmd := &cobra.Command{
 		Use:   "version",
@@ -83,9 +82,9 @@ func newVersionCmd() *cobra.Command {
 	}
 
 	cmd.Flags().BoolVar(&outputJSON, "json", false, "Output as JSON")
+	// version always checks; the flag is accepted for compatibility.
 	const checkFlagDesc = "Check for updates without installing (alias for dry-run)"
-	cmd.Flags().BoolVar(&checkOnly, "check", false, checkFlagDesc)
-	_ = checkOnly // Accepted for compatibility but not used in dry-run mode
+	cmd.Flags().Bool("check", false, checkFlagDesc)
 
 	return cmd
 }

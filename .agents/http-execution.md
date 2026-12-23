@@ -28,7 +28,6 @@ Constructed via `exec.New(transport, opts...)`:
 | `WithHistoryBodyLimit(n)` | Bytes of each body stored in history (default 1 MiB) |
 | `WithPreRequestHooks(hooks)` | Pre-request chain |
 | `WithPostResponseHooks(hooks)` | Post-response chain |
-| `WithLogger(l)` | slog logger |
 
 Production uses a custom `http.Transport` with `ResponseHeaderTimeout` matching config timeout. Tests inject `httptest` transports.
 

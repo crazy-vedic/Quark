@@ -114,10 +114,6 @@ func (s *Span) Done() {
 	})
 }
 
-func (c *Collector) record(operation string, duration time.Duration) {
-	c.recordPath([]string{operation}, duration)
-}
-
 func (c *Collector) recordSpan(span *Span, duration time.Duration) {
 	var path []string
 	for current := span; current != nil && !current.noop; current = current.parent {

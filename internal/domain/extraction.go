@@ -81,22 +81,6 @@ func ParseExtractionText(text string) ([]Extraction, error) {
 	return rules, nil
 }
 
-// FormatExtractionText renders rules in the format read by
-// ParseExtractionText.
-func FormatExtractionText(rules []Extraction) string {
-	var b strings.Builder
-	for _, r := range rules {
-		b.WriteString(r.Variable)
-		b.WriteString(" = ")
-		if r.Source == ExtractFromHeader {
-			b.WriteString("header ")
-		}
-		b.WriteString(r.Path)
-		b.WriteString("\n")
-	}
-	return b.String()
-}
-
 // cutWord reports whether s starts with word followed by whitespace (or is
 // exactly word) and returns the trimmed rest.
 func cutWord(s, word string) (string, bool) {

@@ -180,7 +180,7 @@ func TestExtractionHook_StreamedBody(t *testing.T) {
 	res, err := e.Execute(context.Background(), req)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = res.Cleanup() })
-	require.True(t, res.IsStreamed())
+	require.NotEmpty(t, res.TempPath)
 	require.Len(t, res.Extracted, 1)
 	require.NoError(t, res.Extracted[0].Err)
 	assert.Equal(t, "tok-1", envVars(t, st, col.ID)["token"])

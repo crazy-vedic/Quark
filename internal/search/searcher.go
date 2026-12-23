@@ -21,13 +21,8 @@ type Searcher struct {
 	reader store.RequestReader
 }
 
-// New constructs a Searcher. Zero options are valid.
-func New(reader store.RequestReader, opts ...Option) *Searcher {
-	o := options{}
-	for _, opt := range opts {
-		opt.apply(&o)
-	}
-	_ = o
+// New constructs a Searcher.
+func New(reader store.RequestReader) *Searcher {
 	return &Searcher{reader: reader}
 }
 

@@ -77,7 +77,9 @@ func TestVisualRowsLeaveRealWidgetUntouched(t *testing.T) {
 // whole body again.
 func TestRenderAreaBuildsRowLayoutOncePerTextAndWidth(t *testing.T) {
 	forceColor(t)
-	resetRowLayoutCache()
+	rowCache.Lock()
+	rowCache.ok = false // start without a cached layout
+	rowCache.Unlock()
 	ta := newArea(20, 10, strings.Repeat("abc def ghi\n", 300))
 	ta.Focus()
 	view := ta.View()

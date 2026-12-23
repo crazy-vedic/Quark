@@ -82,9 +82,3 @@ func (s *BrewSource) IsUpdateAvailable(ctx context.Context, current string) (boo
 func (s *BrewSource) UpgradeCommand() string {
 	return "brew upgrade quark"
 }
-
-// DowngradeWarning returns a message for downgrades.
-func (s *BrewSource) DowngradeWarning(current, target string) string {
-	msg := "Homebrew does not support pinning to specific versions. Current: %s"
-	return fmt.Sprintf(msg, current)
-}

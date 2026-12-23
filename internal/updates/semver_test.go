@@ -63,29 +63,3 @@ func TestCompareVersions(t *testing.T) {
 		})
 	}
 }
-
-func TestIsPrerelease(t *testing.T) {
-	tests := []struct {
-		name string
-		v    string
-		want bool
-	}{
-		{name: "stable", v: "1.0.0", want: false},
-		{name: "alpha", v: "1.0.0-alpha", want: true},
-		{name: "beta", v: "1.0.0-beta", want: true},
-		{name: "rc", v: "1.0.0-rc.1", want: true},
-		{name: "with build metadata", v: "1.0.0+build", want: false},
-		{name: "prerelease with build", v: "1.0.0-alpha+build", want: true},
-
-		// Invalid versions default to not prerelease
-		{name: "invalid version", v: "not-a-version", want: false},
-		{name: "empty version", v: "", want: false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := updates.IsPrerelease(tt.v)
-			assert.Equal(t, tt.want, got)
-		})
-	}
-}

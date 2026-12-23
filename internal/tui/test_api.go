@@ -6,7 +6,6 @@ import (
 	"context"
 	"os"
 	osexec "os/exec"
-	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -53,25 +52,10 @@ func SearchResultsMsgWithFailures(
 	return searchResultsMsg{hits: hits, failures: failures}
 }
 
-func ExecutionHistoryLoadedMsg(requestID string, executions []*domain.Execution) tea.Msg {
-	return executionHistoryLoadedMsg{requestID: requestID, executions: executions}
-}
-
 func ScheduledRunWakeMsg(seq int) tea.Msg { return scheduledRunWakeMsg{seq: seq} }
 
 func ScheduledRunMissedMsg(seq int, name string) tea.Msg {
 	return scheduledRunMissedMsg{seq: seq, name: name}
-}
-
-func ScheduledRunBackgroundResultMsg(sent []string, failedName string, err error) tea.Msg {
-	msg := scheduledRunBackgroundResultMsg{}
-	for _, name := range sent {
-		msg.sent = append(msg.sent, scheduledRunSuccess{name: name})
-	}
-	if failedName != "" || err != nil {
-		msg.failed = []scheduledRunFailure{{name: failedName, err: err}}
-	}
-	return msg
 }
 
 const (
@@ -89,15 +73,14 @@ const (
 	ScheduleMode         = scheduleMode
 	OverdueRunsMode      = overdueRunsMode
 
-	PromptNone                 = promptNone
-	PromptAdd                  = promptAdd
-	PromptRename               = promptRename
-	PromptDeleteConfirm        = promptDeleteConfirm
-	PromptDeleteTiny           = promptDeleteTiny
-	PromptDeleteRequestConfirm = promptDeleteRequestConfirm
-	PromptAddRequest           = promptAddRequest
-	PromptMoveRequest          = promptMoveRequest
-	PromptAddEnv               = promptAddEnv
+	PromptNone          = promptNone
+	PromptAdd           = promptAdd
+	PromptRename        = promptRename
+	PromptDeleteConfirm = promptDeleteConfirm
+	PromptDeleteTiny    = promptDeleteTiny
+	PromptAddRequest    = promptAddRequest
+	PromptMoveRequest   = promptMoveRequest
+	PromptAddEnv        = promptAddEnv
 
 	BodyTab    = bodyTab
 	HeadersTab = headersTab
@@ -676,9 +659,6 @@ func (m Model) HelpScrollOffset() int                { return m.help.scroll }
 func (m Model) CommandResults() []commandPaletteItem { return m.search.commands }
 func (m Model) SearchCancel() context.CancelFunc     { return m.search.cancel }
 func (m Model) ModelCtx() context.Context            { return m.ctx }
-func ScheduleWakeAfterCmd(ctx context.Context, delay time.Duration, seq int) tea.Cmd {
-	return scheduleWakeAfterCmd(ctx, delay, seq)
-}
 
 func (m Model) ActiveEnv() map[string]string { return m.activeEnv }
 func (m Model) EnvEditorActive() bool        { return m.envEditor.active }
@@ -687,12 +667,6 @@ func (m Model) EnvEditorVars() []envVar      { return m.envEditor.vars }
 func (m Model) EnvEditorVarCursor() int      { return m.envEditor.varCursor }
 func (m Model) EnvEditorEditing() bool       { return m.envEditor.editing }
 func (m Model) EnvEditorSaveErr() string     { return m.envEditor.saveErr }
-func EnvSavedMsg() tea.Msg                   { return envSavedMsg{} }
-func EnvSaveErrMsg(err error) tea.Msg        { return envSaveErrMsg{err: err} }
-func CollectionSavedMsg() tea.Msg            { return collectionSavedMsg{} }
-func CollectionSavedErrMsg(err error) tea.Msg {
-	return collectionSavedErrMsg{err: err}
-}
 
 func (m Model) EnvEditor() envEditor { return m.envEditor }
 

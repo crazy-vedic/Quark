@@ -14,6 +14,19 @@ const doc = `{
   "big": 12345678901234567890
 }`
 
+// eval selects expr from a JSON body, as the executor does.
+func eval(body []byte, expr string) (any, error) {
+	p, err := Parse(expr)
+	if err != nil {
+		return nil, err
+	}
+	doc, err := Decode(body)
+	if err != nil {
+		return nil, err
+	}
+	return p.Lookup(doc)
+}
+
 func TestEval(t *testing.T) {
 	cases := map[string]string{
 		"$.data.token":          "abc",
@@ -37,7 +50,7 @@ func TestEval(t *testing.T) {
 	}
 	for expr, want := range cases {
 		t.Run(expr, func(t *testing.T) {
-			v, err := Eval([]byte(doc), expr)
+			v, err := eval([]byte(doc), expr)
 			if expr == `$.data['it\'s']` {
 				require.ErrorIs(t, err, ErrNotFound)
 				return
@@ -58,7 +71,7 @@ func TestEvalNotFound(t *testing.T) {
 		"$.missing", "$.data.token.deeper", "$.data.items[5]", "$.data.items[-3]",
 		"$.data[0]", "$.data.items.id",
 	} {
-		_, err := Eval([]byte(doc), expr)
+		_, err := eval([]byte(doc), expr)
 		require.ErrorIs(t, err, ErrNotFound, expr)
 	}
 }
@@ -73,17 +86,11 @@ func TestParseSyntaxErrors(t *testing.T) {
 }
 
 func TestEvalInvalidJSON(t *testing.T) {
-	_, err := Eval([]byte("not json"), "$.a")
+	_, err := eval([]byte("not json"), "$.a")
 	require.Error(t, err)
 	assert.False(t, errors.Is(err, ErrNotFound))
-	_, err = Eval([]byte("{}"), "$[")
+	_, err = eval([]byte("{}"), "$[")
 	require.ErrorIs(t, err, ErrSyntax)
-}
-
-func TestPathString(t *testing.T) {
-	p, err := Parse("$.a")
-	require.NoError(t, err)
-	assert.Equal(t, "$.a", p.String())
 }
 
 func TestText(t *testing.T) {

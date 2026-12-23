@@ -3,11 +3,8 @@ package updates
 import (
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
-	"regexp"
 	"strings"
-	"time"
 )
 
 // AptSource checks for updates using apt.
@@ -79,64 +76,4 @@ func (s *AptSource) IsUpdateAvailable(ctx context.Context, current string) (bool
 // UpgradeCommand returns the apt upgrade command.
 func (s *AptSource) UpgradeCommand() string {
 	return "sudo apt update && sudo apt upgrade quark"
-}
-
-// DowngradeWarning returns a message for downgrades.
-func (s *AptSource) DowngradeWarning(current, target string) string {
-	return fmt.Sprintf("downgrading from %s to %s", current, target)
-}
-
-// ListsAge returns the age of the apt lists in days.
-// Returns -1 if the age cannot be determined.
-func (s *AptSource) ListsAge() int {
-	// The apt lists are typically in /var/lib/apt/lists/
-	listDir := "/var/lib/apt/lists"
-	entries, err := os.ReadDir(listDir)
-	if err != nil || len(entries) == 0 {
-		return -1
-	}
-
-	// Find the most recent file's modification time
-	var newestTime time.Time
-	for _, entry := range entries {
-		info, err := entry.Info()
-		if err != nil {
-			continue
-		}
-		if info.ModTime().After(newestTime) {
-			newestTime = info.ModTime()
-		}
-	}
-
-	if newestTime.IsZero() {
-		return -1
-	}
-
-	age := time.Since(newestTime)
-	return int(age.Hours() / 24)
-}
-
-// ParseAptPolicyOutput parses the output from `apt-cache policy`.
-// This is a helper for testing.
-func ParseAptPolicyOutput(output string) (installed, candidate string, err error) {
-	installedRe := regexp.MustCompile(`^\s*Installed:\s*(.+)$`)
-	candidateRe := regexp.MustCompile(`^\s*Candidate:\s*(.+)$`)
-
-	for _, line := range strings.Split(output, "\n") {
-		if m := installedRe.FindStringSubmatch(line); m != nil {
-			installed = strings.TrimSpace(m[1])
-		}
-		if m := candidateRe.FindStringSubmatch(line); m != nil {
-			candidate = strings.TrimSpace(m[1])
-		}
-	}
-
-	if installed == "" {
-		err = fmt.Errorf("installed version not found")
-	}
-	if candidate == "" {
-		err = fmt.Errorf("candidate version not found")
-	}
-
-	return installed, candidate, err
 }

@@ -155,11 +155,6 @@ func dimWithHysteresis(width, height int, prev DimMode) DimMode {
 	return prev
 }
 
-// terminalTooSmall reports whether the terminal is in the absurd tier (auto).
-func terminalTooSmall(width, height int) bool {
-	return dimFromSize(width, height) == DimAbsurd
-}
-
 // normalLayout mirrors the dimension math in View() so mouse hit-testing
 // and resize logic stay aligned with rendered pane geometry.
 type normalLayout struct {
@@ -228,12 +223,6 @@ func layoutFor(width, height int, mode DimMode, focus paneID) normalLayout {
 	default:
 		return layoutWide(width, height)
 	}
-}
-
-// normalLayoutFor builds auto-dim layout (wide/narrow/tiny) for tests and
-// callers that do not carry focus. Tiny defaults to sidebar focus.
-func normalLayoutFor(width, height int) normalLayout {
-	return layoutFor(width, height, dimFromSize(width, height), sidebarPane)
 }
 
 func layoutWide(width, height int) normalLayout {

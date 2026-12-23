@@ -41,9 +41,6 @@ type Path struct {
 	steps []step
 }
 
-// String returns the expression as written.
-func (p Path) String() string { return p.raw }
-
 // Parse parses expr. It returns an error wrapping ErrSyntax when expr uses
 // syntax outside the supported subset.
 func Parse(expr string) (Path, error) {
@@ -179,19 +176,6 @@ func Decode(body []byte) (any, error) {
 		return nil, fmt.Errorf("jsonpath: response body is not JSON: %w", err)
 	}
 	return doc, nil
-}
-
-// Eval parses expr, decodes body and returns the selected value.
-func Eval(body []byte, expr string) (any, error) {
-	p, err := Parse(expr)
-	if err != nil {
-		return nil, err
-	}
-	doc, err := Decode(body)
-	if err != nil {
-		return nil, err
-	}
-	return p.Lookup(doc)
 }
 
 // Text renders a selected value as a variable value: strings without

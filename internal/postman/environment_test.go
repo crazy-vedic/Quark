@@ -57,7 +57,7 @@ func TestEnvironment_ToMap(t *testing.T) {
 		},
 	}
 
-	m := env.ToMap()
+	m, _ := env.ToMapWithWarnings()
 	assert.Equal(t, map[string]string{
 		"url":  "http://localhost/",
 		"port": "8080",
@@ -67,7 +67,7 @@ func TestEnvironment_ToMap(t *testing.T) {
 
 func TestEnvironment_ToMap_Empty(t *testing.T) {
 	env := &Environment{Values: []EnvValue{}}
-	m := env.ToMap()
+	m, _ := env.ToMapWithWarnings()
 	assert.Empty(t, m)
 }
 

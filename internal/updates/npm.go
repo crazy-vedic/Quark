@@ -69,8 +69,3 @@ func (s *NpmSource) IsUpdateAvailable(
 func (s *NpmSource) UpgradeCommand() string {
 	return fmt.Sprintf("npm i -g %s@latest", s.packageName)
 }
-
-// DowngradeWarning returns a message for downgrades.
-func (s *NpmSource) DowngradeWarning(current, target string) string {
-	return fmt.Sprintf("downgrading from %s to %s", current, target)
-}

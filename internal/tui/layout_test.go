@@ -102,10 +102,10 @@ func TestDimWithHysteresis_OscillationAround80(t *testing.T) {
 func TestTerminalTooSmall_MatchesAbsurd(t *testing.T) {
 	t.Parallel()
 
-	assert.True(t, terminalTooSmall(23, 8))
-	assert.True(t, terminalTooSmall(24, 7))
-	assert.False(t, terminalTooSmall(24, 8))
-	assert.False(t, terminalTooSmall(80, 24))
+	assert.Equal(t, DimAbsurd, dimFromSize(23, 8))
+	assert.Equal(t, DimAbsurd, dimFromSize(24, 7))
+	assert.NotEqual(t, DimAbsurd, dimFromSize(24, 8))
+	assert.NotEqual(t, DimAbsurd, dimFromSize(80, 24))
 }
 
 func TestPickSidebarW_ShrinkLadder(t *testing.T) {
@@ -229,9 +229,9 @@ func TestLayoutAbsurd_PaneAtFalse(t *testing.T) {
 func TestNormalLayoutFor_AutoDim(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, DimWide, normalLayoutFor(120, 40).mode)
-	assert.Equal(t, DimNarrow, normalLayoutFor(60, 30).mode)
-	assert.Equal(t, DimTiny, normalLayoutFor(40, 20).mode)
+	assert.Equal(t, DimWide, layoutFor(120, 40, DimAuto, sidebarPane).mode)
+	assert.Equal(t, DimNarrow, layoutFor(60, 30, DimAuto, sidebarPane).mode)
+	assert.Equal(t, DimTiny, layoutFor(40, 20, DimAuto, sidebarPane).mode)
 }
 
 func TestLayoutTierHelpersCoverAllModes(t *testing.T) {

@@ -37,13 +37,6 @@ func ParseEnvironment(r io.Reader) (*Environment, error) {
 	return &env, nil
 }
 
-// ToMap converts enabled environment values to a map.
-// Disabled values are skipped.
-func (e *Environment) ToMap() map[string]string {
-	m, _ := e.ToMapWithWarnings()
-	return m
-}
-
 // ToMapWithWarnings converts enabled values using first-key-wins semantics.
 func (e *Environment) ToMapWithWarnings() (map[string]string, []string) {
 	m := make(map[string]string, len(e.Values))

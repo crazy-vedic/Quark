@@ -786,7 +786,6 @@ func (m Model) envTabAtPoint(x, y int) int {
 func resolveEnvVars(
 	ctx context.Context,
 	envReader EnvironmentHierarchyReader,
-	_ map[string]string,
 	collectionID string,
 ) (colEnv, globalEnv map[string]string, err error) {
 	if envReader == nil {
@@ -800,7 +799,6 @@ func dispatchWithEnvCmd(
 	ctx context.Context,
 	executor RequestExecutor,
 	envReader EnvironmentHierarchyReader,
-	activeEnv map[string]string,
 	req *domain.Request,
 	seq int,
 ) tea.Cmd {
@@ -814,7 +812,7 @@ func dispatchWithEnvCmd(
 				}
 			}
 			req = withDefaults
-			colEnv, globalEnv, err := resolveEnvVars(ctx, envReader, activeEnv, req.CollectionID)
+			colEnv, globalEnv, err := resolveEnvVars(ctx, envReader, req.CollectionID)
 			if err != nil {
 				return httpErrMsg{
 					requestID: req.ID,
