@@ -46,9 +46,7 @@ func (m Model) beginParamsEdit() Model {
 	for _, p := range stored.DisabledQuery {
 		pairs = append(pairs, headerPair{Key: p.Key, Value: p.Value, Disabled: true})
 	}
-	m.headerPairs = pairs
-	m.headerCursor = 0
-	m.headerEditing = false
+	m.pairs = m.pairs.load(pairs)
 	m.activeField = paramsField
 	return m.clearStatus()
 }
@@ -66,19 +64,19 @@ func queryParamsFromPairs(pairs []headerPair) []domain.QueryParam {
 // syncParamsURL rewrites the URL field's query from the enabled rows so the
 // URL bar always matches the editor.
 func (m Model) syncParamsURL() Model {
-	m.urlInput.SetValue(domain.SetURLQuery(m.urlInput.Value(), queryParamsFromPairs(m.headerPairs)))
+	m.urlInput.SetValue(domain.SetURLQuery(m.urlInput.Value(), queryParamsFromPairs(m.pairs.items)))
 	return m
 }
 
 func (m Model) handleParamsFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if !m.headerEditing {
+	if !m.pairs.editing {
 		if action, ok := m.resolver.Resolve(5, 0, msg); ok {
 			switch action {
 			case "save":
 				return m.saveParams()
 			case keybindings.ActionTogglePair:
-				if m.headerCursor < len(m.headerPairs) {
-					m.headerPairs[m.headerCursor].Disabled = !m.headerPairs[m.headerCursor].Disabled
+				if m.pairs.cursor < len(m.pairs.items) {
+					m.pairs.items[m.pairs.cursor].Disabled = !m.pairs.items[m.pairs.cursor].Disabled
 				}
 				return m.syncParamsURL(), nil
 			case "delete_pair":
@@ -102,7 +100,7 @@ func (m Model) saveParams() (Model, tea.Cmd) {
 	// Parsed successfully in beginParamsEdit; keep any other stored fields.
 	stored, _ := domain.ParseRequestParams(m.activeRequest.Params)
 	stored.DisabledQuery = nil
-	for _, p := range m.headerPairs {
+	for _, p := range m.pairs.items {
 		if p.Disabled && (p.Key != "" || p.Value != "") {
 			stored.DisabledQuery = append(
 				stored.DisabledQuery,
@@ -113,7 +111,7 @@ func (m Model) saveParams() (Model, tea.Cmd) {
 	m = m.syncParamsURL()
 	m.activeRequest.URL = strings.TrimSpace(m.urlInput.Value())
 	m.activeRequest.Params = stored.String()
-	m.headerPairs = nil
+	m.pairs.items = nil
 	m.activeField = noneField
 	m = m.status("success", "Query params updated")
 	return m, saveRequestCmd(m.ctx, m.writer, m.reader, m.activeRequest)
@@ -121,11 +119,11 @@ func (m Model) saveParams() (Model, tea.Cmd) {
 
 // viewParamsPreview renders the query param list, or the row being edited.
 func (m Model) viewParamsPreview(w int) string {
-	if m.headerEditing {
+	if m.pairs.editing {
 		return m.viewHeadersPreview(w)
 	}
 	var preview strings.Builder
-	if len(m.headerPairs) == 0 {
+	if len(m.pairs.items) == 0 {
 		preview.WriteString(m.styles.mutedStyle.Render(
 			"  No query params. Press " + m.renderHintKeys(
 				[]string{actionHeaderAdd},
@@ -134,9 +132,9 @@ func (m Model) viewParamsPreview(w int) string {
 		))
 		return preview.String()
 	}
-	for i, p := range m.headerPairs {
+	for i, p := range m.pairs.items {
 		cursor := "  "
-		if i == m.headerCursor {
+		if i == m.pairs.cursor {
 			cursor = "▸ "
 		}
 		check := "[x] "
@@ -146,7 +144,7 @@ func (m Model) viewParamsPreview(w int) string {
 		plain := truncate(cursor+check+p.Key+"="+p.Value, w-4)
 		var line string
 		switch {
-		case i == m.headerCursor:
+		case i == m.pairs.cursor:
 			line = lipgloss.NewStyle().Bold(true).Render(plain)
 		case p.Disabled:
 			line = m.styles.mutedStyle.Render(plain)

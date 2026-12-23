@@ -70,8 +70,8 @@ var textWidgets = [...]namedWidget{
 	{"clientCertCAFile", func(m *Model) TextWidget { return &m.clientCertCAFile }},
 	{"clientCertPassword", func(m *Model) TextWidget { return &m.clientCertPassword }},
 	{"bodyTextarea", func(m *Model) TextWidget { return &m.bodyTextarea }},
-	{"headerKeyInput", func(m *Model) TextWidget { return &m.headerKeyInput }},
-	{"headerValueInput", func(m *Model) TextWidget { return &m.headerValueInput }},
+	{"pairs.key", func(m *Model) TextWidget { return &m.pairs.key }},
+	{"pairs.value", func(m *Model) TextWidget { return &m.pairs.value }},
 	{"authEditor.tokenInput", func(m *Model) TextWidget { return &m.authEditor.tokenInput }},
 	{"authEditor.usernameInput", func(m *Model) TextWidget { return &m.authEditor.usernameInput }},
 	{"authEditor.passwordInput", func(m *Model) TextWidget { return &m.authEditor.passwordInput }},
@@ -137,9 +137,9 @@ func (m Model) pasteTargetOf() pasteTarget {
 		clientCert: m.clientCertEditing,
 		widgets:    focusedWidgets(m),
 	}
-	if m.headerEditing {
-		t.header = 2 * m.headerCursor
-		if m.headerValueInput.Focused() {
+	if m.pairs.editing {
+		t.header = 2 * m.pairs.cursor
+		if m.pairs.value.Focused() {
 			t.header++
 		}
 	}

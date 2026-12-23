@@ -93,32 +93,32 @@ func TestHandleURLLineClickAndDoubleClickSelectsWord(t *testing.T) {
 
 func TestHandleHeaderListClick(t *testing.T) {
 	m := editorTestModel(t, nil)
-	m.headerPairs = []headerPair{{Key: "Accept", Value: "*/*"}, {Key: "X-Id", Value: "7"}}
+	m.pairs.items = []headerPair{{Key: "Accept", Value: "*/*"}, {Key: "X-Id", Value: "7"}}
 	ll := m.requestPaneLineLayout(m.currentLayout())
 
 	updated, _ := m.handleHeaderListClick(press(5, ll.editorContentY+1))
 	got := requireModel(t, updated)
-	assert.Equal(t, 1, got.headerCursor)
-	assert.True(t, got.headerEditing)
+	assert.Equal(t, 1, got.pairs.cursor)
+	assert.True(t, got.pairs.editing)
 
 	updated, _ = m.handleHeaderListClick(press(5, ll.editorContentY+9))
-	assert.False(t, requireModel(t, updated).headerEditing, "click below the rows is ignored")
+	assert.False(t, requireModel(t, updated).pairs.editing, "click below the rows is ignored")
 
 	updated, _ = m.handleHeaderListClick(press(5, ll.editorContentY-1))
-	assert.False(t, requireModel(t, updated).headerEditing, "click above the rows is ignored")
+	assert.False(t, requireModel(t, updated).pairs.editing, "click above the rows is ignored")
 
 	empty := editorTestModel(t, nil)
 	updated, cmd := empty.handleHeaderListClick(press(5, 5))
 	assert.Nil(t, cmd)
-	assert.False(t, requireModel(t, updated).headerEditing)
+	assert.False(t, requireModel(t, updated).pairs.editing)
 }
 
 func TestHandleHeaderEditClick(t *testing.T) {
 	m := editorTestModel(t, nil)
 	m.activeField = headersField
-	m.headerPairs = []headerPair{{Key: "Accept", Value: "*/*"}}
-	m.headerCursor = 0
-	updated, _ := m.beginHeaderPairEdit(m.headerPairs[0])
+	m.pairs.items = []headerPair{{Key: "Accept", Value: "*/*"}}
+	m.pairs.cursor = 0
+	updated, _ := m.beginHeaderPairEdit(m.pairs.items[0])
 	m = updated
 	ll := m.requestPaneLineLayout(m.currentLayout())
 	require.NotZero(t, ll.headerKeyInputY)
@@ -126,21 +126,21 @@ func TestHandleHeaderEditClick(t *testing.T) {
 
 	m2, cmd := m.handleHeaderEditClick(press(content.left+3, ll.headerKeyInputY))
 	assert.NotNil(t, cmd)
-	assert.True(t, m2.headerKeyInput.Focused())
-	assert.False(t, m2.headerValueInput.Focused())
+	assert.True(t, m2.pairs.key.Focused())
+	assert.False(t, m2.pairs.value.Focused())
 
 	m3, cmd := m.handleHeaderEditClick(press(content.left+3, ll.headerValInputY))
 	assert.NotNil(t, cmd)
-	assert.True(t, m3.headerValueInput.Focused())
-	assert.False(t, m3.headerKeyInput.Focused())
+	assert.True(t, m3.pairs.value.Focused())
+	assert.False(t, m3.pairs.key.Focused())
 
 	// Clicks left of the content column clamp to zero.
 	m4, _ := m.handleHeaderEditClick(press(0, ll.headerValInputY))
-	assert.True(t, m4.headerValueInput.Focused())
+	assert.True(t, m4.pairs.value.Focused())
 
 	m5, cmd := m.handleHeaderEditClick(press(content.left, ll.editorContentY+20))
 	assert.Nil(t, cmd)
-	assert.Equal(t, m.headerKeyInput.Value(), m5.headerKeyInput.Value())
+	assert.Equal(t, m.pairs.key.Value(), m5.pairs.key.Value())
 
 	notEditing := editorTestModel(t, nil)
 	_, cmd = notEditing.handleHeaderEditClick(press(3, 3))
@@ -368,18 +368,18 @@ func TestShiftClickExtendsHeaderAndAuthSelection(t *testing.T) {
 	layout := m.currentLayout()
 	ll := m.requestPaneLineLayout(layout)
 	left := layout.requestContentRect().left
-	m.headerKeyInput.SetCursor(0)
-	m.headerKeySelection.Collapse(0)
+	m.pairs.key.SetCursor(0)
+	m.pairs.keySelection.Collapse(0)
 
 	updated, _ := m.Update(shiftPress(left+6, ll.headerKeyInputY))
 	got := requireModel(t, updated)
-	assert.Equal(t, 0, got.headerKeySelection.Anchor)
-	assert.Equal(t, 6, got.headerKeySelection.Cursor)
+	assert.Equal(t, 0, got.pairs.keySelection.Anchor)
+	assert.Equal(t, 6, got.pairs.keySelection.Cursor)
 
 	// A shift+click on the other input only moves focus; nothing is extended.
 	updated, _ = got.Update(shiftPress(left+2, ll.headerValInputY))
 	got = requireModel(t, updated)
-	assert.False(t, got.headerValueSelection.Active())
+	assert.False(t, got.pairs.valueSelection.Active())
 
 	a := editorTestModel(t, nil).WithAuthFieldEdit("bearer", 1, "secrettoken")
 	layout = a.currentLayout()

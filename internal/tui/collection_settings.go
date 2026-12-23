@@ -106,8 +106,8 @@ func (m Model) openCollectionSettings() Model {
 
 // closeCollectionSettings discards the draft and returns to normal mode.
 func (m Model) closeCollectionSettings() Model {
-	m.headerKeyInput.Blur()
-	m.headerValueInput.Blur()
+	m.pairs.key.Blur()
+	m.pairs.value.Blur()
 	m.mode = normalMode
 	m.collSettings = collectionSettings{}
 	m.authEditor = authEditor{}
@@ -219,10 +219,10 @@ func (m *Model) beginCollectionHeaderEdit(index int, added bool) {
 	s.editHeader = index
 	s.editField = 0
 	s.addedHeader = added
-	m.headerKeyInput.SetValue(s.headers[index].Key)
-	m.headerValueInput.SetValue(s.headers[index].Value)
-	m.headerKeyInput.Focus()
-	m.headerValueInput.Blur()
+	m.pairs.key.SetValue(s.headers[index].Key)
+	m.pairs.value.SetValue(s.headers[index].Value)
+	m.pairs.key.Focus()
+	m.pairs.value.Blur()
 }
 
 // handleCollectionSettingsEditKey handles keys while a row is open for edit.
@@ -263,38 +263,38 @@ func (m Model) handleCollectionSettingsEditKey(msg tea.KeyMsg) (tea.Model, tea.C
 			return m, nil
 		}
 		s.headers[s.editHeader] = headerPair{
-			Key:   strings.TrimSpace(m.headerKeyInput.Value()),
-			Value: m.headerValueInput.Value(),
+			Key:   strings.TrimSpace(m.pairs.key.Value()),
+			Value: m.pairs.value.Value(),
 		}
 		m.endCollectionHeaderEdit()
 		return m, nil
 	}
 	var cmd tea.Cmd
 	if s.editField == 0 {
-		m.headerKeyInput, cmd = m.headerKeyInput.Update(msg)
+		m.pairs.key, cmd = m.pairs.key.Update(msg)
 	} else {
-		m.headerValueInput, cmd = m.headerValueInput.Update(msg)
+		m.pairs.value, cmd = m.pairs.value.Update(msg)
 	}
 	return m, cmd
 }
 
 func (m *Model) focusCollectionHeaderField() {
 	if m.collSettings.editField == 0 {
-		m.headerKeyInput.Focus()
-		m.headerValueInput.Blur()
+		m.pairs.key.Focus()
+		m.pairs.value.Blur()
 		return
 	}
-	m.headerValueInput.Focus()
-	m.headerKeyInput.Blur()
+	m.pairs.value.Focus()
+	m.pairs.key.Blur()
 }
 
 func (m *Model) endCollectionHeaderEdit() {
 	m.collSettings.editing = false
 	m.collSettings.addedHeader = false
-	m.headerKeyInput.Blur()
-	m.headerValueInput.Blur()
-	m.headerKeyInput.SetValue("")
-	m.headerValueInput.SetValue("")
+	m.pairs.key.Blur()
+	m.pairs.value.Blur()
+	m.pairs.key.SetValue("")
+	m.pairs.value.SetValue("")
 }
 
 // saveCollectionSettings writes the draft auth and headers to the store and
@@ -396,7 +396,7 @@ func (m Model) viewCollectionSettingsModal() string {
 	for i, h := range s.headers {
 		if s.editing && base+i == s.cursor {
 			line(base+i, fmt.Sprintf("Header  %s : %s",
-				m.headerKeyInput.View(), m.headerValueInput.View()))
+				m.pairs.key.View(), m.pairs.value.View()))
 			continue
 		}
 		key := h.Key

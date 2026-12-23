@@ -150,7 +150,7 @@ func (m Model) handleShiftClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			return m.handleURLLineClick(msg)
 		}
 	case headersField, paramsField, pathField, bodyFormField:
-		if m.headerEditing {
+		if m.pairs.editing {
 			return m.handleHeaderEditClick(msg)
 		}
 	case authField:
@@ -410,7 +410,7 @@ func (m Model) handleRequestClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 
 	switch m.activeField {
 	case headersField, paramsField, pathField, bodyFormField:
-		if m.headerEditing {
+		if m.pairs.editing {
 			return m.handleHeaderEditClick(msg)
 		}
 		return m.handleHeaderListClick(msg)

@@ -34,9 +34,7 @@ func (m Model) beginPathEdit() Model {
 	for _, name := range names {
 		pairs = append(pairs, headerPair{Key: name, Value: stored.PathValues[name]})
 	}
-	m.headerPairs = pairs
-	m.headerCursor = 0
-	m.headerEditing = false
+	m.pairs = m.pairs.load(pairs)
 	m.activeField = pathField
 	return m.clearStatus()
 }
@@ -44,17 +42,14 @@ func (m Model) beginPathEdit() Model {
 // beginPathValueEdit edits the value of the selected placeholder. The name
 // is shown but not focused, so it cannot be typed over.
 func (m Model) beginPathValueEdit() (Model, tea.Cmd) {
-	pair := m.headerPairs[m.headerCursor]
-	m.headerEditing = true
-	m.headerKeyInput.SetValue(pair.Key)
-	m.headerValueInput.SetValue(pair.Value)
-	m.headerKeyInput.Blur()
-	m.headerValueInput.Focus()
+	pair := m.pairs.items[m.pairs.cursor]
+	m.pairs = m.pairs.beginEdit(pair)
+	m.pairs.switchInput()
 	return m, textinput.Blink
 }
 
 func (m Model) handlePathFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if m.headerEditing {
+	if m.pairs.editing {
 		return m.handleHeadersFieldKey(msg)
 	}
 	action, ok := m.resolver.Resolve(5, 0, msg)
@@ -65,15 +60,11 @@ func (m Model) handlePathFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "save":
 		return m.savePath()
 	case keybindings.ActionNavigateDown:
-		if m.headerCursor < len(m.headerPairs)-1 {
-			m.headerCursor++
-		}
+		m.pairs = m.pairs.cursorDown()
 	case keybindings.ActionNavigateUp:
-		if m.headerCursor > 0 {
-			m.headerCursor--
-		}
+		m.pairs = m.pairs.cursorUp()
 	case "edit_pair":
-		if m.headerCursor < len(m.headerPairs) {
+		if m.pairs.cursor < len(m.pairs.items) {
 			return m.beginPathValueEdit()
 		}
 	}
@@ -90,7 +81,7 @@ func (m Model) savePath() (Model, tea.Cmd) {
 			"This request's stored path params are not valid JSON; not saving over them"), nil
 	}
 	stored.PathValues = nil
-	for _, p := range m.headerPairs {
+	for _, p := range m.pairs.items {
 		if p.Value == "" {
 			continue
 		}
@@ -100,7 +91,7 @@ func (m Model) savePath() (Model, tea.Cmd) {
 		stored.PathValues[p.Key] = p.Value
 	}
 	m.activeRequest.Params = stored.String()
-	m.headerPairs = nil
+	m.pairs.items = nil
 	m.activeField = noneField
 	m = m.status("success", "Path params updated")
 	return m, saveRequestCmd(m.ctx, m.writer, m.reader, m.activeRequest)
@@ -108,19 +99,19 @@ func (m Model) savePath() (Model, tea.Cmd) {
 
 // viewPathPreview renders the placeholder list, or the value being edited.
 func (m Model) viewPathPreview(w int) string {
-	if m.headerEditing {
+	if m.pairs.editing {
 		return m.viewHeadersPreview(w)
 	}
 	var preview strings.Builder
-	if len(m.headerPairs) == 0 {
+	if len(m.pairs.items) == 0 {
 		preview.WriteString(m.styles.mutedStyle.Render(
 			"  No path placeholders in the URL. Add a segment such as /users/:id to use one.\n",
 		))
 		return preview.String()
 	}
-	for i, p := range m.headerPairs {
+	for i, p := range m.pairs.items {
 		cursor := "  "
-		if i == m.headerCursor {
+		if i == m.pairs.cursor {
 			cursor = "▸ "
 		}
 		value := p.Value
@@ -130,7 +121,7 @@ func (m Model) viewPathPreview(w int) string {
 		plain := truncate(cursor+":"+p.Key+" = "+value, w-4)
 		var line string
 		switch {
-		case i == m.headerCursor:
+		case i == m.pairs.cursor:
 			line = lipgloss.NewStyle().Bold(true).Render(plain)
 		case p.Value == "":
 			line = m.styles.mutedStyle.Render(plain)

@@ -214,13 +214,13 @@ func textControls(m *Model) []textControl {
 		},
 		{
 			name:    "header key",
-			focused: m.headerKeyInput.Focused,
-			value:   m.headerKeyInput.Value,
+			focused: m.pairs.key.Focused,
+			value:   m.pairs.key.Value,
 		},
 		{
 			name:    "header value",
-			focused: m.headerValueInput.Focused,
-			value:   m.headerValueInput.Value,
+			focused: m.pairs.value.Focused,
+			value:   m.pairs.value.Value,
 		},
 		{
 			name:    "auth token",

@@ -59,7 +59,7 @@ func (m Model) requestPaneLineLayout(layout normalLayout) requestPaneLineLayout 
 		editorContentH: max(1, content.bottom-2-(content.top+topLines)),
 	}
 
-	if m.pairEditorActive() && m.headerEditing {
+	if m.pairEditorActive() && m.pairs.editing {
 		ll.headerKeyInputY = ll.editorContentY + 1
 		ll.headerValInputY = ll.editorContentY + 4
 	}
@@ -172,7 +172,7 @@ func (m Model) handleURLLineClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 // begins). Clicking a row selects it and opens it for inline editing, mirroring
 // the keyboard select-then-edit flow.
 func (m Model) handleHeaderListClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
-	if len(m.headerPairs) == 0 {
+	if len(m.pairs.items) == 0 {
 		return m, nil
 	}
 
@@ -180,16 +180,16 @@ func (m Model) handleHeaderListClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	ll := m.requestPaneLineLayout(layout)
 
 	idx := msg.Y - ll.editorContentY
-	if idx < 0 || idx >= len(m.headerPairs) {
+	if idx < 0 || idx >= len(m.pairs.items) {
 		return m, nil
 	}
 
-	m.headerCursor = idx
-	return m.beginHeaderPairEdit(m.headerPairs[idx])
+	m.pairs.cursor = idx
+	return m.beginHeaderPairEdit(m.pairs.items[idx])
 }
 
 func (m Model) handleHeaderEditClick(msg tea.MouseMsg) (Model, tea.Cmd) {
-	if !m.headerEditing {
+	if !m.pairs.editing {
 		return m, nil
 	}
 
@@ -207,24 +207,24 @@ func (m Model) handleHeaderEditClick(msg tea.MouseMsg) (Model, tea.Cmd) {
 		if relX < 0 {
 			relX = 0
 		}
-		extend := msg.Shift && m.headerKeyInput.Focused()
-		oldPos := m.headerKeyInput.Position()
-		m.headerKeyInput.Focus()
-		m.headerValueInput.Blur()
-		m.headerKeyInput.SetCursor(displayColumnToByteOffset(m.headerKeyInput.Value(), relX))
-		clickSelect(&m.headerKeySelection, extend, oldPos, m.headerKeyInput.Position())
+		extend := msg.Shift && m.pairs.key.Focused()
+		oldPos := m.pairs.key.Position()
+		m.pairs.key.Focus()
+		m.pairs.value.Blur()
+		m.pairs.key.SetCursor(displayColumnToByteOffset(m.pairs.key.Value(), relX))
+		clickSelect(&m.pairs.keySelection, extend, oldPos, m.pairs.key.Position())
 		return m, textinput.Blink
 	case ll.headerValInputY:
 		relX := msg.X - content.left
 		if relX < 0 {
 			relX = 0
 		}
-		extend := msg.Shift && m.headerValueInput.Focused()
-		oldPos := m.headerValueInput.Position()
-		m.headerValueInput.Focus()
-		m.headerKeyInput.Blur()
-		m.headerValueInput.SetCursor(displayColumnToByteOffset(m.headerValueInput.Value(), relX))
-		clickSelect(&m.headerValueSelection, extend, oldPos, m.headerValueInput.Position())
+		extend := msg.Shift && m.pairs.value.Focused()
+		oldPos := m.pairs.value.Position()
+		m.pairs.value.Focus()
+		m.pairs.key.Blur()
+		m.pairs.value.SetCursor(displayColumnToByteOffset(m.pairs.value.Value(), relX))
+		clickSelect(&m.pairs.valueSelection, extend, oldPos, m.pairs.value.Position())
 		return m, textinput.Blink
 	default:
 		return m, nil

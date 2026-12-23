@@ -593,12 +593,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, cmd
 	}
-	if m.pairEditorActive() && m.headerEditing {
+	if m.pairEditorActive() && m.pairs.editing {
 		var cmd tea.Cmd
-		if m.headerKeyInput.Focused() {
-			m.headerKeyInput, cmd = m.headerKeyInput.Update(msg)
+		if m.pairs.key.Focused() {
+			m.pairs.key, cmd = m.pairs.key.Update(msg)
 		} else {
-			m.headerValueInput, cmd = m.headerValueInput.Update(msg)
+			m.pairs.value, cmd = m.pairs.value.Update(msg)
 		}
 		return m, cmd
 	}
@@ -2415,7 +2415,7 @@ func (m Model) handleHeadersFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// Editing sub-mode takes precedence over the resolver. When editing a
 	// single pair, keys go directly to the textinputs (Enter confirms, Tab
 	// switches field, etc.) so the resolver can't intercept them.
-	if m.headerEditing {
+	if m.pairs.editing {
 		return m.handleHeaderFieldEdit(msg)
 	}
 
@@ -2425,32 +2425,21 @@ func (m Model) handleHeadersFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "save":
 			return m.saveHeaders()
 		case keybindings.ActionNavigateDown:
-			if m.headerCursor < len(m.headerPairs)-1 {
-				m.headerCursor++
-			}
+			m.pairs = m.pairs.cursorDown()
 			return m, nil
 		case keybindings.ActionNavigateUp:
-			if m.headerCursor > 0 {
-				m.headerCursor--
-			}
+			m.pairs = m.pairs.cursorUp()
 			return m, nil
 		case "add_pair":
-			m.headerPairs = append(m.headerPairs, headerPair{})
-			m.headerCursor = len(m.headerPairs) - 1
+			m.pairs.items = append(m.pairs.items, headerPair{})
+			m.pairs.cursor = len(m.pairs.items) - 1
 			return m.beginHeaderPairEdit(headerPair{})
 		case "delete_pair":
-			if len(m.headerPairs) > 0 && m.headerCursor < len(m.headerPairs) {
-				m.headerPairs = append(
-					m.headerPairs[:m.headerCursor], m.headerPairs[m.headerCursor+1:]...,
-				)
-				if m.headerCursor >= len(m.headerPairs) && m.headerCursor > 0 {
-					m.headerCursor--
-				}
-			}
+			m.pairs = m.pairs.deleteSelected()
 			return m, nil
 		case "edit_pair":
-			if len(m.headerPairs) > 0 && m.headerCursor < len(m.headerPairs) {
-				return m.beginHeaderPairEdit(m.headerPairs[m.headerCursor])
+			if pair, ok := m.pairs.selected(); ok {
+				return m.beginHeaderPairEdit(pair)
 			}
 			return m, nil
 		}
@@ -2459,9 +2448,9 @@ func (m Model) handleHeadersFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handleHeaderFieldEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	sel, input := &m.headerValueSelection, &m.headerValueInput
-	if m.headerKeyInput.Focused() {
-		sel, input = &m.headerKeySelection, &m.headerKeyInput
+	sel, input := &m.pairs.valueSelection, &m.pairs.value
+	if m.pairs.key.Focused() {
+		sel, input = &m.pairs.keySelection, &m.pairs.key
 	}
 	ed := m.newTextEditor()
 	b := textedit.Input(input)
@@ -2480,36 +2469,28 @@ func (m Model) handleHeaderFieldEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if msg.Type == tea.KeyTab &&
 		(m.activeField == paramsField || m.activeField == bodyFormField) {
 		// Query params and form fields have no name/value suggestions: Tab only switches field.
-		if m.headerKeyInput.Focused() {
-			m.headerKeyInput.Blur()
-			m.headerValueInput.Focus()
-		} else {
-			m.headerValueInput.Blur()
-			m.headerKeyInput.Focus()
-		}
+		m.pairs.switchInput()
 		return m, nil
 	}
 	if msg.Type == tea.KeyTab {
-		if m.headerKeyInput.Focused() {
-			suggestion := headerNameSuggestion(m.headerKeyInput.Value())
-			if suggestion != "" && !m.cookieEditing {
-				m.headerKeyInput.SetValue(suggestion)
-				m.headerKeyInput.SetCursor(len([]rune(suggestion)))
-				m.headerKeySelection.Collapse(len([]rune(suggestion)))
+		if m.pairs.key.Focused() {
+			suggestion := headerNameSuggestion(m.pairs.key.Value())
+			if suggestion != "" && !m.pairs.cookies {
+				m.pairs.key.SetValue(suggestion)
+				m.pairs.key.SetCursor(len([]rune(suggestion)))
+				m.pairs.keySelection.Collapse(len([]rune(suggestion)))
 				return m, nil
 			}
-			m.headerKeyInput.Blur()
-			m.headerValueInput.Focus()
+			m.pairs.switchInput()
 		} else if suggestion := headerValueSuggestion(
-			m.headerKeyInput.Value(), m.headerValueInput.Value(),
-		); suggestion != "" && !m.cookieEditing {
-			m.headerValueInput.SetValue(suggestion)
-			m.headerValueInput.SetCursor(len([]rune(suggestion)))
-			m.headerValueSelection.Collapse(len([]rune(suggestion)))
+			m.pairs.key.Value(), m.pairs.value.Value(),
+		); suggestion != "" && !m.pairs.cookies {
+			m.pairs.value.SetValue(suggestion)
+			m.pairs.value.SetCursor(len([]rune(suggestion)))
+			m.pairs.valueSelection.Collapse(len([]rune(suggestion)))
 			return m, nil
 		} else {
-			m.headerValueInput.Blur()
-			m.headerKeyInput.Focus()
+			m.pairs.switchInput()
 		}
 		return m, nil
 	}
@@ -2524,14 +2505,14 @@ func (m Model) handleHeaderFieldEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) saveHeaders() (Model, tea.Cmd) {
-	if m.cookieEditing {
+	if m.pairs.cookies {
 		return m.saveCookies()
 	}
 	if m.activeRequest == nil {
 		return m, nil
 	}
-	headersMap := make(http.Header, len(m.headerPairs))
-	for _, p := range m.headerPairs {
+	headersMap := make(http.Header, len(m.pairs.items))
+	for _, p := range m.pairs.items {
 		if p.Key != "" {
 			headersMap.Add(p.Key, p.Value)
 		}
@@ -2542,7 +2523,7 @@ func (m Model) saveHeaders() (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.activeRequest.Headers = string(headersJSON)
-	m.headerPairs = nil
+	m.pairs.items = nil
 	m.activeField = noneField
 	m = m.status("success", "Headers updated")
 	return m, saveRequestCmd(m.ctx, m.writer, m.reader, m.activeRequest)

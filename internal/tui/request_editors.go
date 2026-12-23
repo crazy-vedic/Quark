@@ -88,41 +88,32 @@ func (m Model) beginHeadersEdit() Model {
 		return m.status("error",
 			"This request's stored headers are not valid JSON; refusing to edit and overwrite them")
 	}
-	m.headerPairs = parseHeadersJSON(m.activeRequest.Headers)
-	m.headerCursor = 0
-	m.headerEditing = false
-	m.cookieEditing = false
+	m.pairs = m.pairs.load(parseHeadersJSON(m.activeRequest.Headers))
+	m.pairs.cookies = false
 	m.activeField = headersField
 	return m.clearStatus()
 }
 
 func (m Model) beginHeaderPairEdit(pair headerPair) (Model, tea.Cmd) {
-	m.headerEditing = true
-	m.headerKeyInput.SetValue(pair.Key)
-	m.headerValueInput.SetValue(pair.Value)
-	m.headerKeyInput.Focus()
-	m.headerValueInput.Blur()
+	m.pairs = m.pairs.beginEdit(pair)
 	return m, textinput.Blink
 }
 
 func (m Model) finishHeaderPairEdit() Model {
-	if m.headerCursor < len(m.headerPairs) {
-		prev := m.headerPairs[m.headerCursor]
-		key := m.headerKeyInput.Value()
+	if prev, ok := m.pairs.selected(); ok {
+		key := m.pairs.key.Value()
 		if m.activeField == pathField {
 			// A path placeholder's name comes from the URL and cannot be renamed here.
 			key = prev.Key
 		}
-		m.headerPairs[m.headerCursor] = headerPair{
+		m.pairs.items[m.pairs.cursor] = headerPair{
 			Key:      key,
-			Value:    m.headerValueInput.Value(),
+			Value:    m.pairs.value.Value(),
 			Disabled: prev.Disabled,
 			raw:      prev.raw,
 		}
 	}
-	m.headerEditing = false
-	m.headerKeyInput.Blur()
-	m.headerValueInput.Blur()
+	m.pairs = m.pairs.endEdit()
 	if m.activeField == paramsField {
 		m = m.syncParamsURL()
 	}
@@ -166,13 +157,11 @@ func (m Model) cancelActiveFieldEdit() Model {
 			m.urlInput.SetValue(m.preEditURL)
 		}
 		m.activeField = noneField
-		m.headerPairs = nil
-		m.headerEditing = false
-		m.cookieEditing = false
-		m.headerKeyInput.Blur()
-		m.headerValueInput.Blur()
-		m.headerKeySelection.Collapse(0)
-		m.headerValueSelection.Collapse(0)
+		m.pairs = m.pairs.endEdit()
+		m.pairs.items = nil
+		m.pairs.cookies = false
+		m.pairs.keySelection.Collapse(0)
+		m.pairs.valueSelection.Collapse(0)
 	}
 	return m
 }
