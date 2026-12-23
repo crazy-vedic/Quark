@@ -566,11 +566,7 @@ func (m Model) sidebarContentRect(layout normalLayout) layoutRect {
 }
 
 func (m Model) sidebarListWindow() (rows []sidebarRow, start, end int) {
-	rows, _ = m.sidebar.buildRows()
-	visible := m.sidebarVisible()
-	start = min(m.sidebar.offset, max(0, len(rows)-visible))
-	end = min(len(rows), start+visible)
-	return rows, start, end
+	return m.sidebar.window(m.sidebarVisible())
 }
 
 func (m Model) sidebarListHitAt(x, y int) (sidebarListHit, bool) {

@@ -149,3 +149,19 @@ func sgrPrefix(style lipgloss.Style) string {
 	}
 	return ""
 }
+
+// methodBadge renders an HTTP method in its palette color.
+func (s styleSet) methodBadge(method string) string {
+	color := s.mutedStyle
+	switch method {
+	case "GET":
+		color = lipgloss.NewStyle().Foreground(s.get)
+	case "POST":
+		color = lipgloss.NewStyle().Foreground(s.post)
+	case "PUT", "PATCH":
+		color = lipgloss.NewStyle().Foreground(s.put)
+	case "DELETE":
+		color = lipgloss.NewStyle().Foreground(s.delete)
+	}
+	return color.Render(method)
+}
