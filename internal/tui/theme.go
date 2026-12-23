@@ -63,7 +63,7 @@ func (m Model) useTheme(t theme.Theme) Model {
 	m.styleInputs()
 	// A theme changes the ANSI output even when response data is unchanged.
 	// Keep the logical scroll offsets while dropping derived formatting caches.
-	m.responseText.InvalidateFormatting()
+	m.response.text.InvalidateFormatting()
 	m.viewerText.InvalidateFormatting()
 	return m
 }

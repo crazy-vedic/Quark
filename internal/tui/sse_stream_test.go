@@ -56,7 +56,7 @@ func (b bufferedExecutor) Execute(context.Context, *domain.Request) (*exec.Execu
 
 func streamingTestModel(seq int, reqID string) Model {
 	m := New(Deps{})
-	m.streamSeq = seq
+	m.response.streamSeq = seq
 	m.activeRequest = &domain.Request{ID: reqID, Name: "events"}
 	return m
 }
@@ -138,12 +138,12 @@ func TestHandleStreamBatch_ShowsEventsAsTheyArrive(t *testing.T) {
 	})
 	m, ok := tm.(Model)
 	require.True(t, ok)
-	assert.True(t, m.streaming)
-	assert.Equal(t, 2, m.streamEvents)
-	require.NotNil(t, m.response)
-	assert.Equal(t, "event: tick\ndata: hello\n\ndata: world\n\n", string(m.response.Body))
-	assert.Equal(t, int64(len(m.response.Body)), m.response.Size)
-	assert.Equal(t, bodyTab, m.responseTab)
+	assert.True(t, m.response.streaming)
+	assert.Equal(t, 2, m.response.streamEvents)
+	require.NotNil(t, m.response.result)
+	assert.Equal(t, "event: tick\ndata: hello\n\ndata: world\n\n", string(m.response.result.Body))
+	assert.Equal(t, int64(len(m.response.result.Body)), m.response.result.Size)
+	assert.Equal(t, bodyTab, m.response.tab)
 	assert.NotNil(t, cmd, "the handler keeps waiting for more items")
 	assert.Nil(t, cmd(), "a closed channel ends the wait without a message")
 }
@@ -159,9 +159,9 @@ func TestHandleStreamBatch_IgnoresEventsOfReplacedRequest(t *testing.T) {
 	})
 	m, ok := tm.(Model)
 	require.True(t, ok)
-	assert.False(t, m.streaming)
-	assert.Nil(t, m.response)
-	assert.Equal(t, 0, m.streamEvents)
+	assert.False(t, m.response.streaming)
+	assert.Nil(t, m.response.result)
+	assert.Equal(t, 0, m.response.streamEvents)
 }
 
 func TestHandleStreamBatch_IgnoresOtherRequestsEvents(t *testing.T) {
@@ -175,8 +175,8 @@ func TestHandleStreamBatch_IgnoresOtherRequestsEvents(t *testing.T) {
 	})
 	m, ok := tm.(Model)
 	require.True(t, ok)
-	assert.False(t, m.streaming)
-	assert.Nil(t, m.response)
+	assert.False(t, m.response.streaming)
+	assert.Nil(t, m.response.result)
 }
 
 func TestHandleStreamBatch_EventWithoutOpenIsDropped(t *testing.T) {
@@ -190,14 +190,16 @@ func TestHandleStreamBatch_EventWithoutOpenIsDropped(t *testing.T) {
 	})
 	m, ok := tm.(Model)
 	require.True(t, ok)
-	assert.False(t, m.streaming)
-	assert.Equal(t, 0, m.streamEvents)
+	assert.False(t, m.response.streaming)
+	assert.Equal(t, 0, m.response.streamEvents)
 }
 
 func TestHandleStreamBatch_DoneFinishesStreamWithFinalResult(t *testing.T) {
 	m := streamingTestModel(1, "r1")
-	m = m.beginStream(&exec.ExecuteResult{StatusCode: http.StatusOK, Status: "200 OK"})
-	m = m.appendStreamEvent(exec.SSEEvent{Data: "x"})
+	m.response = m.response.beginStream(
+		&exec.ExecuteResult{StatusCode: http.StatusOK, Status: "200 OK"},
+	)
+	m.response = m.response.appendStreamEvent(exec.SSEEvent{Data: "x"})
 	ch := make(chan streamItem)
 	close(ch)
 	final := &exec.ExecuteResult{
@@ -212,14 +214,14 @@ func TestHandleStreamBatch_DoneFinishesStreamWithFinalResult(t *testing.T) {
 	})
 	m, ok := tm.(Model)
 	require.True(t, ok)
-	assert.False(t, m.streaming)
+	assert.False(t, m.response.streaming)
 	assert.False(t, m.loading)
-	assert.Same(t, final, m.response)
+	assert.Same(t, final, m.response.result)
 }
 
 func TestHandleStreamBatch_DoneWithErrorFinishesStream(t *testing.T) {
 	m := streamingTestModel(1, "r1")
-	m = m.beginStream(&exec.ExecuteResult{StatusCode: http.StatusOK})
+	m.response = m.response.beginStream(&exec.ExecuteResult{StatusCode: http.StatusOK})
 	m.loading = true
 	ch := make(chan streamItem)
 	close(ch)
@@ -230,14 +232,14 @@ func TestHandleStreamBatch_DoneWithErrorFinishesStream(t *testing.T) {
 	})
 	m, ok := tm.(Model)
 	require.True(t, ok)
-	assert.False(t, m.streaming)
+	assert.False(t, m.response.streaming)
 	assert.False(t, m.loading)
-	assert.Empty(t, m.streamBody)
+	assert.Empty(t, m.response.streamBody)
 }
 
 func TestHandleStreamBatch_DoneFromReplacedRequestIsDropped(t *testing.T) {
 	m := streamingTestModel(2, "r1")
-	m = m.beginStream(&exec.ExecuteResult{StatusCode: http.StatusOK})
+	m.response = m.response.beginStream(&exec.ExecuteResult{StatusCode: http.StatusOK})
 	m.loading = true
 	ch := make(chan streamItem)
 	close(ch)
@@ -251,28 +253,30 @@ func TestHandleStreamBatch_DoneFromReplacedRequestIsDropped(t *testing.T) {
 	m, ok := tm.(Model)
 	require.True(t, ok)
 	assert.Nil(t, cmd)
-	assert.True(t, m.streaming, "a stale request must not end the current stream")
+	assert.True(t, m.response.streaming, "a stale request must not end the current stream")
 	assert.True(t, m.loading)
 }
 
 func TestEndStreamClearsLiveState(t *testing.T) {
 	m := streamingTestModel(1, "r1")
-	m = m.beginStream(&exec.ExecuteResult{StatusCode: http.StatusOK})
-	m = m.appendStreamEvent(exec.SSEEvent{Data: "x"})
-	m = m.endStream()
-	assert.False(t, m.streaming)
-	assert.Nil(t, m.streamBody)
-	assert.False(t, m.responseText.preserveOffsetOnReformat)
+	m.response = m.response.beginStream(&exec.ExecuteResult{StatusCode: http.StatusOK})
+	m.response = m.response.appendStreamEvent(exec.SSEEvent{Data: "x"})
+	m.response = m.response.endStream()
+	assert.False(t, m.response.streaming)
+	assert.Nil(t, m.response.streamBody)
+	assert.False(t, m.response.text.preserveOffsetOnReformat)
 }
 
 func TestLiveStreamReplacesHistoryAndShowsStatus(t *testing.T) {
 	m := streamingTestModel(1, "r1")
-	m.executions = []*domain.Execution{{ID: "old", StatusCode: 200}}
-	m.execCursor = 0
+	m.response.executions = []*domain.Execution{{ID: "old", StatusCode: 200}}
+	m.response.execCursor = 0
 	require.NotNil(t, m.selectedExecution())
 
-	m = m.beginStream(&exec.ExecuteResult{StatusCode: http.StatusOK, Status: "200 OK"})
-	m = m.appendStreamEvent(exec.SSEEvent{Data: "x"})
+	m.response = m.response.beginStream(
+		&exec.ExecuteResult{StatusCode: http.StatusOK, Status: "200 OK"},
+	)
+	m.response = m.response.appendStreamEvent(exec.SSEEvent{Data: "x"})
 	assert.Nil(t, m.selectedExecution(), "history is hidden while a stream is live")
 
 	status := m.viewLiveResponseStatus(200)
@@ -284,7 +288,7 @@ func TestLiveStreamReplacesHistoryAndShowsStatus(t *testing.T) {
 
 func TestLiveResponseStatusWithoutStream(t *testing.T) {
 	m := streamingTestModel(1, "r1")
-	m.response = &exec.ExecuteResult{StatusCode: http.StatusOK, Status: "200 OK", Size: 5}
+	m.response.result = &exec.ExecuteResult{StatusCode: http.StatusOK, Status: "200 OK", Size: 5}
 	status := m.viewLiveResponseStatus(200)
 	assert.Contains(t, status, "200 OK")
 	assert.NotContains(t, status, "streaming")

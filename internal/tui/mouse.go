@@ -229,7 +229,7 @@ func (m Model) handleResponseClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	m.focus = responsePane
 	m.activeField = noneField
 
-	if m.selectedExecution() == nil && m.response == nil {
+	if m.selectedExecution() == nil && m.response.result == nil {
 		return m, nil
 	}
 
@@ -244,7 +244,7 @@ func (m Model) handleResponseClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 
 	if idx, ok := m.responseHistoryHitAt(msg.X, msg.Y, layout); ok {
-		m.execCursor = idx
+		m.response.execCursor = idx
 		return m, m.loadSelectedExecutionBodyCmd()
 	}
 	return m, nil
@@ -262,7 +262,7 @@ func (m Model) handleResponseWheel(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	m.activeField = noneField
 	layout := m.currentLayout()
 	textRect := m.responseTextRect(layout)
-	if !textRect.contains(msg.X, msg.Y) && len(m.executions) > 1 {
+	if !textRect.contains(msg.X, msg.Y) && len(m.response.executions) > 1 {
 		if msg.Button == tea.MouseButtonWheelDown {
 			return m.handleResponseAction("history_next", timingSpan)
 		}
@@ -273,16 +273,16 @@ func (m Model) handleResponseWheel(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if !textRect.contains(msg.X, msg.Y) {
 		return m, nil
 	}
-	m.responseText.SetDebugLog(m.debugLog, "response")
-	m.responseText.SetTiming(m.timing)
+	m.response.text.SetDebugLog(m.debugLog, "response")
+	m.response.text.SetTiming(m.timing)
 	m.setResponseTextContent(timingSpan)
 	width := max(1, textRect.right-textRect.left+1)
 	height := max(1, textRect.bottom-textRect.top+1)
 	switch msg.Button {
 	case tea.MouseButtonWheelDown:
-		m.responseText.Scroll(3, width, height, timingSpan)
+		m.response.text.Scroll(3, width, height, timingSpan)
 	case tea.MouseButtonWheelUp:
-		m.responseText.Scroll(-3, width, height, timingSpan)
+		m.response.text.Scroll(-3, width, height, timingSpan)
 	}
 	return m, nil
 }
@@ -291,7 +291,7 @@ func (m Model) handleResponseWheel(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 // component is intentionally passive: mouse ownership is decided here so
 // scrolling over the surrounding pane can remain a history gesture.
 func (m Model) responseTextRect(layout normalLayout) layoutRect {
-	if m.selectedExecution() == nil && m.response == nil {
+	if m.selectedExecution() == nil && m.response.result == nil {
 		return layoutRect{left: 1, top: 1, right: 0, bottom: 0}
 	}
 
@@ -335,7 +335,7 @@ func (m Model) responseTextRect(layout normalLayout) layoutRect {
 // responseHistoryHitAt returns the execution index under (x,y) when the history
 // popup is visible on the right side of the response pane.
 func (m Model) responseHistoryHitAt(x, y int, layout normalLayout) (int, bool) {
-	if !m.executionHistoryPopupVisible() {
+	if !m.response.historyPopupVisible() {
 		return 0, false
 	}
 	content := layout.responseContentRect()
@@ -373,7 +373,7 @@ func (m Model) responseHistoryHitAt(x, y int, layout normalLayout) (int, bool) {
 	if maxVisible < 3 {
 		return 0, false
 	}
-	indices, _, _ := m.visibleExecutionHistoryWindow(maxVisible)
+	indices, _, _ := m.response.historyWindow(maxVisible)
 	// Popup chrome: title row, then "more above"/blank row, then history lines.
 	// Border adds 1 row/col of padding around the inner content.
 	innerY := y - bodyTop - 1 // account for top border

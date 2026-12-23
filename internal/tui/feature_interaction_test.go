@@ -37,8 +37,11 @@ func TestRequestURLTabAcceptsLoadedURLSuggestion(t *testing.T) {
 func TestRawTabStreamedLabelIsValidText(t *testing.T) {
 	newStreamed := func() Model {
 		m := New(Deps{Config: config.Default(t.TempDir())})
-		m.response = &exec.ExecuteResult{StatusCode: 200, TempPath: "/tmp/quark-response-1.tmp"}
-		m.responseTab = rawTab
+		m.response.result = &exec.ExecuteResult{
+			StatusCode: 200,
+			TempPath:   "/tmp/quark-response-1.tmp",
+		}
+		m.response.tab = rawTab
 		return m
 	}
 	const want = "[streamed → /tmp/quark-response-1.tmp]"

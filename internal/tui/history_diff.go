@@ -37,58 +37,26 @@ func (m Model) toggleHistoryMark() Model {
 	if ex == nil {
 		return m
 	}
-	for i, id := range m.historyMarks {
+	for i, id := range m.response.marks {
 		if id == ex.ID {
-			m.historyMarks = append(m.historyMarks[:i:i], m.historyMarks[i+1:]...)
+			m.response.marks = append(m.response.marks[:i:i], m.response.marks[i+1:]...)
 			return m.status("success", "Unmarked history entry")
 		}
 	}
-	if len(m.historyMarks) >= historyMarkLimit {
+	if len(m.response.marks) >= historyMarkLimit {
 		return m.status("warn", "Two history entries are marked; unmark one first (m)")
 	}
-	m.historyMarks = append(m.historyMarks, ex.ID)
-	if len(m.historyMarks) < historyMarkLimit {
+	m.response.marks = append(m.response.marks, ex.ID)
+	if len(m.response.marks) < historyMarkLimit {
 		return m.status("success", "Marked history entry as A; mark one more to compare")
 	}
 	return m.status("success", "Marked history entry as B; press D to compare")
 }
 
-// historyMarkLetter returns "A" or "B" for a marked entry, or "" otherwise.
-func (m Model) historyMarkLetter(id string) string {
-	for i, marked := range m.historyMarks {
-		if marked == id {
-			return string(rune('A' + i))
-		}
-	}
-	return ""
-}
-
-// pruneHistoryMarks keeps only the marks whose entries are still listed.
-func pruneHistoryMarks(marks []string, executions []*domain.Execution) []string {
-	var kept []string
-	for _, id := range marks {
-		for _, ex := range executions {
-			if ex.ID == id {
-				kept = append(kept, id)
-				break
-			}
-		}
-	}
-	return kept
-}
-
-// executionHistoryPopupVisible reports whether the history popup is shown. It
-// shows while browsing older entries, and while any entry is marked so the
-// marks stay visible even on the latest entry.
-func (m Model) executionHistoryPopupVisible() bool {
-	return m.viewingHistoricalExecution() ||
-		(len(m.executions) > 1 && len(m.historyMarks) > 0)
-}
-
 // compareMarkedHistory loads both marked entries with their bodies and opens
 // their comparison.
 func (m Model) compareMarkedHistory() (Model, tea.Cmd) {
-	if len(m.historyMarks) != historyMarkLimit {
+	if len(m.response.marks) != historyMarkLimit {
 		return m.status("warn", "Mark two history entries with m, then press D to compare"), nil
 	}
 	if m.executionReader == nil || m.activeRequest == nil {
@@ -97,7 +65,7 @@ func (m Model) compareMarkedHistory() (Model, tea.Cmd) {
 	// A leftover success message would hide a load error.
 	m = m.clearStatus()
 	return m, loadHistoryDiffCmd(
-		m.ctx, m.executionReader, m.activeRequest.ID, m.historyMarks[0], m.historyMarks[1],
+		m.ctx, m.executionReader, m.activeRequest.ID, m.response.marks[0], m.response.marks[1],
 	)
 }
 

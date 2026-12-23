@@ -111,7 +111,7 @@ func waitStreamCmd(ch <-chan streamItem, seq int, requestID string) tea.Cmd {
 // handleStreamBatch shows stream items in the response pane as they arrive.
 // Items from a request that has since been replaced are drained and dropped.
 func (m Model) handleStreamBatch(msg streamBatchMsg) (tea.Model, tea.Cmd) {
-	current := msg.seq == m.streamSeq
+	current := msg.seq == m.response.streamSeq
 	visible := current && (msg.requestID == "" || m.activeRequest == nil ||
 		m.activeRequest.ID == msg.requestID)
 	for _, item := range msg.items {
@@ -120,50 +120,17 @@ func (m Model) handleStreamBatch(msg streamBatchMsg) (tea.Model, tea.Cmd) {
 			if !current {
 				return m, nil
 			}
-			m = m.endStream()
+			m.response = m.response.endStream()
 			return m.Update(item.done)
 		case !visible:
 		case item.open != nil:
-			m = m.beginStream(item.open)
-		case item.event != nil && m.streaming:
-			m = m.appendStreamEvent(*item.event)
+			m.err = nil
+			m.response = m.response.beginStream(item.open)
+		case item.event != nil && m.response.streaming:
+			m.response = m.response.appendStreamEvent(*item.event)
 		}
 	}
 	return m, waitStreamCmd(msg.ch, msg.seq, msg.requestID)
-}
-
-func (m Model) beginStream(opened *exec.ExecuteResult) Model {
-	if m.response != nil {
-		_ = m.response.Cleanup()
-	}
-	m.streaming = true
-	m.streamEvents = 0
-	m.streamBody = nil
-	m.err = nil
-	m.response = opened
-	m.responseTab = bodyTab
-	return m
-}
-
-// appendStreamEvent adds one event to the live body. A new result value is
-// stored each time so the response pane notices the change.
-func (m Model) appendStreamEvent(ev exec.SSEEvent) Model {
-	m.streamEvents++
-	m.streamBody = append(m.streamBody, formatSSEEvent(ev)...)
-	next := *m.response
-	next.Body = m.streamBody
-	next.Size = int64(len(m.streamBody))
-	m.response = &next
-	// Keep the reader's scroll position while events arrive.
-	m.responseText.preserveOffsetOnReformat = true
-	return m
-}
-
-func (m Model) endStream() Model {
-	m.streaming = false
-	m.streamBody = nil
-	m.responseText.preserveOffsetOnReformat = false
-	return m
 }
 
 // formatSSEEvent renders an event in wire form, one block per event.

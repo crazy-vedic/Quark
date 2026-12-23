@@ -80,7 +80,7 @@ func (m Model) logVisualOverflow(r *visualOverflowReport) {
 	fmt.Fprintf(m.debugLog, "  terminal=%dx%d rendered=%dx%d excessH=%d excessW=%d\n",
 		r.budgetW, r.budgetH, r.renderedW, r.renderedH, excessH, excessW)
 	fmt.Fprintf(m.debugLog, "  mode=%d focus=%d responseTab=%d activeField=%d\n",
-		m.mode, m.focus, m.responseTab, m.activeField)
+		m.mode, m.focus, m.response.tab, m.activeField)
 
 	if r.layout != nil {
 		l := r.layout
@@ -117,21 +117,21 @@ func (m Model) logVisualOverflow(r *visualOverflowReport) {
 		)
 	}
 
-	if len(m.executions) > 0 {
+	if len(m.response.executions) > 0 {
 		ex := m.selectedExecution()
 		bodyLen := 0
 		if ex != nil {
 			bodyLen = len(ex.ResponseBody)
 		}
 		fmt.Fprintf(m.debugLog, "  executions=%d execCursor=%d selectedBodyBytes=%d\n",
-			len(m.executions), m.execCursor, bodyLen)
-	} else if m.response != nil {
+			len(m.response.executions), m.response.execCursor, bodyLen)
+	} else if m.response.result != nil {
 		bodyLen := 0
-		if m.response.Body != nil {
-			bodyLen = len(m.response.Body)
+		if m.response.result.Body != nil {
+			bodyLen = len(m.response.result.Body)
 		}
 		fmt.Fprintf(m.debugLog, "  liveResponse status=%d bodyBytes=%d\n",
-			m.response.StatusCode, bodyLen)
+			m.response.result.StatusCode, bodyLen)
 	}
 
 	if r.layout != nil && r.response != "" {
@@ -139,7 +139,7 @@ func (m Model) logVisualOverflow(r *visualOverflowReport) {
 		bodyBudget := max(1, r.layout.responseH-5)
 		body := ""
 		if ex := m.selectedExecution(); ex != nil {
-			switch m.responseTab {
+			switch m.response.tab {
 			case bodyTab:
 				body = m.viewExecutionBody(ex)
 			case headersTab:
@@ -147,15 +147,15 @@ func (m Model) logVisualOverflow(r *visualOverflowReport) {
 			case rawTab:
 				body = stripANSI(ex.ResponseBody)
 			}
-		} else if m.response != nil {
-			switch m.responseTab {
+		} else if m.response.result != nil {
+			switch m.response.tab {
 			case bodyTab:
 				body = m.viewResponseBody()
 			case headersTab:
 				body = m.viewResponseHeaders()
 			case rawTab:
-				if m.response.Body != nil {
-					body = stripANSI(string(m.response.Body))
+				if m.response.result.Body != nil {
+					body = stripANSI(string(m.response.result.Body))
 				}
 			}
 		}
