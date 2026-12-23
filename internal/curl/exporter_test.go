@@ -2,6 +2,7 @@ package curl_test
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -295,13 +296,15 @@ func TestExportRequest_BodyTypes(t *testing.T) {
 }
 
 func TestExportRequest_FileRefsAndEscapes(t *testing.T) {
-	base := t.TempDir()
+	t.Chdir(t.TempDir())
+	base, err := os.Getwd()
+	require.NoError(t, err)
 	got, err := curl.ExportRequest(&domain.Request{
 		Method:  "POST",
 		URL:     "https://example.test/notify",
 		Headers: `{"X-User":"@@alice","X-Token":"@token.txt"}`,
 		Body:    "@payload.json",
-	}, curl.WithFileBaseDir(base))
+	})
 	require.NoError(t, err)
 	require.Contains(t, got, `-H 'X-User: @alice'`)
 	require.Contains(t, got, `-H 'X-Token: '"$(cat '`+filepath.Join(base, "token.txt")+`')"`)
@@ -314,6 +317,22 @@ func TestExportRequest_FileRefsAndEscapes(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Contains(t, literal, `--data-raw '@channel deploy done'`)
+}
+
+func TestExportRequest_MultipartRelativeFileIsAbsolute(t *testing.T) {
+	t.Chdir(t.TempDir())
+	base, err := os.Getwd()
+	require.NoError(t, err)
+	body, err := domain.MarshalMultipartParts([]domain.MultipartPart{{Name: "f", File: "doc.txt"}})
+	require.NoError(t, err)
+	got, err := curl.ExportRequest(&domain.Request{
+		Method:   "POST",
+		URL:      "https://example.test/",
+		Body:     body,
+		BodyType: domain.BodyTypeMultipart,
+	})
+	require.NoError(t, err)
+	assert.Contains(t, got, `-F 'f=@`+filepath.Join(base, "doc.txt")+`'`)
 }
 
 func TestExportRequest_GraphQLBody(t *testing.T) {

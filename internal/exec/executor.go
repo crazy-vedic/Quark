@@ -43,7 +43,6 @@ type Executor struct {
 	followRedirects bool
 	maxRedirects    int
 	cookieJar       http.CookieJar
-	fileBaseDir     string
 	tokens          *oauth2Cache
 	openBrowser     func(target string) error
 }
@@ -75,7 +74,6 @@ func New(transport http.RoundTripper, opts ...Option) *Executor {
 		followRedirects:   o.followRedirects,
 		maxRedirects:      o.maxRedirects,
 		cookieJar:         o.cookieJar,
-		fileBaseDir:       o.fileBaseDir,
 		tokens:            newOAuth2Cache(),
 		openBrowser:       o.openBrowser,
 	}
@@ -140,7 +138,7 @@ func (e *Executor) ExecuteStream(
 	}
 	req = prepared
 
-	httpReq, err := buildHTTPRequest(ctx, req, e.fileBaseDir)
+	httpReq, err := buildHTTPRequest(ctx, req)
 	if err != nil {
 		// BUG-003: buildHTTPRequest already wraps ErrInvalidURL; don't double-wrap.
 		// errors.Is(err, ErrInvalidURL) still works via chain.
@@ -279,11 +277,9 @@ func (e *Executor) prepare(ctx context.Context, req *domain.Request) (*domain.Re
 }
 
 // buildHTTPRequest constructs a *http.Request from a domain.Request.
-// Relative @file references are resolved against fileBaseDir.
 func buildHTTPRequest(
 	ctx context.Context,
 	req *domain.Request,
-	fileBaseDir string,
 ) (*http.Request, error) {
 	// Validate scheme before handing to http.Client — reject file://, gopher://, etc.
 	parsed, err := url.Parse(req.URL)
@@ -311,7 +307,7 @@ func buildHTTPRequest(
 		}
 		for key, values := range parsedHeaders {
 			for _, value := range values {
-				value, err := resolveHeaderFile(value, fileBaseDir)
+				value, err := resolveHeaderFile(value)
 				if err != nil {
 					return nil, fmt.Errorf("exec: header %q: %w", key, err)
 				}
@@ -323,7 +319,7 @@ func buildHTTPRequest(
 	var bodyReader io.Reader
 	var multipartContentType string
 	if bodyTypeOf(req) == domain.BodyTypeMultipart {
-		payload, contentType, err := buildMultipartPayload(req.Body, fileBaseDir)
+		payload, contentType, err := buildMultipartPayload(req.Body)
 		if err != nil {
 			return nil, err
 		}
@@ -332,7 +328,7 @@ func buildHTTPRequest(
 			multipartContentType = contentType
 		}
 	} else {
-		body, err := requestBodyForSend(req, fileBaseDir)
+		body, err := requestBodyForSend(req)
 		if err != nil {
 			return nil, err
 		}
@@ -387,7 +383,7 @@ func bodyTypeOf(req *domain.Request) domain.BodyType {
 // buildMultipartPayload encodes the stored parts as multipart/form-data and
 // reads every file part now, so a missing or unreadable file fails before the
 // request is sent. It returns the body and its Content-Type with a new boundary.
-func buildMultipartPayload(stored, fileBaseDir string) ([]byte, string, error) {
+func buildMultipartPayload(stored string) ([]byte, string, error) {
 	parts, err := domain.ParseMultipartParts(stored)
 	if err != nil {
 		return nil, "", fmt.Errorf("exec: %w", err)
@@ -401,7 +397,7 @@ func buildMultipartPayload(stored, fileBaseDir string) ([]byte, string, error) {
 			}
 			continue
 		}
-		data, err := readRequestFile(domain.ResolveFileRefPath(fileBaseDir, part.File))
+		data, err := readRequestFile(domain.ResolveFileRefPath(part.File))
 		if err != nil {
 			return nil, "", fmt.Errorf("exec: multipart file %q: %w", part.File, err)
 		}
@@ -443,7 +439,7 @@ func escapeMultipartQuotes(s string) string {
 }
 
 // requestBodyForSend returns the bytes to send for req's body type.
-func requestBodyForSend(req *domain.Request, fileBaseDir string) (string, error) {
+func requestBodyForSend(req *domain.Request) (string, error) {
 	bodyType, err := domain.NormalizeBodyType(req.BodyType)
 	if err != nil {
 		return "", fmt.Errorf("exec: %w", err)
@@ -459,7 +455,7 @@ func requestBodyForSend(req *domain.Request, fileBaseDir string) (string, error)
 	case domain.BodyTypeGraphQL:
 		return domain.GraphQLRequestPayload(req.Body)
 	default:
-		return requestBodyValue(req.Body, fileBaseDir)
+		return requestBodyValue(req.Body)
 	}
 }
 
@@ -467,7 +463,7 @@ func requestBodyForSend(req *domain.Request, fileBaseDir string) (string, error)
 // unescapes a literal "@@..." body (see domain.ParseFileRef). Keeping the
 // reference in domain.Request means saved requests remain small and continue
 // to follow changes to the referenced file.
-func requestBodyValue(body, fileBaseDir string) (string, error) {
+func requestBodyValue(body string) (string, error) {
 	path, isFile, literal := domain.ParseFileRef(body)
 	if !isFile {
 		// The body is sent exactly as stored. Re-formatting or validating it
@@ -476,7 +472,7 @@ func requestBodyValue(body, fileBaseDir string) (string, error) {
 		// TUI save path).
 		return literal, nil
 	}
-	resolved := domain.ResolveFileRefPath(fileBaseDir, path)
+	resolved := domain.ResolveFileRefPath(path)
 	data, err := readRequestFile(resolved)
 	if err != nil {
 		return "", fmt.Errorf("exec: read body file %q: %w", resolved, err)
@@ -484,12 +480,12 @@ func requestBodyValue(body, fileBaseDir string) (string, error) {
 	return string(data), nil
 }
 
-func resolveHeaderFile(value, fileBaseDir string) (string, error) {
+func resolveHeaderFile(value string) (string, error) {
 	path, isFile, literal := domain.ParseFileRef(value)
 	if !isFile {
 		return literal, nil
 	}
-	resolved := domain.ResolveFileRefPath(fileBaseDir, path)
+	resolved := domain.ResolveFileRefPath(path)
 	data, err := readRequestFile(resolved)
 	if err != nil {
 		return "", fmt.Errorf("read file %q: %w", resolved, err)

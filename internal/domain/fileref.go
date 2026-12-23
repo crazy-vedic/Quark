@@ -13,10 +13,9 @@ import (
 // text with the first "@" removed, so "@@alice" sends "@alice". A lone "@"
 // is sent as is.
 //
-// A relative path is resolved against a fixed base directory (Quark uses its
-// config directory, ~/.quark by default) so the same request reads the same
-// file from the TUI, `quark run` and scheduled runs, whatever the working
-// directory. A path starting with "~/" is resolved against the home directory.
+// A relative path is resolved against the directory Quark runs in, like the
+// paths of other command-line tools. A path starting with "~/" is resolved
+// against the home directory.
 
 // ParseFileRef reports how a stored body or header value is sent: as the
 // contents of the file at path (isFile true), or as the literal text.
@@ -40,18 +39,22 @@ func EscapeFileRef(literal string) string {
 	return literal
 }
 
-// ResolveFileRefPath returns the file a reference points to. An absolute
-// path is returned unchanged, "~/" is expanded to the home directory, and any
-// other relative path is joined to baseDir. An empty baseDir leaves relative
-// paths relative to the working directory.
-func ResolveFileRefPath(baseDir, path string) string {
+// ResolveFileRefPath returns the absolute path of the file a reference points
+// to. "~/" is expanded to the home directory and any other relative path is
+// joined to the working directory. A path that starts with "/" is returned
+// unchanged, also on Windows.
+func ResolveFileRefPath(path string) string {
 	if path == "~" || strings.HasPrefix(path, "~/") || strings.HasPrefix(path, `~\`) {
 		if home, err := os.UserHomeDir(); err == nil {
 			return filepath.Join(home, path[1:])
 		}
 	}
-	if filepath.IsAbs(path) || baseDir == "" {
+	if filepath.IsAbs(path) || strings.HasPrefix(path, "/") {
 		return path
 	}
-	return filepath.Join(baseDir, path)
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return path
+	}
+	return abs
 }

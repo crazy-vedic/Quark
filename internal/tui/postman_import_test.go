@@ -6,8 +6,11 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/crazy-vedic/quark/internal/config"
 	"github.com/crazy-vedic/quark/internal/postman"
 	"github.com/crazy-vedic/quark/internal/postmanimport"
 )
@@ -145,4 +148,23 @@ func TestPostmanKeyIsScopedToSidebarPane(t *testing.T) {
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'I'}})
 	m = requireImportModel(t, updated)
 	require.Equal(t, normalMode, m.mode)
+}
+
+func TestPostmanImportFollowsCustomBindings(t *testing.T) {
+	cfg := config.Default(t.TempDir())
+	cfg.Keybindings.ImportConfirm = "ctrl+g"
+	cfg.Keybindings.ImportCancel = "ctrl+x"
+	m := New(Deps{Config: cfg}).openPostmanImportModal()
+	m.width, m.height = 120, 40
+
+	view := ansi.Strip(m.viewPostmanImportModal())
+	assert.Contains(t, view, "import")
+	assert.NotContains(t, view, "[Enter]")
+	assert.NotContains(t, view, "[Esc]")
+
+	updated, _ := m.handlePostmanImportKey(tea.KeyMsg{Type: tea.KeyCtrlG})
+	assert.Contains(t, requireModel(t, updated).postmanOutput, "Enter the path")
+
+	updated, _ = m.handlePostmanImportKey(tea.KeyMsg{Type: tea.KeyCtrlX})
+	assert.Equal(t, normalMode, requireModel(t, updated).mode)
 }

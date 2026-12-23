@@ -305,7 +305,7 @@ A URL path segment that starts with `:` and a name, such as `/users/:id`, is a p
 
 Press `Y` in the request pane to cycle the body type: `none` (no body is sent), `raw` (sent as written), `json` (sent as written, with `Content-Type: application/json` unless the request sets one), `form-urlencoded`, `graphql` and `multipart`. In a form or multipart body, press `b` to edit the fields as name/value rows. A GraphQL body is edited as text in `b`: the query, then a line `# --- variables ---` and the variables as a JSON object. It is sent as `{"query": ..., "variables": {...}}` with `Content-Type: application/json`; variables that are not a JSON object are an error before the send. Names and values are encoded when saved, and `{{variables}}` in a value are escaped when the request is sent. Curl and Postman imports of urlencoded bodies set the form type.
 
-For a `multipart` body, a row whose value starts with `@` is a file part: `@/path/to/file.pdf` sends that file's contents, read when the request is sent (a missing file is an error before anything is sent). Write `@@` to send a text value that starts with `@`. Relative paths are relative to the directory Quark runs in. Files are limited to 10 MiB. `curl -F` and Postman form-data imports produce these parts.
+For a `multipart` body, a row whose value starts with `@` is a file part: `@/path/to/file.pdf` sends that file's contents, read when the request is sent (a missing file is an error before anything is sent). Write `@@` to send a text value that starts with `@`. Relative paths start from the directory you run Quark in. Files are limited to 10 MiB. `curl -F` and Postman form-data imports produce these parts.
 
 ### Per-request Options
 
@@ -663,11 +663,11 @@ or header value. Quark reads the file when the request is sent, so the saved
 request keeps the reference and picks up later file changes. Files are limited
 to 10 MiB; missing or unreadable files fail before any network request is made.
 
-A relative path is resolved from Quark's config directory (`~/.quark` by
-default, or the directory given with `--config`), not from the directory you
-run Quark in, so the TUI, `quark run` and `quark schedule run-due` read the
-same file. `~/` expands to your home directory. Copy as curl writes the same
-references (`--data-binary @file`, and `$(cat file)` for headers).
+A relative path is resolved from the directory you run Quark in, in the TUI,
+`quark run` and `quark schedule run-due` alike. `~/` expands to your home
+directory. Use an absolute or `~/` path for requests you send from different
+directories or from cron. Copy as curl writes the same references with absolute
+paths (`--data-binary @file`, `-F name=@file`, and `$(cat file)` for headers).
 
 To send a value that starts with `@` as literal text, double the first `@`:
 `@@channel deploy done` sends `@channel deploy done`, and `@@alice` sends

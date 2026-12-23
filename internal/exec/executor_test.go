@@ -1328,7 +1328,7 @@ func TestExecutor_EscapedAtSendsLiteralText(t *testing.T) {
 	assert.Equal(t, "@@channel deploy done", req.Body, "the stored form keeps the escape")
 }
 
-func TestExecutor_RelativeFileRefsResolveFromBaseDir(t *testing.T) {
+func TestExecutor_RelativeFileRefsResolveFromWorkingDirectory(t *testing.T) {
 	base := t.TempDir()
 	require.NoError(t,
 		os.WriteFile(filepath.Join(base, "payload.json"), []byte(`{"from":"base"}`), 0o600))
@@ -1355,7 +1355,8 @@ func TestExecutor_RelativeFileRefsResolveFromBaseDir(t *testing.T) {
 		Body:    "@payload.json",
 		Headers: `{"X-Token":"@token.txt"}`,
 	}
-	_, err := newTestExecutor(transport, exec.WithFileBaseDir(base)).
+	t.Chdir(base)
+	_, err := newTestExecutor(transport).
 		Execute(context.Background(), req)
 	require.NoError(t, err)
 	assert.Equal(t, `{"from":"base"}`, receivedBody)

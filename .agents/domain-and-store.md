@@ -24,7 +24,7 @@ type Request struct {
 }
 ```
 
-`RequestOptions` (`request_options.go`) is stored as JSON in `requests.options` (migration 10). Every zero field means "use the configured default". `ParseRequestOptions` rejects unknown fields and out-of-range values; the store refuses to save invalid options and fails to load stored options it cannot apply, so a request is never sent differently from how it was saved.
+`RequestOptions` (`request_options.go`) is stored as JSON in `requests.options` (migration 19). Every zero field means "use the configured default". `ParseRequestOptions` rejects unknown fields and out-of-range values; the store refuses to save invalid options and fails to load stored options it cannot apply, so a request is never sent differently from how it was saved.
 
 Unique constraint: `(collection_id, name)`. A request with an empty `CollectionID` is a scratch request: stored with `collection_id` NULL (migration v20), listed by `ListRequests("")`, and unique among scratch requests by a partial index on `name`. `ResolveRequestPath` skips scratch requests.
 

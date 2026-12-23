@@ -50,16 +50,16 @@ func TestEscapeFileRef_RoundTripsLiterals(t *testing.T) {
 }
 
 func TestResolveFileRefPath(t *testing.T) {
-	base := filepath.Join(t.TempDir(), "cfg")
+	t.Chdir(t.TempDir())
+	wd, err := os.Getwd()
+	require.NoError(t, err)
 	abs := filepath.Join(t.TempDir(), "abs.json")
 	home, err := os.UserHomeDir()
 	require.NoError(t, err)
 
-	assert.Equal(t, filepath.Join(base, "payload.json"),
-		domain.ResolveFileRefPath(base, "payload.json"))
-	assert.Equal(t, filepath.Join(base, "dir", "p.json"),
-		domain.ResolveFileRefPath(base, "dir/p.json"))
-	assert.Equal(t, abs, domain.ResolveFileRefPath(base, abs))
-	assert.Equal(t, filepath.Join(home, "p.json"), domain.ResolveFileRefPath(base, "~/p.json"))
-	assert.Equal(t, "rel.json", domain.ResolveFileRefPath("", "rel.json"))
+	assert.Equal(t, filepath.Join(wd, "payload.json"), domain.ResolveFileRefPath("payload.json"))
+	assert.Equal(t, filepath.Join(wd, "dir", "p.json"), domain.ResolveFileRefPath("dir/p.json"))
+	assert.Equal(t, abs, domain.ResolveFileRefPath(abs))
+	assert.Equal(t, "/data/p.json", domain.ResolveFileRefPath("/data/p.json"))
+	assert.Equal(t, filepath.Join(home, "p.json"), domain.ResolveFileRefPath("~/p.json"))
 }
