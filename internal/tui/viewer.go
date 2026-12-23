@@ -219,8 +219,12 @@ func (m Model) viewViewer() string {
 			lead += "  "
 		}
 	}
-	lead = truncate(stripANSI(lead), max(1, m.width))
-	help := m.modalHints(m.width - lipgloss.Width(lead))
+	lead = stripANSI(lead)
+	// Leave room for the keys that keep and clear a filter.
+	if room := m.width - lipgloss.Width(" ↵ Esc"); lipgloss.Width(lead) > room {
+		lead = truncate(lead, max(1, room)) + " "
+	}
+	help := m.modalHintRow(m.width - lipgloss.Width(lead))
 	help = m.styles.mutedStyle.Render(lead) + help
 	textHeight := max(1, m.height-1)
 	body := m.viewer.text.View(max(1, m.width), textHeight)

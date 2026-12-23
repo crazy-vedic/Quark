@@ -181,8 +181,8 @@ const minHintWidth = 5
 
 // fitHints renders ranked items in at most width columns. An optional hint
 // that does not fit is left out whole. When even the required ones are too
-// wide they lose their brackets, then use short key names, then go on separate
-// lines (if wrap is set) or lose their labels.
+// wide they lose their brackets, then use short key names, then lose their
+// alternative keys, then go on separate lines (if wrap is set) or lose their labels.
 func (m Model) fitHints(ranked []hintItem, width int, wrap bool) string {
 	if width <= 0 {
 		return ""
@@ -214,11 +214,12 @@ func (m Model) fitHints(ranked []hintItem, width int, wrap bool) string {
 }
 
 func (m Model) fitRequiredHints(items []hintItem, width int, wrap bool) string {
-	var bare, keys []string
+	var bare, first, keys []string // first and keys leave out alternative keys
 	for _, item := range items {
-		if label := strings.Join(m.hintKeyLabels(item), "/"); label != "" {
-			keys = append(keys, label)
-			bare = append(bare, label+" "+item.Label)
+		if labels := m.hintKeyLabels(item); len(labels) > 0 {
+			bare = append(bare, strings.Join(labels, "/")+" "+item.Label)
+			first = append(first, labels[0]+" "+item.Label)
+			keys = append(keys, labels[0])
 		}
 	}
 	shorten := strings.NewReplacer("Enter", "↵", "Ctrl+", "^").Replace
@@ -226,6 +227,7 @@ func (m Model) fitRequiredHints(items []hintItem, width int, wrap bool) string {
 		strings.Join(bare, "  "),
 		strings.Join(bare, " "),
 		shorten(strings.Join(bare, " ")),
+		shorten(strings.Join(first, " ")),
 	}
 	if !wrap {
 		candidates = append(candidates, shorten(strings.Join(keys, " ")))
@@ -244,7 +246,7 @@ func (m Model) fitRequiredHints(items []hintItem, width int, wrap bool) string {
 		return ""
 	}
 	for i := range bare {
-		bare[i] = truncate(shorten(bare[i]), width)
+		bare[i] = truncate(shorten(first[i]), width)
 	}
 	return strings.Join(bare, "\n")
 }
@@ -275,10 +277,17 @@ func (m Model) hintKeyLabels(item hintItem) []string {
 	return dedupeHintKeys(labels)
 }
 
-// modalHints renders the hint line of the open modal. width is the space
-// inside its border and padding.
+// modalHints renders the hints of the open modal. width is the space inside
+// its border and padding. In a narrow modal, required hints may take one line
+// each, so a view with a fixed height uses modalHintRow.
 func (m Model) modalHints(width int) string {
 	return m.styles.mutedStyle.Render(m.overlayHints(width, true))
+}
+
+// modalHintRow is modalHints for a view that budgets exactly one row for its
+// hints. When space is short it drops labels instead of adding lines.
+func (m Model) modalHintRow(width int) string {
+	return m.styles.mutedStyle.Render(m.overlayHints(width, false))
 }
 
 func (m Model) overlayHints(width int, wrap bool) string {

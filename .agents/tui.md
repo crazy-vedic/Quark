@@ -124,7 +124,8 @@ To add hints:
 - **New action in an existing context:** add one line to its set in `hintSets`
   (`key_hint_sets.go`). Global normal-mode keys go in the `ctxGlobal` set.
 - **New modal:** add one line to `modeHintContexts`, add its set to `hintSets`,
-  and draw `m.modalHints(innerWidth)` in its view.
+  and draw `m.modalHints(innerWidth)` in its view, or `m.modalHintRow` if the
+  view budgets one row for hints.
 - **New field editor:** add one line to `fieldHintContexts` and its set. The
   request pane draws the hints, so the editor draws none itself.
 - **A state with other keys** (for example a row being edited): name it in

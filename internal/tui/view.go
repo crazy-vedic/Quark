@@ -1773,7 +1773,7 @@ func (m Model) viewSearchModal() string {
 	}
 
 	sb.WriteString("\n")
-	sb.WriteString(m.modalHints(m.searchModalWidth() - 4))
+	sb.WriteString(m.modalHintRow(m.searchModalWidth() - 4))
 
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
@@ -2081,7 +2081,7 @@ func (m Model) viewHelp() string {
 	// Recording prompt.
 	if m.help.edit == helpRecording {
 		prompt := "  Press key to bind, "
-		hints := m.overlayHints(m.twoThirdsModalWidth()-4-lipgloss.Width(prompt), true)
+		hints := m.overlayHints(m.twoThirdsModalWidth()-4-lipgloss.Width(prompt), false)
 		sb.WriteString("\n" + m.styles.warnStyle.Render(prompt+hints) + "\n")
 	}
 
@@ -2092,7 +2092,7 @@ func (m Model) viewHelp() string {
 
 	// Bottom hint.
 	if m.help.edit == helpViewing {
-		sb.WriteString("\n  " + m.modalHints(m.twoThirdsModalWidth()-6))
+		sb.WriteString("\n  " + m.modalHintRow(m.twoThirdsModalWidth()-6))
 	}
 
 	box := lipgloss.NewStyle().
@@ -2132,7 +2132,7 @@ func (m Model) viewImportModal() string {
 				"\n" + m.styles.errorStyle.Render("✗ "+stripANSI(m.curlImport.errMsg)) + "\n",
 			)
 		}
-		sb.WriteString("\n" + m.modalHints(min(m.width-4, 104)-4))
+		sb.WriteString("\n" + m.modalHintRow(min(m.width-4, 104)-4))
 		box := lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(m.styles.accent).
@@ -2205,7 +2205,7 @@ func (m Model) viewImportModal() string {
 	if m.curlImport.errMsg != "" {
 		sb.WriteString(m.styles.errorStyle.Render("✗ "+stripANSI(m.curlImport.errMsg)) + "\n")
 	}
-	sb.WriteString(m.modalHints(min(m.width-4, 104) - 4))
+	sb.WriteString(m.modalHintRow(min(m.width-4, 104) - 4))
 
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
@@ -2605,7 +2605,7 @@ func (m Model) viewEnvModal() string {
 	}
 
 	// Hints.
-	sb.WriteString("\n" + m.modalHints(m.envModalWidth()-4))
+	sb.WriteString("\n" + m.modalHintRow(m.envModalWidth()-4))
 
 	content := clipToRows(
 		sb.String(),

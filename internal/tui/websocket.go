@@ -359,7 +359,7 @@ func (m Model) viewWSModal() string {
 	sb.WriteString("\n")
 	sb.WriteString(m.ws.input.View())
 	sb.WriteString("\n")
-	sb.WriteString(m.modalHints(width - 4))
+	sb.WriteString(m.modalHintRow(width - 4))
 
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).

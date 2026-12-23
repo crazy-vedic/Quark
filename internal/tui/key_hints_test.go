@@ -242,3 +242,90 @@ func TestStatusBar_LoadingOffersCancel(t *testing.T) {
 	m.focus = requestPane
 	assert.NotContains(t, m.requestPaneHints(100), "send", "a request is already running")
 }
+
+func TestViewerFooter_StaysOnOneRow(t *testing.T) {
+	const height = 12
+	for name, open := range map[string]func(*Model){
+		"long filter": func(m *Model) {
+			m.viewer.filter.open = true
+			m.viewer.filter.input.SetValue(".items[] | select(.enabled == true) | .owner.address.city")
+		},
+		"short filter": func(m *Model) {
+			m.viewer.filter.open = true
+			m.viewer.filter.input.SetValue(".a")
+		},
+		"filter error": func(m *Model) {
+			m.viewer.filter.open = true
+			m.viewer.filter.input.SetValue(".a[")
+			m.viewer.filter.err = "unexpected end of input in the expression"
+		},
+	} {
+		for width := MinTerminalWidth; width <= 140; width++ {
+			m := hintModel(width, height).WithMode(viewerMode)
+			open(&m)
+			lines := strings.Split(stripANSI(m.View()), "\n")
+			require.Len(t, lines, height, "%s at width %d", name, width)
+			footer := lines[height-1]
+			require.LessOrEqual(t, lipgloss.Width(footer), width, "%s at width %d", name, width)
+			require.Contains(t, footer, "jq: ", "%s at width %d", name, width)
+			require.Regexp(t, `Enter|↵`, footer, "%s at width %d", name, width)
+			require.Contains(t, footer, "Esc", "%s at width %d", name, width)
+			require.NotContains(t, strings.Join(lines[:height-1], "\n"), "jq: ",
+				"%s at width %d: the footer takes a body row", name, width)
+		}
+	}
+}
+
+// These views reserve one row for their hints, so long remapped keys must not
+// make them taller.
+func TestFixedHeightModals_KeepHintsOnOneRow(t *testing.T) {
+	rows := func(m Model, key string) int {
+		n := 0
+		for _, line := range strings.Split(stripANSI(m.View()), "\n") {
+			if strings.Contains(line, key) {
+				n++
+			}
+		}
+		return n
+	}
+	for name, open := range map[string]func(Model) Model{
+		"search": func(m Model) Model {
+			m = m.WithMode(searchMode)
+			m.search.input.SetValue(">")
+			m.search.commands = []commandPaletteItem{{Title: "x"}}
+			return m
+		},
+		"env": func(m Model) Model {
+			m = m.WithMode(envMode)
+			m.envEditor.active, m.envEditor.editing = true, true
+			return m
+		},
+		"import":              func(m Model) Model { return m.WithMode(importMode) },
+		"collection settings": Model.openCollectionSettings,
+		"help":                func(m Model) Model { return m.WithMode(helpMode) },
+	} {
+		for _, width := range []int{MinTerminalWidth, 30, 40, 60} {
+			m := hintModel(width, 40)
+			// Every confirming key is ctrl+k and every closing key is f12.
+			kb := &m.cfg.Keybindings
+			kb.SearchSelect, kb.EnvEditConfirm, kb.ImportParse = "ctrl+k", "ctrl+k", "ctrl+k"
+			kb.SearchCancel, kb.EnvCancel, kb.ImportCancel, kb.HelpClose = "f12", "f12", "f12", "f12"
+			m = open(m)
+			hint := stripANSI(m.modalHintRow(width))
+			require.NotContains(t, hint, "\n", name)
+			last := "F12"
+			if name == "collection settings" {
+				last = "Esc"
+			}
+			require.Contains(t, hint, last, "%s at width %d", name, width)
+			require.Equal(t, 1, rows(m, last), "%s at width %d:\n%s", name, width, m.View())
+			if name != "help" && name != "collection settings" {
+				for _, line := range strings.Split(stripANSI(m.View()), "\n") {
+					if strings.Contains(line, last) {
+						require.Regexp(t, `Ctrl\+K|\^K`, line, "%s at width %d", name, width)
+					}
+				}
+			}
+		}
+	}
+}
