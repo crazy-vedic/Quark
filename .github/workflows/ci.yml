@@ -16,9 +16,6 @@ permissions:
   contents: read
   pull-requests: write
 
-# Job-level permissions override global for specific jobs
-# persist-baseline needs contents: write to create/upload releases
-
 env:
   GOTESTSUM_VERSION: v1.13.0
   # Bump when cache path layout changes. v3: store under runner.temp instead of ~/go.
@@ -129,91 +126,19 @@ jobs:
           retention-days: 1
 
   # ---------------------------------------------------------------------------
-  # Stage 0c: Restore baseline from GitHub Releases — cross-event fallback
-  # On cache-miss, attempt to download baseline from releases if available.
-  # This enables reuse across event boundaries (PR→push, push→PR).
-  # Only runs if GH Actions cache was not hit.
-  # ---------------------------------------------------------------------------
-  restore-baseline-from-releases:
-    runs-on: ubuntu-latest
-    needs: check-tree-cache
-    # Only restore from releases on master pushes (not PRs)
-    # Release baselines are created during master push via persist-baseline
-    # PR runs create their own baselines; cross-event reuse is master-to-master only
-    if: github.event_name == 'push' && needs.check-tree-cache.outputs.use-cache != 'true'
-    outputs:
-      found: ${{ steps.download.outputs.found }}
-    steps:
-      - name: Checkout (scripts only)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: scripts
-          sparse-checkout-cone-mode: false
-
-      - name: Download baseline from GitHub Releases
-        id: download
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          mkdir -p /tmp/baseline
-          ./scripts/gh-release-baseline.sh download \
-            "${{ needs.check-tree-cache.outputs.tree-sha }}" \
-            /tmp/baseline
-          if [ $? -eq 0 ]; then
-            echo "found=true" >> "$GITHUB_OUTPUT"
-            echo "✓ Baseline downloaded from GitHub Releases"
-          else
-            echo "found=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Re-upload coverage artifacts (UT)
-        if: steps.download.outputs.found == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-ut-pr
-          path: /tmp/baseline/ut.out
-          retention-days: 1
-
-      - name: Re-upload coverage artifacts (TUI)
-        if: steps.download.outputs.found == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-tui-pr
-          path: /tmp/baseline/tui.out
-          retention-days: 1
-
-      - name: Re-upload coverage artifacts (CLI)
-        if: steps.download.outputs.found == 'true' && hashFiles('/tmp/baseline/bin/cover-cli.out') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-cli-pr
-          path: /tmp/baseline/bin/cover-cli.out
-          retention-days: 1
-
-      - name: Re-upload lint output
-        if: steps.download.outputs.found == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: lint-pr
-          path: /tmp/baseline/lint-output.txt
-          retention-days: 1
-
-  # ---------------------------------------------------------------------------
   # Stage 1: Build — compile once, share binary with all downstream jobs
   # Skip if tree SHA was already tested (push to master only)
   # ---------------------------------------------------------------------------
   build:
     runs-on: ubuntu-latest
-    needs: [check-tree-cache, restore-baseline-from-releases]
+    needs: [check-tree-cache]
     if: >-
       !cancelled() &&
       (
         github.event_name == 'pull_request' ||
         (
           github.event_name == 'push' &&
-          needs.check-tree-cache.outputs.use-cache != 'true' &&
-          needs.restore-baseline-from-releases.outputs.found != 'true'
+          needs.check-tree-cache.outputs.use-cache != 'true'
         )
       )
     steps:
@@ -262,15 +187,14 @@ jobs:
   # ---------------------------------------------------------------------------
   package-validation:
     runs-on: ubuntu-latest
-    needs: [check-tree-cache, restore-baseline-from-releases]
+    needs: [check-tree-cache]
     if: >-
       !cancelled() &&
       (
         github.event_name == 'pull_request' ||
         (
           github.event_name == 'push' &&
-          needs.check-tree-cache.outputs.use-cache != 'true' &&
-          needs.restore-baseline-from-releases.outputs.found != 'true'
+          needs.check-tree-cache.outputs.use-cache != 'true'
         )
       )
     steps:
@@ -303,15 +227,14 @@ jobs:
   # ---------------------------------------------------------------------------
   lint:
     runs-on: ubuntu-latest
-    needs: [check-tree-cache, restore-baseline-from-releases]
+    needs: [check-tree-cache]
     if: >-
       !cancelled() &&
       (
         github.event_name == 'pull_request' ||
         (
           github.event_name == 'push' &&
-          needs.check-tree-cache.outputs.use-cache != 'true' &&
-          needs.restore-baseline-from-releases.outputs.found != 'true'
+          needs.check-tree-cache.outputs.use-cache != 'true'
         )
       )
     steps:
@@ -376,15 +299,14 @@ jobs:
   # ---------------------------------------------------------------------------
   test-unit:
     runs-on: ubuntu-latest
-    needs: [check-tree-cache, restore-baseline-from-releases]
+    needs: [check-tree-cache]
     if: >-
       !cancelled() &&
       (
         github.event_name == 'pull_request' ||
         (
           github.event_name == 'push' &&
-          needs.check-tree-cache.outputs.use-cache != 'true' &&
-          needs.restore-baseline-from-releases.outputs.found != 'true'
+          needs.check-tree-cache.outputs.use-cache != 'true'
         )
       )
     steps:
@@ -461,15 +383,14 @@ jobs:
 
   test-e2e-linux:
     runs-on: ubuntu-latest
-    needs: [build, check-tree-cache, restore-baseline-from-releases]
+    needs: [build, check-tree-cache]
     if: >-
       !cancelled() &&
       (
         github.event_name == 'pull_request' ||
         (
           github.event_name == 'push' &&
-          needs.check-tree-cache.outputs.use-cache != 'true' &&
-          needs.restore-baseline-from-releases.outputs.found != 'true'
+          needs.check-tree-cache.outputs.use-cache != 'true'
         )
       )
     steps:
@@ -716,7 +637,6 @@ jobs:
             ${{ runner.temp }}/go-build-cache
           key: ${{ steps.go-deps-cache.outputs.cache-primary-key }}
 
-
   # ---------------------------------------------------------------------------
   # Stage 3a: Persist baseline — on push to master, cache coverage + lint
   # Both by commit SHA (for immediate PR baseline) and by tree SHA
@@ -724,17 +644,12 @@ jobs:
   # ---------------------------------------------------------------------------
   persist-baseline:
     runs-on: ubuntu-latest
-    needs: [check-tree-cache, test-unit, test-e2e-linux, lint, package-validation, restore-cached-artifacts, restore-baseline-from-releases]
-    permissions:
-      contents: write
+    needs: [check-tree-cache, test-unit, test-e2e-linux, lint, package-validation, restore-cached-artifacts]
     if: >-
       !cancelled() &&
       github.event_name == 'push' &&
       !failure()
     steps:
-      - name: Checkout (for release script)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
       - name: Download coverage artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -791,21 +706,6 @@ jobs:
         with:
           path: /tmp/baseline
           key: tree-results-${{ needs.check-tree-cache.outputs.tree-sha }}
-
-      - name: Upload baseline to GitHub Releases (cross-event fallback)
-        if: always() && !cancelled()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          ./scripts/gh-release-baseline.sh upload \
-            "${{ needs.check-tree-cache.outputs.tree-sha }}" \
-            /tmp/baseline
-          if [ $? -eq 0 ]; then
-            echo "✓ Baseline uploaded to GitHub Releases as tree-cache-${{ needs.check-tree-cache.outputs.tree-sha }}"
-          else
-            echo "✗ Failed to upload baseline to GitHub Releases (non-blocking)"
-          fi
 
   # ---------------------------------------------------------------------------
   # Stage 3b: Baseline — on PRs, fetch cached master data.
