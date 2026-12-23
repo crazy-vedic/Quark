@@ -317,7 +317,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.activeRequest == nil || msg.requestID != m.activeRequest.ID {
 			return m, nil
 		}
-		return m.openViewerForText(historyDiffText(msg.first, msg.second)), nil
+		diff := historyDiffText(msg.first, msg.second)
+		return m.openViewer(diff, diff), nil
 
 	case executionBodyLoadedMsg:
 		if m.activeRequest == nil || msg.execution == nil || msg.requestID != m.activeRequest.ID {

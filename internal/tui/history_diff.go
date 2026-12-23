@@ -271,23 +271,3 @@ func alignLines(a, b []string) []string {
 	}
 	return out
 }
-
-// openViewerForText opens the scrollable viewer on text the caller built.
-func (m Model) openViewerForText(text string) Model {
-	m.viewerContent = text
-	m.viewerText = scrollableText{cache: &scrollableTextCache{}}
-	m.viewerText.SetContent(text)
-	m.viewerText.offset = 0
-	m.viewerText.SetDebugLog(m.debugLog, "viewer")
-	m.viewerText.SetTiming(m.timing)
-	m.viewerCopy = text
-	// A filter left from an earlier viewer would otherwise run on that body.
-	m.resetViewerFilter()
-	m.mode = viewerMode
-	m.viewerFindOpen = false
-	m.viewerFind.SetValue("")
-	m.viewerFind.Blur()
-	m.viewerLastMatch = -1
-	m.viewerMatches = nil
-	return m
-}

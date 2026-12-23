@@ -259,15 +259,15 @@ func (m Model) ValidationErr() string                  { return m.activeValidati
 func (m Model) Response() *exec.ExecuteResult          { return m.response.result }
 func (m Model) Executions() []*domain.Execution        { return m.response.executions }
 func (m Model) HistoryMarks() []string                 { return m.response.marks }
-func (m Model) ViewerContent() string                  { return m.viewerContent }
+func (m Model) ViewerContent() string                  { return m.viewer.content }
 func (m Model) ExecCursor() int                        { return m.response.execCursor }
 func (m Model) Width() int                             { return m.width }
 func (m Model) Height() int                            { return m.height }
 func (m Model) Focus() paneID                          { return m.focus }
 func (m Model) Mode() modeID                           { return m.mode }
-func (m Model) ViewerFindOpen() bool                   { return m.viewerFindOpen }
-func (m Model) ViewerTextOffset() int                  { return m.viewerText.offset }
-func (m Model) ViewerMatchCount() int                  { return len(m.viewerMatches) }
+func (m Model) ViewerFindOpen() bool                   { return m.viewer.findOpen }
+func (m Model) ViewerTextOffset() int                  { return m.viewer.text.offset }
+func (m Model) ViewerMatchCount() int                  { return len(m.viewer.matches) }
 func (m Model) ForceDim() DimMode                      { return m.forceDim }
 func (m Model) EffectiveDim() DimMode                  { return m.effectiveDim() }
 func (m Model) WithForceDim(d DimMode) Model           { m.forceDim = d; return m }
@@ -508,7 +508,7 @@ func (m Model) BodySelection() textedit.Selection        { return m.bodySelectio
 func (m Model) HeaderKeySelection() textedit.Selection   { return m.headerKeySelection }
 func (m Model) HeaderValueSelection() textedit.Selection { return m.headerValueSelection }
 func (m Model) SearchSelection() textedit.Selection      { return m.searchSelection }
-func (m Model) ViewerFindSelection() textedit.Selection  { return m.viewerFindSelection }
+func (m Model) ViewerFindSelection() textedit.Selection  { return m.viewer.findSelection }
 func (m Model) ImportInputSelection() textedit.Selection { return m.importInputSelection }
 func (m Model) AuthTokenSelection() textedit.Selection   { return m.authEditor.tokenSelection }
 func (m Model) AuthUsernameSelection() textedit.Selection {
@@ -795,14 +795,14 @@ func (m Model) AuthAPIKeyValueValue() string { return m.authEditor.apiKeyValueIn
 // focused and holding text, as the viewer does after the | key.
 func (m Model) WithViewerFilterEdit(text string) Model {
 	m.mode = viewerMode
-	m.viewerFilter.open = true
-	m.viewerFilter.input.SetValue(text)
-	m.viewerFilter.input.Focus()
+	m.viewer.filter.open = true
+	m.viewer.filter.input.SetValue(text)
+	m.viewer.filter.input.Focus()
 	return m
 }
 
 // ViewerFilterValue returns the viewer jq filter input's text.
-func (m Model) ViewerFilterValue() string { return m.viewerFilter.input.Value() }
+func (m Model) ViewerFilterValue() string { return m.viewer.filter.input.Value() }
 
 // AuthAuthURLValue returns the OAuth 2.0 authorization URL input's text.
 func (m Model) AuthAuthURLValue() string { return m.authEditor.authURLInput.Value() }

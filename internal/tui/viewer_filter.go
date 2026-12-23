@@ -85,75 +85,25 @@ type viewerFilterResultMsg struct {
 	err      error
 }
 
-// resetViewerFilter clears filter state when the viewer opens or closes.
-func (m *Model) resetViewerFilter() {
-	if m.viewerFilter.cancel != nil {
-		m.viewerFilter.cancel()
-	}
-	input := m.viewerFilter.input
-	input.SetValue("")
-	input.Blur()
-	m.viewerFilter = viewerFilterState{
-		input:       input,
-		seq:         m.viewerFilter.seq + 1,
-		source:      &viewerFilterSource{raw: m.viewerCopy},
-		baseContent: m.viewerContent,
-		baseCopy:    m.viewerCopy,
-	}
-	m.viewerFilterSelection = textedit.Selection{}
-}
-
 // openViewerFilter focuses the filter input, keeping any current expression.
 func (m Model) openViewerFilter() (Model, tea.Cmd) {
-	if m.viewerFilter.source == nil {
-		m.resetViewerFilter()
+	if m.viewer.filter.source == nil {
+		m.viewer.resetFilter()
 	}
-	m.viewerFindOpen = false
-	m.viewerFind.Blur()
-	m.viewerFilter.open = true
-	m.viewerFilter.input.CursorEnd()
-	return m, m.viewerFilter.input.Focus()
-}
-
-// clearViewerFilter drops the filter and restores the unfiltered body.
-func (m Model) clearViewerFilter() Model {
-	if m.viewerFilter.cancel != nil {
-		m.viewerFilter.cancel()
-		m.viewerFilter.cancel = nil
-	}
-	m.viewerFilter.seq++
-	m.viewerFilter.open = false
-	m.viewerFilter.active = false
-	m.viewerFilter.pending = false
-	m.viewerFilter.err = ""
-	m.viewerFilter.input.SetValue("")
-	m.viewerFilter.input.Blur()
-	m.viewerFilterSelection = textedit.Selection{}
-	m.setViewerBody(m.viewerFilter.baseContent, m.viewerFilter.baseCopy)
-	return m
-}
-
-// setViewerBody swaps the viewer text and re-runs any open find query.
-func (m *Model) setViewerBody(content, copyText string) {
-	m.viewerContent = content
-	m.viewerCopy = copyText
-	m.viewerText.SetContent(content)
-	m.viewerText.offset = 0
-	if strings.TrimSpace(m.viewerFind.Value()) != "" {
-		m.viewerFindFirstMatch()
-	} else {
-		m.viewerLastMatch = -1
-		m.viewerMatches = nil
-	}
+	m.viewer.findOpen = false
+	m.viewer.find.Blur()
+	m.viewer.filter.open = true
+	m.viewer.filter.input.CursorEnd()
+	return m, m.viewer.filter.input.Focus()
 }
 
 func (m Model) handleViewerFilterKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 	keys := m.textKeys()
 	ed := m.newTextEditor()
-	b := textedit.Input(&m.viewerFilter.input)
-	before := m.viewerFilter.input.Value()
-	if cmd, handled := ed.HandleKey(&m.viewerFilterSelection, b, msg); handled {
+	b := textedit.Input(&m.viewer.filter.input)
+	before := m.viewer.filter.input.Value()
+	if cmd, handled := ed.HandleKey(&m.viewer.filterSelection, b, msg); handled {
 		return m.afterViewerFilterEdit(before, cmd)
 	}
 	if keys.Copy.Match(key) {
@@ -161,21 +111,22 @@ func (m Model) handleViewerFilterKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	switch {
 	case keys.ViewerClose.Match(key):
-		return m.clearViewerFilter(), nil
+		m.viewer.clearFilter(m.width)
+		return m, nil
 	case msg.Type == tea.KeyEnter:
 		// Keep the result and hand keys back to the viewer.
-		m.viewerFilter.open = false
-		m.viewerFilter.input.Blur()
+		m.viewer.filter.open = false
+		m.viewer.filter.input.Blur()
 		return m, nil
 	}
 	var cmd tea.Cmd
-	m.viewerFilter.input, cmd = m.viewerFilter.input.Update(msg)
-	ed.Sync(&m.viewerFilterSelection, b)
+	m.viewer.filter.input, cmd = m.viewer.filter.input.Update(msg)
+	ed.Sync(&m.viewer.filterSelection, b)
 	return m.afterViewerFilterEdit(before, cmd)
 }
 
 func (m Model) afterViewerFilterEdit(before string, cmd tea.Cmd) (tea.Model, tea.Cmd) {
-	if m.viewerFilter.input.Value() == before {
+	if m.viewer.filter.input.Value() == before {
 		return m, cmd
 	}
 	m, evalCmd := m.startViewerFilter()
@@ -185,17 +136,17 @@ func (m Model) afterViewerFilterEdit(before string, cmd tea.Cmd) (tea.Model, tea
 // startViewerFilter cancels any running evaluation and starts one for the
 // current expression. An empty expression restores the unfiltered body.
 func (m Model) startViewerFilter() (Model, tea.Cmd) {
-	if m.viewerFilter.cancel != nil {
-		m.viewerFilter.cancel()
-		m.viewerFilter.cancel = nil
+	if m.viewer.filter.cancel != nil {
+		m.viewer.filter.cancel()
+		m.viewer.filter.cancel = nil
 	}
-	m.viewerFilter.seq++
-	expr := strings.TrimSpace(m.viewerFilter.input.Value())
+	m.viewer.filter.seq++
+	expr := strings.TrimSpace(m.viewer.filter.input.Value())
 	if expr == "" {
-		m.viewerFilter.active = false
-		m.viewerFilter.pending = false
-		m.viewerFilter.err = ""
-		m.setViewerBody(m.viewerFilter.baseContent, m.viewerFilter.baseCopy)
+		m.viewer.filter.active = false
+		m.viewer.filter.pending = false
+		m.viewer.filter.err = ""
+		m.viewer.setBody(m.viewer.filter.baseContent, m.viewer.filter.baseCopy, m.width)
 		return m, nil
 	}
 	parent := m.ctx
@@ -203,10 +154,10 @@ func (m Model) startViewerFilter() (Model, tea.Cmd) {
 		parent = context.Background()
 	}
 	ctx, cancel := context.WithTimeout(parent, viewerFilterTimeout)
-	m.viewerFilter.cancel = cancel
-	m.viewerFilter.pending = true
+	m.viewer.filter.cancel = cancel
+	m.viewer.filter.pending = true
 	cmd := viewerFilterCmd(
-		ctx, cancel, m.viewerFilter.seq, m.viewerFilter.source, expr, m.theme.Syntax,
+		ctx, cancel, m.viewer.filter.seq, m.viewer.filter.source, expr, m.theme.Syntax,
 	)
 	return m, cmd
 }
@@ -280,38 +231,25 @@ func evalViewerFilter(
 
 // applyViewerFilterResult shows a result if it belongs to the latest edit.
 func (m Model) applyViewerFilterResult(msg viewerFilterResultMsg) Model {
-	if m.mode != viewerMode || msg.seq != m.viewerFilter.seq {
+	if m.mode != viewerMode || msg.seq != m.viewer.filter.seq {
 		return m
 	}
-	m.viewerFilter.pending = false
-	m.viewerFilter.cancel = nil
+	m.viewer.filter.pending = false
+	m.viewer.filter.cancel = nil
 	if msg.err != nil {
 		// Keep the last good result on screen while the expression is
 		// being typed; the footer shows why this one failed.
-		m.viewerFilter.err = msg.err.Error()
+		m.viewer.filter.err = msg.err.Error()
 		return m
 	}
-	m.viewerFilter.err = ""
-	m.viewerFilter.active = true
+	m.viewer.filter.err = ""
+	m.viewer.filter.active = true
 	content := msg.rendered
 	if msg.output == "" {
 		content = m.styles.mutedStyle.Render("(no results)")
 	}
-	m.setViewerBody(content, msg.output)
+	m.viewer.setBody(content, msg.output, m.width)
 	return m
-}
-
-// viewerFilterStatus is the footer text describing the filter.
-func (m Model) viewerFilterStatus() string {
-	switch {
-	case m.viewerFilter.err != "":
-		return "  error: " + firstLine(m.viewerFilter.err)
-	case m.viewerFilter.pending:
-		return "  filtering..."
-	case m.viewerFilter.active && !m.viewerFilter.open:
-		return "  filter: " + strings.TrimSpace(m.viewerFilter.input.Value())
-	}
-	return ""
 }
 
 func firstLine(s string) string {

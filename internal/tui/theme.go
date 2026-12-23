@@ -64,14 +64,14 @@ func (m Model) useTheme(t theme.Theme) Model {
 	// A theme changes the ANSI output even when response data is unchanged.
 	// Keep the logical scroll offsets while dropping derived formatting caches.
 	m.response.text.InvalidateFormatting()
-	m.viewerText.InvalidateFormatting()
+	m.viewer.text.InvalidateFormatting()
 	return m
 }
 
 func (m *Model) styleInputs() {
 	inputs := []*textinput.Model{
-		&m.urlInput, &m.methodInput, &m.searchInput, &m.viewerFind,
-		&m.viewerFilter.input, &m.importName,
+		&m.urlInput, &m.methodInput, &m.searchInput, &m.viewer.find,
+		&m.viewer.filter.input, &m.importName,
 		&m.postmanPath,
 		&m.promptInput, &m.scheduleInput, &m.clientCertHost, &m.clientCertFile,
 		&m.clientCertType, &m.clientCertKeyFile, &m.clientCertCAFile,
