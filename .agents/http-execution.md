@@ -149,6 +149,7 @@ Applied after variable interpolation, before dispatch:
 | Bearer | `Authorization: Bearer <token>` |
 | Basic | `Authorization: Basic <base64(user:pass)>` |
 | APIKey | Header or query param per `AuthConfig.In` |
+| Digest | First send has no credentials. On a 401 with `WWW-Authenticate: Digest`, one retry carries the computed `Authorization` (RFC 7616; MD5, SHA-256 and their `-sess` forms; `qop=auth` or none; `userhash`). SHA-256 is preferred when several challenges are offered. A 401 without a usable challenge (e.g. `qop=auth-int` only) is returned as the response. See `digest.go`. |
 | OAuth2 client credentials | Token from `TokenURL` (`grant_type=client_credentials`), cached in memory until it nears expiry; `Authorization: <token_type> <access_token>`. Runs in `applyOAuth2Auth` after the request is built and before the timeout starts |
 | OAuth2 authorization code | Browser sign-in with PKCE (S256) and a loopback redirect on `127.0.0.1` (`state` checked). Token exchanged at `TokenURL`; expired tokens are refreshed with the refresh token, else sign-in runs again. Tokens are memory-only (`oauth2.go`) |
 | Inherit | Replaced before sending by `exec.ApplyCollectionDefaults`, which runs before interpolation at every call site (TUI send, scheduled runs, CLI `run`, `request export-curl`, `schedule`). It takes the nearest collection auth (empty or inherit defers to the parent; none stops). An explicit `Authorization` request header wins over inherited auth. Sending an unreplaced Inherit is an error |

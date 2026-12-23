@@ -155,11 +155,12 @@ func mapRequest(
 		headersMap[h.Key] = h.Value.String()
 	}
 
-	// Extract authentication as headers
+	// Extract authentication: most types become headers; Digest needs a
+	// challenge round-trip, so it is stored as request auth.
+	authType, authConfig := mapRequestAuth(req.Auth)
 	warnings = append(warnings, mapAuth(req.Auth, headersMap)...)
 	// Postman requests without their own auth inherit from their folders and
 	// collection, so they map to Quark's inherit type.
-	authType := ""
 	if req.Auth == nil || req.Auth.Type == "inherit" {
 		authType = domain.AuthTypeInherit
 	}
@@ -216,15 +217,16 @@ func mapRequest(
 	}
 
 	return &domain.Request{
-		ID:        uuid.New().String(),
-		Name:      name,
-		Method:    strings.ToUpper(req.Method),
-		URL:       requestURL,
-		Headers:   headersJSON,
-		Body:      body,
-		AuthType:  authType,
-		BodyType:  bodyType,
-		SortOrder: sortOrder,
+		ID:         uuid.New().String(),
+		Name:       name,
+		Method:     strings.ToUpper(req.Method),
+		URL:        requestURL,
+		Headers:    headersJSON,
+		Body:       body,
+		AuthType:   authType,
+		AuthConfig: authConfig,
+		BodyType:   bodyType,
+		SortOrder:  sortOrder,
 	}, warnings
 }
 
@@ -360,6 +362,28 @@ func buildURL(u URL) string {
 	return scheme + "://" + path
 }
 
+// mapRequestAuth returns the Quark request auth for Postman auth types that
+// cannot be expressed as a static header. Postman's digest realm, nonce and
+// algorithm fields are ignored: Quark reads them from the server's challenge.
+func mapRequestAuth(auth *Auth) (authType, authConfig string) {
+	if auth == nil || auth.Type != authDigest {
+		return "", ""
+	}
+	var cfg domain.AuthConfig
+	for _, p := range auth.Digest {
+		switch p.Key {
+		case paramUsername:
+			cfg.Username = p.Value.String()
+		case paramPassword:
+			cfg.Password = p.Value.String()
+		}
+	}
+	if cfg.Username == "" && cfg.Password == "" {
+		return "", ""
+	}
+	return domain.AuthTypeDigest, domain.MustAuthConfigJSON(cfg)
+}
+
 // mapAuth converts Postman authentication to Authorization headers.
 // Returns warnings for unsupported auth types.
 func mapAuth(auth *Auth, headers map[string]string) []string {
@@ -385,10 +409,10 @@ func mapAuth(auth *Auth, headers map[string]string) []string {
 	case "basic":
 		var username, password string
 		for _, p := range auth.Basic {
-			if p.Key == "username" {
+			if p.Key == paramUsername {
 				username = p.Value.String()
 			}
-			if p.Key == "password" {
+			if p.Key == paramPassword {
 				password = p.Value.String()
 			}
 		}
@@ -419,6 +443,11 @@ func mapAuth(auth *Auth, headers map[string]string) []string {
 			)
 		default:
 			headers[keyName] = value
+		}
+	case authDigest:
+		// Mapped to request auth by mapRequestAuth.
+		if t, _ := mapRequestAuth(auth); t == "" {
+			warnings = append(warnings, "digest auth has no username or password; auth not set")
 		}
 	case "noauth":
 		// No auth, nothing to do
@@ -477,13 +506,19 @@ func collectionAuth(auth *Auth, kind string) (authType, authConfig string, warni
 		), nil
 	case "basic":
 		cfg := domain.AuthConfig{
-			Username: param(auth.Basic, "username"),
-			Password: param(auth.Basic, "password"),
+			Username: param(auth.Basic, paramUsername),
+			Password: param(auth.Basic, paramPassword),
 		}
 		if cfg.Username == "" && cfg.Password == "" {
 			return "", "", []string{kind + " basic auth has no username or password; auth not set"}
 		}
 		return domain.AuthTypeBasic, domain.MustAuthConfigJSON(cfg), nil
+	case authDigest:
+		authType, authConfig = mapRequestAuth(auth)
+		if authType == "" {
+			return "", "", []string{kind + " digest auth has no username or password; auth not set"}
+		}
+		return authType, authConfig, nil
 	case "apikey":
 		in := domain.AuthAPIKeyInHeader
 		if strings.EqualFold(param(auth.APIKey, "in"), "query") {

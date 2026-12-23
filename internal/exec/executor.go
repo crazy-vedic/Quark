@@ -197,7 +197,17 @@ func (e *Executor) ExecuteStream(
 
 	// 3. HTTP dispatch.
 	start := time.Now()
+	// The cookie jar adds its cookies to httpReq while sending, so a Digest
+	// retry starts from the headers as they were before the first send.
+	header := httpReq.Header.Clone()
 	resp, err := client.Do(httpReq)
+	if err == nil && resp.StatusCode == http.StatusUnauthorized &&
+		domain.NormalizeAuthType(req.AuthType) == domain.AuthTypeDigest {
+		// applyRequestAuth already rejected an unparsable config.
+		cfg, _ := domain.ParseAuthConfig(req.AuthConfig)
+		httpReq.Header = header
+		resp, err = e.retryWithDigest(client, httpReq, resp, cfg.Username, cfg.Password)
+	}
 	elapsed := time.Since(start)
 
 	if err != nil {

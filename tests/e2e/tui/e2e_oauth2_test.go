@@ -69,7 +69,7 @@ func TestE2E_AuthEditor_ClientCredentialsSendsToken(t *testing.T) {
 	m = callUpdate(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
 
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
-	for i := 0; i < 4; i++ { // None -> Bearer -> Basic -> API key -> OAuth2 client credentials
+	for i := 0; i < 5; i++ { // None -> Bearer -> Basic -> API key -> Digest -> OAuth2 client credentials
 		m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRight})
 	}
 	assertViewContains(t, m, "OAuth2 Client Credentials")
@@ -121,7 +121,7 @@ func TestE2E_AuthEditor_AuthorizationCodeSignsIn(t *testing.T) {
 	m = callUpdate(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
 
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
-	for i := 0; i < 5; i++ { // ... -> API key -> OAuth2 client credentials -> OAuth2 auth code
+	for i := 0; i < 6; i++ { // ... -> Digest -> OAuth2 client credentials -> OAuth2 auth code
 		m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRight})
 	}
 	assertViewContains(t, m, "OAuth2 Auth Code")

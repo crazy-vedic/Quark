@@ -106,6 +106,8 @@ func newImportCurlCmd(
 				URL:          result.URL,
 				Headers:      string(headersJSON),
 				Body:         result.Body,
+				AuthType:     result.AuthType,
+				AuthConfig:   result.AuthConfig,
 				Options:      result.Options,
 				BodyType:     result.BodyType,
 			}

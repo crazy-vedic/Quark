@@ -45,6 +45,11 @@ type ImportResult struct {
 	BodyType    string
 	Security    SecurityLevel
 	Certificate *CertificateSpec
+	// AuthType and AuthConfig carry request auth that cannot be expressed as
+	// a header (today only `--digest`). Empty means credentials, if any, are
+	// already in Headers.
+	AuthType   string
+	AuthConfig string
 	// Options holds the per-request settings curl set: -k, -L, --max-redirs,
 	// -x and -m. Unset options keep Quark's defaults.
 	Options domain.RequestOptions

@@ -106,14 +106,14 @@ Indexed by `(status, run_at ASC)` for due-run queries.
 ```go
 type AuthConfig struct {
     Token    string  // Bearer
-    Username, Password string  // Basic
+    Username, Password string  // Basic, Digest
     Key, Value string  // API key
     In       string  // "header" or "query" for API key
     AuthURL, TokenURL, ClientID, ClientSecret, Scope string  // OAuth 2.0
 }
 ```
 
-Auth types: `AuthTypeNone`, `AuthTypeBearer`, `AuthTypeBasic`, `AuthTypeAPIKey`, `AuthTypeInherit`,
+Auth types: `AuthTypeNone`, `AuthTypeBearer`, `AuthTypeBasic`, `AuthTypeAPIKey`, `AuthTypeDigest`, `AuthTypeInherit`,
 `AuthTypeOAuth2ClientCredentials`, `AuthTypeOAuth2AuthorizationCode`.
 
 Helpers: `NormalizeAuthType`, `ParseAuthConfig`, `MustAuthConfigJSON`.

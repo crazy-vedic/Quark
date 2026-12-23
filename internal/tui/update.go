@@ -2429,6 +2429,9 @@ func (m Model) confirmImportRequest(
 			Headers:      string(headersJSON),
 			Body:         m.importPreview.Body,
 			BodyType:     m.importPreview.BodyType,
+			Options:      m.importPreview.Options,
+			AuthType:     m.importPreview.AuthType,
+			AuthConfig:   m.importPreview.AuthConfig,
 		}
 		m.debugCurl(
 			"confirm save name=%q method=%s url=%q header_names=%q body_len=%d",

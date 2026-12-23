@@ -182,6 +182,7 @@ blank lines and key order are kept.
 
 - **Local SQLite** — `~/.quark/quark.db`, WAL mode, no network
 - **Collections & requests** — Organise and sort; press `T` on a request to enable or disable it. A disabled request stays in its collection, shows dimmed as `(off)` in the sidebar, and is refused by `quark run` and scheduled runs. Press `c` on a request to duplicate it as "<name> copy" (then "<name> copy 2", ...), keeping its method, URL, headers, auth and body
+- **Request auth** — Bearer, Basic, API key (header or query), and Digest (RFC 7616: MD5 and SHA-256, `qop=auth`; Quark answers the server's 401 challenge with one retry)
 - **OAuth 2.0** — Client credentials, and authorization code with PKCE (browser sign-in on a loopback redirect). Access tokens are cached in memory and refreshed when a refresh token is available; they are not saved to disk
 - **Collections & requests** — Organise, sort, enable/disable
 - **Scratch requests** — A request outside any collection. Select the Scratch section at the bottom of the sidebar (or run "New request outside any collection" from the command palette) and press `a` to add one. A scratch request sends with the Global environment only. Press `v` on a request to move it into a collection by name, or leave the name blank to take it out of one. `quark run` cannot address scratch requests, because they have no collection path
@@ -211,7 +212,7 @@ The newest run shows the saved request.
 Press `I` to open the multiline cURL importer. `Ctrl+V` reads the complete
 clipboard, `Ctrl+S` parses it, and `Enter` confirms the preview. The importer
 preserves repeated headers, request bodies, JSON, URL-encoded data, and
-multipart text fields.
+multipart text fields. `-u user:pass --digest` becomes Digest request auth.
 
 In the request pane, press `x` to copy the selected request as a shell-quoted
 cURL command. The command includes its method, headers, authorization, URL, and

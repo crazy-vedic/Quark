@@ -12,6 +12,13 @@ import (
 // paramTypeString is the Postman type of every auth parameter Quark writes.
 const paramTypeString = "string"
 
+// Names Postman uses for digest auth and for basic and digest credentials.
+const (
+	authDigest    = "digest"
+	paramUsername = "username"
+	paramPassword = "password"
+)
+
 // SchemaV21 is the Postman Collection v2.1 schema URL written to exports.
 const SchemaV21 = "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 
@@ -81,6 +88,7 @@ type exportAuth struct {
 	Bearer []exportParam `json:"bearer,omitempty"`
 	Basic  []exportParam `json:"basic,omitempty"`
 	APIKey []exportParam `json:"apikey,omitempty"`
+	Digest []exportParam `json:"digest,omitempty"`
 }
 
 type exportParam struct {
@@ -245,8 +253,16 @@ func exportAuthOf(req *domain.Request) (*exportAuth, error) {
 		return &exportAuth{
 			Type: "basic",
 			Basic: []exportParam{
-				{Key: "username", Value: cfg.Username, Type: paramTypeString},
-				{Key: "password", Value: cfg.Password, Type: paramTypeString},
+				{Key: paramUsername, Value: cfg.Username, Type: paramTypeString},
+				{Key: paramPassword, Value: cfg.Password, Type: paramTypeString},
+			},
+		}, nil
+	case domain.AuthTypeDigest:
+		return &exportAuth{
+			Type: authDigest,
+			Digest: []exportParam{
+				{Key: paramUsername, Value: cfg.Username, Type: paramTypeString},
+				{Key: paramPassword, Value: cfg.Password, Type: paramTypeString},
 			},
 		}, nil
 	case domain.AuthTypeAPIKey:

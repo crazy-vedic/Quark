@@ -34,6 +34,13 @@ func applyRequestAuth(httpReq *http.Request, req *domain.Request) error {
 		creds := base64.StdEncoding.EncodeToString([]byte(cfg.Username + ":" + cfg.Password))
 		httpReq.Header.Set("Authorization", "Basic "+creds)
 		return nil
+	case domain.AuthTypeDigest:
+		// The first send carries no credentials: the Authorization header
+		// depends on the server's 401 challenge (see retryWithDigest).
+		if cfg.Username == "" && cfg.Password == "" {
+			return fmt.Errorf("invalid auth config: digest username or password is required")
+		}
+		return nil
 	case domain.AuthTypeOAuth2ClientCredentials, domain.AuthTypeOAuth2AuthorizationCode:
 		// The header needs a token fetched after the request is built; see
 		// applyOAuth2Auth. Validation happens there too.
