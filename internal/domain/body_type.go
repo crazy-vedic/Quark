@@ -25,6 +25,9 @@ const (
 	// BodyTypeGraphQL sends a GraphQL request as application/json:
 	// {"query": ..., "variables": {...}}. See GraphQLBody.
 	BodyTypeGraphQL = "graphql"
+	// BodyTypeMultipart sends Request.Body, a JSON list of MultipartPart, as
+	// multipart/form-data. File parts are read when the request is sent.
+	BodyTypeMultipart = "multipart"
 )
 
 // NormalizeBodyType returns the canonical body type for s. Blank means raw,
@@ -41,6 +44,8 @@ func NormalizeBodyType(s string) (BodyType, error) {
 		return BodyTypeFormURLEncoded, nil
 	case BodyTypeGraphQL:
 		return BodyTypeGraphQL, nil
+	case BodyTypeMultipart:
+		return BodyTypeMultipart, nil
 	}
 	return "", fmt.Errorf("unsupported body type %q", s)
 }
@@ -54,6 +59,7 @@ func NextBodyType(current BodyType) BodyType {
 		BodyTypeJSON,
 		BodyTypeFormURLEncoded,
 		BodyTypeGraphQL,
+		BodyTypeMultipart,
 	}
 	normalized, err := NormalizeBodyType(current)
 	if err != nil {
