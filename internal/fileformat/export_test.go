@@ -305,3 +305,31 @@ func TestWriteRefusesPreviousMetadataThatNamesFilesOutsideTheExport(t *testing.T
 	require.Error(t, err)
 	assert.FileExists(t, outside, "files outside the export are never removed")
 }
+
+func TestDisabledHeadersSurviveRoundTrip(t *testing.T) {
+	disabled := []domain.DisabledHeader{
+		{Key: "Cookie", Value: "sid=1"}, {Key: "X-Tag", Value: "b"}, {Key: "X-Tag", Value: "a"},
+	}
+	c := &Collection{Name: "C", Requests: []*domain.Request{{
+		Name: "R", Method: "GET", URL: "http://x", Headers: `{"X-Tag":"on"}`,
+		Params: domain.RequestParams{DisabledHeaders: disabled}.String(),
+	}}}
+	dir, err := Write(t.TempDir(), c)
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(dir, "r.yaml"))
+	require.NoError(t, err)
+	assert.Contains(t, string(data),
+		"disabled_headers:\n  Cookie: sid=1\n  X-Tag:\n    - b\n    - a\n")
+
+	got, err := Read(dir)
+	require.NoError(t, err)
+	require.Len(t, got.Requests, 1)
+	assert.JSONEq(t, `{"X-Tag":"on"}`, got.Requests[0].Headers)
+	params, err := domain.ParseRequestParams(got.Requests[0].Params)
+	require.NoError(t, err)
+	assert.Equal(t, disabled, params.DisabledHeaders)
+
+	c.Requests[0].Params = "not json"
+	_, err = Write(t.TempDir(), c)
+	require.ErrorContains(t, err, `request "R": stored params`)
+}

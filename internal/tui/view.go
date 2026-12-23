@@ -126,7 +126,7 @@ var helpActionLabels = map[string]string{
 	"header_save":                        "save headers",
 	"header_cancel":                      "cancel header edit",
 	"header_switch_field":                "switch field",
-	"param_toggle":                       "enable/disable query param",
+	"param_toggle":                       "enable/disable header or param",
 	"options_down":                       helpLabelMoveDown,
 	"options_up":                         helpLabelMoveUp,
 	"options_edit":                       "edit option row",
@@ -427,17 +427,15 @@ func (m Model) viewHeadersPreview(w int) string {
 			msg.WriteString(m.renderHintKeys([]string{actionHeaderAdd}, false))
 			msg.WriteString(" to add.\n")
 			preview.WriteString(m.styles.mutedStyle.Render(msg.String()))
-		} else {
+		} else if m.pairs.cookies {
+			// The header list is rendered by viewHeaderList, once the space
+			// for it is known.
 			for i, p := range m.pairs.items {
 				cursor := "  "
 				if i == m.pairs.cursor {
 					cursor = "▸ "
 				}
-				separator := ": "
-				if m.pairs.cookies {
-					separator = "="
-				}
-				plain := truncate(cursor+p.Key+separator+p.Value, w-4)
+				plain := truncate(cursor+p.Key+"="+p.Value, w-4)
 				var line string
 				if i == m.pairs.cursor {
 					line = lipgloss.NewStyle().Bold(true).Render(plain)
@@ -2999,6 +2997,8 @@ func (m Model) requestPaneListEditorOr(content string, maxRows, width int) strin
 		return m.viewAssertEditor(maxRows, width)
 	case m.editor.field == scriptField:
 		return m.viewScriptEditor(maxRows, width)
+	case m.headerListActive():
+		return m.viewHeaderList(maxRows, width)
 	}
 	return limitLines(content, width, maxRows)
 }

@@ -12,6 +12,7 @@ The interactive terminal UI is built with bubbletea (Elm architecture: Model / U
 | `theme.go` | Model-owned semantic styles and widget styling |
 | `request_editors.go` | URL, method, headers, body editing |
 | `params_editor.go` | Query param editor (reuses the header pair editor; URL is the source of truth for enabled params) |
+| `header_toggle.go` | Switching request headers on and off; disabled ones live in `Params.disabled_headers`, not `Headers` |
 | `method_editor.go` | Typed HTTP method input (`edit_method`): validation, commit, cancel |
 | `path_editor.go` | Path param editor: one row per `:name` URL segment, values stored in `Params.path_values` |
 | `body_form_editor.go` | Body type cycling (`Y`) and the form-urlencoded field editor (reuses the header pair editor state) |

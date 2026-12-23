@@ -2416,6 +2416,8 @@ func (m Model) handleHeadersFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "delete_pair":
 			m.pairs = m.pairs.deleteSelected()
 			return m, nil
+		case keybindings.ActionTogglePair:
+			return m.toggleHeaderPair(), nil
 		case "edit_pair":
 			if pair, ok := m.pairs.selected(); ok {
 				return m.beginHeaderPairEdit(pair)
@@ -2490,18 +2492,19 @@ func (m Model) saveHeaders() (Model, tea.Cmd) {
 	if m.activeRequest == nil {
 		return m, nil
 	}
-	headersMap := make(http.Header, len(m.pairs.items))
-	for _, p := range m.pairs.items {
-		if p.Key != "" {
-			headersMap.Add(p.Key, p.Value)
-		}
+	stored, err := domain.ParseRequestParams(m.activeRequest.Params)
+	if err != nil {
+		return m.status("error",
+			"This request's stored disabled headers are not valid JSON; not saving over them"), nil
 	}
-	headersJSON, err := json.Marshal(headersMap)
+	headersJSON, disabled, err := splitHeaderPairs(m.pairs.items)
 	if err != nil {
 		m = m.status("error", "Failed to marshal headers: "+err.Error())
 		return m, nil
 	}
-	m.activeRequest.Headers = string(headersJSON)
+	stored.DisabledHeaders = disabled
+	m.activeRequest.Headers = headersJSON
+	m.activeRequest.Params = stored.String()
 	m.pairs.items = nil
 	m.editor.field = noneField
 	m = m.status("success", "Headers updated")

@@ -184,7 +184,7 @@ Imports Postman Collection v2.1 JSON or a bulk export directory (collections + e
 |---|---|---|
 | `--collection-name`, `-n` | (from file) | Override imported collection name |
 | `--on-duplicate` | `duplicate` | Action when name exists: `replace`, `duplicate`, `merge`, `skip` |
-| `--include-disabled` | off | Import headers switched off in Postman as active headers. By default they are left out; either way each one is listed as a warning (name only, never the value) |
+| `--include-disabled` | off | Import headers switched off in Postman as active headers. Each one is listed as a warning (name only, never the value). By default they are imported switched off |
 
 Interactive prompts may appear for duplicate handling when run in a TTY. Uses transactions for atomic imports.
 
