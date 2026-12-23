@@ -30,6 +30,7 @@ or run `quark keybindings list` to see yours.
 - [Import a cURL command in the TUI](#import-a-curl-command-in-the-tui)
 - [Import From Postman](#import-from-postman)
 - [Import From Bruno](#import-from-bruno)
+- [Import From Insomnia](#import-from-insomnia)
 - [Import an OpenAPI Document](#import-an-openapi-document)
 - [Export a Collection](#export-a-collection)
 - [Export and Import Collection Files](#export-and-import-collection-files)
@@ -123,7 +124,7 @@ blank lines and key order are kept.
 - **Request auth** — Bearer, Basic, API key (header or query), and Digest (RFC 7616: MD5 and SHA-256, `qop=auth`; Quark answers the server's 401 challenge with one retry)
 - **OAuth 2.0** — Client credentials, and authorization code with PKCE (browser sign-in on a loopback redirect). Access tokens are cached in memory and refreshed when a refresh token is available; they are not saved to disk
 - **Scratch requests** — A request outside any collection. Select the Scratch section at the bottom of the sidebar (or run "New request outside any collection" from the command palette) and press `a` to add one. A scratch request sends with the Global environment only. Press `v` on a request to move it into a collection by name, or leave the name blank to take it out of one. `quark run` cannot address scratch requests, because they have no collection path
-- **Import** — cURL and Postman Collection v2.1 from the CLI or TUI; Bruno and OpenAPI from the CLI
+- **Import** — cURL and Postman Collection v2.1 from the CLI or TUI; Bruno, Insomnia and OpenAPI from the CLI
 - **WebSocket** — `ws://` and `wss://` requests open a session in the TUI: message log, send a text message, close. Headers and client certificates apply to the handshake
 - **Response preview** — Syntax-highlighted JSON, streaming for large bodies and `text/event-stream` (Server-Sent Events) shown event by event; press `|` in the response viewer to filter a JSON body with a jq expression (e.g. `.items[].id`) and see the result as you type
 - **Execution history** — Runs of saved requests are recorded; history stores the first 1 MiB of each response body and marks larger bodies as truncated. In the response pane, `m` marks two runs (A, then B) and `D` compares their status, headers and body
@@ -509,6 +510,34 @@ import, look at these:
 Collections in Bruno's YAML format (with an `opencollection.yml`) are not
 supported. Export one from Bruno as a Postman collection and use
 `quark import-postman`.
+
+## Import From Insomnia
+
+Export a collection in Insomnia as version 5 (YAML) or version 4 (JSON or YAML),
+then run:
+
+```bash
+quark import-insomnia ./insomnia.yaml
+quark import-insomnia ./insomnia.yaml --collection-name "Shop" --on-duplicate merge
+```
+
+Each workspace becomes a collection. Folders keep their auth, headers and
+variables. The base environment becomes the `default` environment, and sub
+environments keep their names. `--on-duplicate` works as for `import-postman`.
+
+Insomnia writes variables as `{{ _.name }}`; Quark gets `{{name}}`. A nested value
+keeps its path, such as `{{api.key}}` or `{{hosts[0]}}`.
+
+What Quark cannot map is printed as a warning that names the request. After the
+import, look at these:
+
+- **Vault variables** have no value in the file. They are imported empty, so fill
+  them in the environment editor.
+- **Template tags** such as `{% response ... %}` stay in the text. Replace them,
+  for example with an extraction rule.
+- **Files to upload** keep their path. If you got the export from someone else,
+  check the listed paths before you send these requests.
+- **Scripts, tests, cookies and disabled headers** are not imported.
 
 ## Import an OpenAPI Document
 

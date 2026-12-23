@@ -33,6 +33,7 @@ quark export <collection> <dir>
 quark export-postman <collection>
 quark export-har <Collection/Request>
 quark import-bruno <dir> [--collection-name <name>] [--on-duplicate <action>]
+quark import-insomnia <file> [--collection-name <name>] [--on-duplicate <action>]
 quark import-openapi <file> [--collection-name <name>] [--on-duplicate <action>]
 quark env list [<collection-id>]
 quark env create <collection-id> <name>
@@ -261,6 +262,21 @@ Imports a Bruno collection, the directory that holds `bruno.json`. Folders becom
 | `--collection-name`, `-n` | name in `bruno.json` | Override the collection name |
 | `--on-duplicate` | `duplicate` | Action when a root collection of that name exists: `replace`, `duplicate`, `merge` or `skip`. Without the flag, a terminal is asked |
 
+## import-insomnia
+
+**Source:** `internal/cli/import_insomnia.go` (command, with `import_tree.go`), format in `internal/insomnia/`
+
+```
+quark import-insomnia <file>
+```
+
+Imports an Insomnia export: version 4 (JSON or YAML) or version 5 (YAML). Each workspace becomes a collection, the base environment becomes its `default` environment, and sub environments keep their names. Everything that cannot be mapped is printed to stderr as a warning that names the request. Each workspace is saved in its own transaction. See [imports.md](imports.md) for the mapping.
+
+| Flag | Default | Description |
+|---|---|---|
+| `--collection-name`, `-n` | workspace name | Override the collection name. An error if the file holds several workspaces |
+| `--on-duplicate` | `duplicate` | Action when a root collection of that name exists: `replace`, `duplicate`, `merge` or `skip`. Without the flag, a terminal is asked |
+
 ## env
 
 **Source:** `internal/cli/env.go`
@@ -337,6 +353,7 @@ Used when `lazyCommand` (`cmd/quark/lazy.go`) mirrors the real commands.
 | Import cURL | `import curl` | Import modal |
 | Import Postman | `import-postman` | Not available in TUI |
 | Import Bruno | `import-bruno` | Not available in TUI |
+| Import Insomnia | `import-insomnia` | Not available in TUI |
 | Search | `search` | Search mode (`s`) |
 | Schedule | `schedule` commands | Schedule mode |
 | Keybindings | `keybindings` commands | Not configurable in TUI (use CLI) |

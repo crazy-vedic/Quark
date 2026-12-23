@@ -1,0 +1,58 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_date": "2024-02-03T10:00:00.000Z",
+  "__export_source": "insomnia.desktop.app:v9",
+  "resources": [
+    {
+      "_id": "req_get", "parentId": "fld_inner", "_type": "request", "name": "Get book",
+      "url": "{{ base_url }}/books/{{ _.book.id }}", "method": "GET", "metaSortKey": -5,
+      "body": {}, "authentication": {}, "headers": [],
+      "parameters": [{"name": "lang", "value": "en", "disabled": false}],
+      "settingFollowRedirects": "on", "settingEncodeUrl": false,
+      "preRequestScript": "hidden-script"
+    },
+    {
+      "_id": "req_raw", "parentId": "fld_outer", "_type": "request", "name": "Raw",
+      "url": "books.test/raw", "method": "post", "metaSortKey": 1,
+      "body": {"mimeType": "text/plain", "text": "@literal {{ kept }}"},
+      "authentication": {"type": "digest", "username": "ada", "password": "hidden-digest"},
+      "settingDisableRenderRequestBody": true
+    },
+    {
+      "_id": "fld_inner", "parentId": "fld_outer", "_type": "request_group",
+      "name": "Inner", "environment": {"book": {"id": 7}}, "metaSortKey": 0
+    },
+    {
+      "_id": "fld_outer", "parentId": "wrk_books", "_type": "request_group",
+      "name": "Outer", "environment": {}, "metaSortKey": 0
+    },
+    {"_id": "wrk_books", "parentId": null, "_type": "workspace", "name": "Books",
+      "description": "The library", "scope": "collection"},
+    {"_id": "wrk_other", "parentId": null, "_type": "workspace", "name": "Other"},
+    {"_id": "wrk_env", "parentId": null, "_type": "workspace", "name": "Shared",
+      "scope": "environment"},
+    {"_id": "env_shared", "parentId": "wrk_env", "_type": "environment", "name": "Base",
+      "data": {"x": 1}},
+    {
+      "_id": "req_file", "parentId": "wrk_other", "_type": "request", "name": "Send file",
+      "url": "http://other.test/up", "method": "PUT",
+      "body": {"mimeType": "application/octet-stream", "fileName": "/srv/in.bin"},
+      "authentication": {"type": "hawk", "id": "x", "key": "hidden-hawk"}
+    },
+    {"_id": "env_base", "parentId": "wrk_books", "_type": "environment", "name": "Base",
+      "data": {"base_url": "http://books.test", "limit": 10}},
+    {"_id": "env_dev", "parentId": "env_base", "_type": "environment", "name": "dev",
+      "data": {"base_url": "http://127.0.0.1:1"}},
+    {"_id": "ws_1", "parentId": "wrk_books", "_type": "websocket_request", "name": "Feed",
+      "url": "ws://books.test/feed", "metaSortKey": 5},
+    {"_id": "wsp_1", "parentId": "ws_1", "_type": "websocket_payload", "value": "hi"},
+    {"_id": "greq_1", "parentId": "wrk_books", "_type": "grpc_request", "name": "Call"},
+    {"_id": "uts_1", "parentId": "wrk_books", "_type": "unit_test_suite", "name": "S"},
+    {"_id": "spc_1", "parentId": "wrk_books", "_type": "api_spec", "contents": "x"},
+    {"_id": "pf_1", "parentId": "wrk_books", "_type": "proto_file", "name": "p"},
+    {"_id": "mock_1", "parentId": "wrk_books", "_type": "mock_server", "name": "m"},
+    {"_id": "jar_1", "parentId": "wrk_books", "_type": "cookie_jar", "name": "Jar",
+      "cookies": [{"key": "a", "value": "hidden-cookie"}]}
+  ]
+}

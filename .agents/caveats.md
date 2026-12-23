@@ -98,6 +98,15 @@ Never reorder or remove entries in `internal/store/migrations.go`. Add new migra
 - `{{process.env.NAME}}` becomes `{{NAME}}`; the value must be added to an environment
 - Links and files outside the collection directory are never read
 
+### Insomnia
+
+- Export versions 4 and 5 only. A file with only a global environment, a mock server or an MCP client is refused
+- Scripts, tests, cookies, client certificates, API specifications and saved examples are not imported
+- Template tags other than `uuid` and `now`, and expressions with filters, stay in the text and are reported
+- Vault variables have no value in the file, so they are imported empty
+- gRPC, Socket.IO and MCP requests, and OAuth 1.0, Hawk, AWS, NTLM, ASAP and netrc auth are not supported
+- A header set by both a folder and a request is sent once, with the request's value; Insomnia joins both
+
 ### Values of variables
 
 - Quark does not expand a `{{name}}` inside the value of a variable. Importers report each one

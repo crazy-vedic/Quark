@@ -26,7 +26,7 @@ Quark is **not** a web app, API server, or multi-user system. It is a terminal t
 | Changing HTTP execution / auth / vars | [http-execution.md](http-execution.md), [domain-and-store.md](domain-and-store.md) |
 | Changing DB schema / persistence | [domain-and-store.md](domain-and-store.md), [testing.md](testing.md), [caveats.md](caveats.md) |
 | Checking or documenting user-facing behaviour | [user-guide.md](user-guide.md) |
-| Import (cURL / Postman / Bruno / OpenAPI) | [imports.md](imports.md), [domain-and-store.md](domain-and-store.md) |
+| Import (cURL / Postman / Bruno / Insomnia / OpenAPI) | [imports.md](imports.md), [domain-and-store.md](domain-and-store.md) |
 | Config / data paths / security | [config-and-data.md](config-and-data.md), [caveats.md](caveats.md) |
 | Writing or fixing tests | [testing.md](testing.md) + topic file for the area under test |
 | CI, coverage, or release PR | [ci-and-release.md](ci-and-release.md) |
@@ -44,7 +44,7 @@ Quark is **not** a web app, API server, or multi-user system. It is a terminal t
 | [domain-and-store.md](domain-and-store.md) | Domain types, schema, migrations, backups | `internal/domain/`, `internal/store/` |
 | [http-execution.md](http-execution.md) | Executor pipeline, variables, auth, streaming | `internal/exec/` |
 | [tui.md](tui.md) | Model/Update/View, modes, keybindings, test harness | `internal/tui/`, `internal/keybindings/`, `internal/tuitest/` |
-| [imports.md](imports.md) | cURL, Postman and Bruno import behavior and limits | `internal/curl/`, `internal/postman/`, `internal/postmanimport/`, `internal/bruno/`, `internal/importkit/`, `internal/cli/import*.go` |
+| [imports.md](imports.md) | cURL, Postman, Bruno and Insomnia import behavior and limits | `internal/curl/`, `internal/postman/`, `internal/postmanimport/`, `internal/bruno/`, `internal/insomnia/`, `internal/importkit/`, `internal/cli/import*.go` |
 | [config-and-data.md](config-and-data.md) | config.toml, data dirs, env vars, security | `internal/config/config.go` |
 | [testing.md](testing.md) | Unit/integration/e2e, Makefile targets, build tags | `Makefile`, `tests/e2e/` |
 | [ci-and-release.md](ci-and-release.md) | CI jobs, semver release, PR checklist | `.github/workflows/`, `.golangci.yaml` |

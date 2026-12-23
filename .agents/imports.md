@@ -1,6 +1,6 @@
 # Imports
 
-Quark supports importing requests from cURL commands, Postman Collection v2.1 exports, Bruno collections and OpenAPI documents.
+Quark supports importing requests from cURL commands, Postman Collection v2.1 exports, Bruno collections, Insomnia exports and OpenAPI documents.
 
 Saved requests can be exported as POSIX-shell-safe cURL commands with `curl.ExportRequest`.
 
@@ -154,6 +154,33 @@ quark import-bruno <directory> [--collection-name <name>] [--on-duplicate replac
 **Untrusted input:** the directory is read through `os.Root`. Links and special files are skipped, and an upload that points outside the directory is dropped, each with a warning. A `.bru` file may hold 16 MiB, a collection 256 MiB in 50,000 files, and folders may nest 64 deep. Parse errors give the file and line, never the content.
 
 **Disabled headers** are left out with a warning. All app importers do this in one place, `importkit.Headers`.
+
+## Insomnia Import (`internal/insomnia/`)
+
+```
+quark import-insomnia <file> [--collection-name <name>] [--on-duplicate replace|duplicate|merge|skip]
+```
+
+`insomnia.ReadFile(path)` detects the version, turns the flat resource list of version 4 into the nested form of version 5, and maps both with the same code. Saving is shared with the Bruno importer.
+
+| Insomnia | Quark |
+|---|---|
+| Workspace | Root collection. A workspace with only global environments is skipped with a warning |
+| Folder, with its `environment`, `headers` and `authentication` | Sub-collection with a `default` environment, default headers and auth |
+| `sortKey` | Order of requests |
+| Base environment, sub environments | `default` environment, named environments |
+| Nested values | Flat names as templates write them: `api.key`, `hosts[0]` |
+| Vault variables | `vault.<name>` with an empty value, and a warning |
+| `{{ _.name }}`, `{{ _['x-y'] }}` | `{{name}}`, `{{x-y}}` |
+| `{% uuid 'v4' %}`, `{% now 'iso-8601' %}`, `{% now 'unix' %}` | `{{$guid}}`, `{{$isoTimestamp}}`, `{{$timestamp}}` |
+| Disabled query parameters, path parameters | The same |
+| JSON, text, form, multipart, GraphQL and file bodies | The matching body type. With "render body" off, `{{` is escaped |
+| Basic, digest, bearer, API key, OAuth 2.0 client credentials and authorization code | The same auth type. A bearer prefix other than `Bearer` becomes an `Authorization` API key header. Others are not imported |
+| Follow redirects `on` / `off` | Redirect option |
+
+**Files to upload** keep their path and are not read during the import. Each one is reported, because Quark reads it when the request is sent: check the paths in a file from someone else.
+
+**Untrusted input:** a file may hold 64 MiB and expand to 5 million values, which stops YAML alias bombs. Folders may nest 64 deep. A missing parent, a repeated ID or a loop of folders is an error, and nothing is saved.
 
 ## Shared Patterns
 

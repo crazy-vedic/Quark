@@ -18,6 +18,7 @@ import (
 	"github.com/crazy-vedic/quark/internal/domain"
 	"github.com/crazy-vedic/quark/internal/exec"
 	"github.com/crazy-vedic/quark/internal/fileformat"
+	"github.com/crazy-vedic/quark/internal/insomnia"
 	"github.com/crazy-vedic/quark/internal/store"
 	"github.com/crazy-vedic/quark/internal/tui"
 )
@@ -176,4 +177,56 @@ func TestE2E_BrunoImport_DisabledQueryCanBeSwitchedOn(t *testing.T) {
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}})
 	assertViewContains(t, m, "verbose")
 	assertViewContains(t, m, "sort")
+}
+
+func insomniaFixture(t *testing.T, name string) *insomnia.Result {
+	t.Helper()
+	res, err := insomnia.ReadFile(
+		filepath.Join("..", "..", "..", "internal", "insomnia", "testdata", name))
+	require.NoError(t, err)
+	return res
+}
+
+// An Insomnia version 5 export opens in the TUI and its requests are sent
+// with the values of their folder and environment.
+func TestE2E_InsomniaImport_BrowseAndSend(t *testing.T) {
+	app := openImported(t, insomniaFixture(t, "v5.yaml").Collections...)
+	assertViewContains(t, app.m, "Garden")
+	assertViewContains(t, app.m, "Upload photo")
+	assertViewContains(t, app.m, "Beds")
+	app.setVars(t, "Garden", map[string]string{
+		"baseUrl": app.url, "clientSecret": "cs", "apiToken": "tok",
+	})
+
+	got := app.send(t, "Beds/List plants")
+	assert.Equal(t, "/beds/b-1/plants?page=1&q=red%20%26%20green", got.uri)
+	assert.Equal(t, "bed-key", got.header.Get("X-Garden-Key"), "folder auth")
+	assert.Equal(t, "north", got.header.Get("X-Zone"), "folder header")
+	assert.Equal(t, "quark", got.header.Get("X-Client"), "collection header")
+
+	got = app.send(t, "Beds/Add bed")
+	assert.Contains(t, got.body, `"name": "Roses"`)
+	assert.NotContains(t, got.body, "{{")
+	assert.Equal(t, "south", got.header.Get("X-Zone"), "the request's own header wins")
+	assert.Empty(t, got.header.Get("X-Garden-Key"), "auth none stops the folder's key")
+
+	got = app.send(t, "Garden/Log in")
+	assert.Equal(t, "user=ada+%26+co", got.body)
+	assert.Equal(t, "Basic YWRhOmhpZGRlbi1wYXNzd29yZA==", got.header.Get("Authorization"))
+
+	got = app.send(t, "Deep/Count")
+	assert.Equal(t, "Bearer issued", got.header.Get("Authorization"))
+	assert.JSONEq(t, `{"query":"query Count($bed: ID!) { count(bed: $bed) }",`+
+		`"variables":{"bed":"b-1"}}`, got.body)
+}
+
+// A version 4 export holds several workspaces; each one opens as a
+// collection of its own.
+func TestE2E_InsomniaImport_Version4Workspaces(t *testing.T) {
+	app := openImported(t, insomniaFixture(t, "v4.json").Collections...)
+	assertViewContains(t, app.m, "Books")
+	assertViewContains(t, app.m, "Other")
+	app.setVars(t, "Books", map[string]string{"base_url": app.url})
+	got := app.send(t, "Inner/Get book")
+	assert.Equal(t, "/books/7?lang=en", got.uri)
 }
