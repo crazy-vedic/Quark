@@ -75,12 +75,12 @@ Keys to know in the TUI:
 - **Auth:** Bearer, Basic, Digest, API key, OAuth 2.0 and client certificates
 - **Variables:** environments per collection, and values extracted from responses
 - **Testing:** assertions, JavaScript hooks, and JUnit or TAP reports for CI
-- **Import:** cURL, Postman and OpenAPI
+- **Import:** cURL, Postman, Bruno and OpenAPI
 - **Export:** cURL, Postman, HAR, and YAML files you can keep in git
 - **History:** past runs with diffs and timing
 - **Themes and keys:** built-in or custom themes, and remappable keys
 
-Coming from Postman? Run `quark import-postman <file-or-export-folder>`.
+Coming from Postman? Run `quark import-postman <file-or-export-folder>`. From Bruno, run `quark import-bruno <collection-folder>`.
 
 > Quark stores credentials unencrypted in `~/.quark`, readable only by your user. Exports can include them too, so review a file before you share it.
 

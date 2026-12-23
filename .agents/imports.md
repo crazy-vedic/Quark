@@ -1,6 +1,6 @@
 # Imports
 
-Quark supports importing requests from cURL commands and Postman Collection v2.1 exports.
+Quark supports importing requests from cURL commands, Postman Collection v2.1 exports, Bruno collections and OpenAPI documents.
 
 Saved requests can be exported as POSIX-shell-safe cURL commands with `curl.ExportRequest`.
 
@@ -128,9 +128,36 @@ Bulk and multi-file imports use `store.BeginTransaction` for atomicity — all-o
 
 Postman importer assigns security levels (similar to cURL) based on URL scheme and auth presence. Displayed in import summary.
 
+## Bruno Import (`internal/bruno/`)
+
+```
+quark import-bruno <directory> [--collection-name <name>] [--on-duplicate replace|duplicate|merge|skip]
+```
+
+`bruno.Read(dir)` parses the directory into a `fileformat.Collection` and a list of warnings; `internal/cli/import_tree.go` saves it with `fileformat.Apply` in one transaction, so a parse error leaves nothing behind. The duplicate actions are those of `import-postman`.
+
+| Bruno | Quark |
+|---|---|
+| `bruno.json` `name` | Collection name |
+| Folder, `folder.bru` `meta.name` | Sub-collection. A folder without `.bru` files is skipped |
+| `meta.seq` | Order of requests; requests without one follow by name |
+| `collection.bru` / `folder.bru` auth and headers | Auth and default headers of that collection |
+| `vars:pre-request` of a collection or folder | Its `default` environment |
+| `environments/*.bru` | Environments of the root collection, with `extends` resolved |
+| `vars:secret` | A variable with an empty value, and a warning |
+| `params:query` with `~` | Disabled query parameter |
+| `params:path` | Path parameter values |
+| JSON, text, XML, SPARQL, form, multipart, GraphQL and file bodies | The matching body type; text types also set `Content-Type` |
+| Basic, bearer, digest, API key, OAuth 2.0 client credentials and authorization code | The same auth type. Others are not imported |
+| `settings` | Redirect and timeout options |
+
+**Untrusted input:** the directory is read through `os.Root`. Links and special files are skipped, and an upload that points outside the directory is dropped, each with a warning. A `.bru` file may hold 16 MiB, a collection 256 MiB in 50,000 files, and folders may nest 64 deep. Parse errors give the file and line, never the content.
+
+**Disabled headers** are left out with a warning. All app importers do this in one place, `importkit.Headers`.
+
 ## Shared Patterns
 
-Both importers:
+All importers:
 
 - Return sorted `Warnings []string`
 - Produce data compatible with `domain.Request` / `domain.Collection`

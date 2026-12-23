@@ -29,6 +29,7 @@ or run `quark keybindings list` to see yours.
 - [Scripts](#scripts)
 - [Import a cURL command in the TUI](#import-a-curl-command-in-the-tui)
 - [Import From Postman](#import-from-postman)
+- [Import From Bruno](#import-from-bruno)
 - [Import an OpenAPI Document](#import-an-openapi-document)
 - [Export a Collection](#export-a-collection)
 - [Export and Import Collection Files](#export-and-import-collection-files)
@@ -122,7 +123,7 @@ blank lines and key order are kept.
 - **Request auth** — Bearer, Basic, API key (header or query), and Digest (RFC 7616: MD5 and SHA-256, `qop=auth`; Quark answers the server's 401 challenge with one retry)
 - **OAuth 2.0** — Client credentials, and authorization code with PKCE (browser sign-in on a loopback redirect). Access tokens are cached in memory and refreshed when a refresh token is available; they are not saved to disk
 - **Scratch requests** — A request outside any collection. Select the Scratch section at the bottom of the sidebar (or run "New request outside any collection" from the command palette) and press `a` to add one. A scratch request sends with the Global environment only. Press `v` on a request to move it into a collection by name, or leave the name blank to take it out of one. `quark run` cannot address scratch requests, because they have no collection path
-- **Import** — cURL and Postman Collection v2.1 from the CLI or TUI
+- **Import** — cURL and Postman Collection v2.1 from the CLI or TUI; Bruno and OpenAPI from the CLI
 - **WebSocket** — `ws://` and `wss://` requests open a session in the TUI: message log, send a text message, close. Headers and client certificates apply to the handshake
 - **Response preview** — Syntax-highlighted JSON, streaming for large bodies and `text/event-stream` (Server-Sent Events) shown event by event; press `|` in the response viewer to filter a JSON body with a jq expression (e.g. `.items[].id`) and see the result as you type
 - **Execution history** — Runs of saved requests are recorded; history stores the first 1 MiB of each response body and marks larger bodies as truncated. In the response pane, `m` marks two runs (A, then B) and `D` compares their status, headers and body
@@ -479,6 +480,35 @@ quark run "Collection Name/Request Name"
   `quark env active <collection-id> <environment-name>` before running a request;
   descendants inherit that root selection and can also have their own active environment
 - If a request needs cleanup after import, you can edit URL, body, headers, auth, extraction rules, and environments directly in the TUI
+
+## Import From Bruno
+
+`quark import-bruno <directory>` imports a Bruno collection: the directory that
+holds `bruno.json`.
+
+```bash
+quark import-bruno ./shop-api
+quark import-bruno ./shop-api --collection-name "Shop" --on-duplicate merge
+```
+
+Folders become sub-collections. The auth, headers and variables of the
+collection and of its folders are kept, and so are environments, disabled query
+parameters, path parameters, request bodies and redirect and timeout settings.
+`--on-duplicate` works as for `import-postman`.
+
+What Quark cannot map is printed as a warning that names the request. After the
+import, look at these:
+
+- **Secret variables** have no value in Bruno's files. They are imported empty,
+  so fill them in the environment editor.
+- **`{{process.env.NAME}}`** becomes `{{NAME}}`. Add `NAME` to an environment.
+- **Scripts, tests, assertions and post-response variables** are not imported.
+  Rebuild what you need with Quark's assertions, extraction rules and hooks.
+- **Disabled headers** are left out.
+
+Collections in Bruno's YAML format (with an `opencollection.yml`) are not
+supported. Export one from Bruno as a Postman collection and use
+`quark import-postman`.
 
 ## Import an OpenAPI Document
 

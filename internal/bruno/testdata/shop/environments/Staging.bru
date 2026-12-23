@@ -1,0 +1,8 @@
+extends: Local
+vars {
+  baseUrl: https://staging.shop.test
+  callback: {{baseUrl}}/hook
+}
+vars:externalsecrets:vault {
+  key: path/to/secret
+}

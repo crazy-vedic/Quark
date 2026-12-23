@@ -1,0 +1,78 @@
+meta {
+  name: Log in
+  type: http
+  seq: 1
+  tags: [
+    smoke
+    auth
+  ]
+}
+
+post {
+  url: {{ baseUrl }}/login
+  body: json
+  auth: none
+}
+
+headers {
+  X-Request-Id: {{$guid}}
+  X-Machine: {{process.env.HOSTNAME}}
+  "X-Quoted": kept
+  ~X-Trace: secret-trace-value
+}
+
+body:json {
+  {
+    // the demo account
+    "user": "ada", /* not real */
+    "site": "http://shop.test",
+    "nested": {
+    }
+  }
+}
+
+body:text {
+  left over
+}
+
+vars:pre-request {
+  attempt: 1
+}
+
+vars:post-response {
+  apiToken: res.body.token
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  if (res.status === 200) {
+    bru.setVar("done", true);
+  }
+}
+
+tests {
+  test("ok", function () {
+    expect(res.status).to.equal(200);
+  });
+}
+
+docs {
+  Logs a user in.
+}
+
+example {
+  name: Success
+  request: {
+    url: {{baseUrl}}/login
+  }
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  maxRedirects: 3
+  timeout: 2500
+}

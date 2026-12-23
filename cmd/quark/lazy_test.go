@@ -51,6 +51,7 @@ func TestLazyCommandsExposeExactlyTheRealCommands(t *testing.T) {
 		"export-postman": {lazyExportPostmanCmd},
 		"export-har":     {lazyExportHARCmd},
 		"import-openapi": {lazyImportOpenAPICmd},
+		"import-bruno":   {lazyImportBrunoCmd},
 		"env":            {lazyEnvCmd},
 		"export":         {lazyExportCmd},
 	}

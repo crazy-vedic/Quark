@@ -1,0 +1,179 @@
+//go:build e2e
+
+package tui_test
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/crazy-vedic/quark/internal/bruno"
+	"github.com/crazy-vedic/quark/internal/domain"
+	"github.com/crazy-vedic/quark/internal/exec"
+	"github.com/crazy-vedic/quark/internal/fileformat"
+	"github.com/crazy-vedic/quark/internal/store"
+	"github.com/crazy-vedic/quark/internal/tui"
+)
+
+// arrived is what the test server received for one request.
+type arrived struct {
+	method, uri, body string
+	header            http.Header
+}
+
+// importedApp is the TUI opened on collections another app exported.
+type importedApp struct {
+	st       *store.Store
+	m        tui.Model
+	requests map[string]*domain.Request
+	url      string
+	got      chan arrived
+}
+
+// openImported saves trees as the CLI importers do, then opens the TUI.
+func openImported(t *testing.T, trees ...*fileformat.Collection) *importedApp {
+	t.Helper()
+	ctx := context.Background()
+	app := &importedApp{
+		st: setupStore(t), got: make(chan arrived, 1), requests: map[string]*domain.Request{},
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"access_token":"issued","token_type":"Bearer"}`)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		app.got <- arrived{r.Method, r.RequestURI, string(body), r.Header}
+		_, _ = io.WriteString(w, "received")
+	}))
+	t.Cleanup(srv.Close)
+	app.url = srv.URL
+	for _, tree := range trees {
+		_, err := fileformat.Apply(ctx, app.st, tree, fileformat.ActionDuplicate)
+		require.NoError(t, err)
+	}
+	transport := &http.Transport{}
+	t.Cleanup(transport.CloseIdleConnections)
+	app.m = resize(t, newE2EModel(t, app.st, exec.New(transport)), 130, 42)
+	cols, err := app.st.ListCollections(ctx)
+	require.NoError(t, err)
+	app.m = callUpdate(t, app.m, tui.CollectionsLoadedMsg(cols))
+	for _, col := range cols {
+		reqs, err := app.st.ListRequests(ctx, col.ID)
+		require.NoError(t, err)
+		app.m = callUpdate(t, app.m, tui.RequestsLoadedMsg(col.ID, reqs))
+		for _, req := range reqs {
+			app.requests[col.Name+"/"+req.Name] = req
+		}
+	}
+	return app
+}
+
+// setVars changes variables of a collection's default environment, as the
+// user does after an import that left secrets empty.
+func (a *importedApp) setVars(t *testing.T, collection string, vars map[string]string) {
+	t.Helper()
+	ctx := context.Background()
+	cols, err := a.st.ListCollections(ctx)
+	require.NoError(t, err)
+	for _, col := range cols {
+		if col.Name != collection {
+			continue
+		}
+		env, err := a.st.GetEnvironmentByName(ctx, col.ID, "default")
+		require.NoError(t, err)
+		all, err := env.DecodeVars()
+		require.NoError(t, err)
+		for key, value := range vars {
+			all[key] = value
+		}
+		setTUIEnvironmentVars(t, a.st, env, all)
+		return
+	}
+	require.Fail(t, "no such collection", collection)
+}
+
+// send sends "Collection/Request" from the request pane.
+func (a *importedApp) send(t *testing.T, name string) arrived {
+	t.Helper()
+	req := a.requests[name]
+	require.NotNil(t, req, "request %q was not imported", name)
+	m := sendRequest(t, a.m, req)
+	require.NotNil(t, m.Response(), m.View())
+	assertViewContains(t, m, "200")
+	select {
+	case got := <-a.got:
+		return got
+	default:
+		require.Fail(t, "nothing was sent for "+name)
+		return arrived{}
+	}
+}
+
+func brunoFixture(t *testing.T) *bruno.Result {
+	t.Helper()
+	res, err := bruno.Read(filepath.Join("..", "..", "..", "internal", "bruno", "testdata", "shop"))
+	require.NoError(t, err)
+	return res
+}
+
+// A Bruno collection opens in the TUI with its folders, and its requests are
+// sent with the folder and collection settings they had in Bruno.
+func TestE2E_BrunoImport_BrowseAndSend(t *testing.T) {
+	app := openImported(t, brunoFixture(t).Collection)
+	tree := app.m.WithFocus(tui.SidebarPane)
+	assertViewContains(t, tree, "Shop API")
+	assertViewContains(t, tree, "Log in")
+	tree = runePress(t, tree, "jjl") // past the requests, then open the folder
+	assertViewContains(t, tree, "Order desk")
+	assertViewContains(t, tree, "Find order")
+	assertViewContains(t, tree, "Refunds")
+	app.setVars(t, "Shop API", map[string]string{
+		"baseUrl": app.url, "orderId": "o-1", "HOSTNAME": "box", "clientSecret": "cs",
+	})
+
+	got := app.send(t, "Order desk/Find order")
+	assert.Equal(t, "/orders/o-1/lines?page=1&sort=asc", got.uri, "the disabled parameter stays off")
+	assert.Equal(t, "desk-key", got.header.Get("X-Shop-Key"), "folder auth")
+	assert.Equal(t, "orders", got.header.Get("X-Desk"), "folder header")
+	assert.Equal(t, "quark", got.header.Get("X-Client"), "collection header")
+
+	got = app.send(t, "Shop API/Log in")
+	assert.Equal(t, "POST", got.method)
+	assert.JSONEq(t, `{"user":"ada","site":"http://shop.test","nested":{}}`, got.body)
+	assert.Equal(t, "box", got.header.Get("X-Machine"))
+	assert.Len(t, got.header.Get("X-Request-Id"), 36)
+	assert.Empty(t, got.header.Get("X-Trace"), "a disabled header is not sent")
+	assert.Empty(t, got.header.Get("Authorization"), "auth: none stops the collection's token")
+
+	got = app.send(t, "Refunds/Create")
+	assert.Equal(t, "REFUND", got.method)
+	assert.Equal(t, "reason=broken+%26+late&order+id=o-1", got.body)
+
+	got = app.send(t, "Order desk/Search")
+	assert.Equal(t, "Bearer issued", got.header.Get("Authorization"))
+	assert.JSONEq(t, `{"query":"query Find($id: ID!) {\n  order(id: $id) { total }\n}",`+
+		`"variables":{"id":"o-1"}}`, got.body)
+}
+
+// The request pane shows the imported query switches, and turning the
+// disabled one on sends it.
+func TestE2E_BrunoImport_DisabledQueryCanBeSwitchedOn(t *testing.T) {
+	app := openImported(t, brunoFixture(t).Collection)
+	params, err := domain.ParseRequestParams(app.requests["Order desk/Find order"].Params)
+	require.NoError(t, err)
+	require.Len(t, params.DisabledQuery, 1)
+	m := app.m.WithFocus(tui.RequestPane).WithActiveRequest(app.requests["Order desk/Find order"]).
+		WithURLValue(app.requests["Order desk/Find order"].URL)
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}})
+	assertViewContains(t, m, "verbose")
+	assertViewContains(t, m, "sort")
+}
