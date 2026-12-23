@@ -56,10 +56,8 @@ func (m Model) beginCookiesEdit() Model {
 		return m.status("error",
 			"This request's stored headers are not valid JSON; refusing to edit and overwrite them")
 	}
-	m.headerPairs = requestCookiePairs(m.activeRequest.Headers)
-	m.headerCursor = 0
-	m.headerEditing = false
-	m.cookieEditing = true
+	m.pairs = m.pairs.load(requestCookiePairs(m.activeRequest.Headers))
+	m.pairs.cookies = true
 	m.activeField = headersField
 	return m.clearStatus()
 }
@@ -79,8 +77,8 @@ func (m Model) saveCookies() (Model, tea.Cmd) {
 			delete(headers, key)
 		}
 	}
-	parts := make([]string, 0, len(m.headerPairs))
-	for _, p := range m.headerPairs {
+	parts := make([]string, 0, len(m.pairs.items))
+	for _, p := range m.pairs.items {
 		name := strings.TrimSpace(p.Key)
 		if name == "" {
 			continue
@@ -95,8 +93,8 @@ func (m Model) saveCookies() (Model, tea.Cmd) {
 		return m.status("error", "Failed to marshal headers: "+err.Error()), nil
 	}
 	m.activeRequest.Headers = string(encoded)
-	m.headerPairs = nil
-	m.cookieEditing = false
+	m.pairs.items = nil
+	m.pairs.cookies = false
 	m.activeField = noneField
 	m = m.status("success", "Cookies updated")
 	return m, saveRequestCmd(m.ctx, m.writer, m.reader, m.activeRequest)

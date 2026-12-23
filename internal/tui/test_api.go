@@ -381,10 +381,10 @@ func (m Model) URLCursorPosition() int {
 // HeaderListRowClickPos returns coordinates for clicking a header pair row in
 // the header editor list view (before editing begins).
 func (m Model) HeaderListRowClickPos(rowIndex int) (x, y int, ok bool) {
-	if m.width <= 0 || m.height <= 0 || m.headerEditing {
+	if m.width <= 0 || m.height <= 0 || m.pairs.editing {
 		return 0, 0, false
 	}
-	if rowIndex < 0 || rowIndex >= len(m.headerPairs) {
+	if rowIndex < 0 || rowIndex >= len(m.pairs.items) {
 		return 0, 0, false
 	}
 	layout := m.currentLayout()
@@ -394,11 +394,11 @@ func (m Model) HeaderListRowClickPos(rowIndex int) (x, y int, ok bool) {
 }
 
 // HeaderCursor returns the currently selected header pair index.
-func (m Model) HeaderCursor() int { return m.headerCursor }
+func (m Model) HeaderCursor() int { return m.pairs.cursor }
 
 // HeaderKeyInputClickPos returns coordinates for clicking the header key input.
 func (m Model) HeaderKeyInputClickPos() (x, y int, ok bool) {
-	if m.width <= 0 || m.height <= 0 || !m.headerEditing {
+	if m.width <= 0 || m.height <= 0 || !m.pairs.editing {
 		return 0, 0, false
 	}
 	layout := m.currentLayout()
@@ -415,7 +415,7 @@ func (m Model) HeaderValueInputClickPos() (x, y int, ok bool) {
 // HeaderValueInputClickPosAtColumn returns coordinates for clicking the header
 // value input at the given display column.
 func (m Model) HeaderValueInputClickPosAtColumn(col int) (x, y int, ok bool) {
-	if m.width <= 0 || m.height <= 0 || !m.headerEditing {
+	if m.width <= 0 || m.height <= 0 || !m.pairs.editing {
 		return 0, 0, false
 	}
 	layout := m.currentLayout()
@@ -505,8 +505,8 @@ func (m Model) Method() string                           { return m.method }
 func (m Model) URLValue() string                         { return m.urlInput.Value() }
 func (m Model) URLSelection() textedit.Selection         { return m.urlSelection }
 func (m Model) BodySelection() textedit.Selection        { return m.bodySelection }
-func (m Model) HeaderKeySelection() textedit.Selection   { return m.headerKeySelection }
-func (m Model) HeaderValueSelection() textedit.Selection { return m.headerValueSelection }
+func (m Model) HeaderKeySelection() textedit.Selection   { return m.pairs.keySelection }
+func (m Model) HeaderValueSelection() textedit.Selection { return m.pairs.valueSelection }
 func (m Model) SearchSelection() textedit.Selection      { return m.searchSelection }
 func (m Model) ViewerFindSelection() textedit.Selection  { return m.viewer.findSelection }
 func (m Model) ImportInputSelection() textedit.Selection { return m.importInputSelection }
@@ -626,9 +626,9 @@ func (m Model) TmuxWarning() string            { return m.tmuxWarning }
 func (m Model) ActiveField() requestField      { return m.activeField }
 func (m Model) ActiveRequest() *domain.Request { return m.activeRequest }
 func (m Model) BodyValue() string              { return m.bodyTextarea.Value() }
-func (m Model) HeaderPairs() []headerPair      { return m.headerPairs }
-func (m Model) HeaderEditing() bool            { return m.headerEditing }
-func (m Model) CookieEditing() bool            { return m.cookieEditing }
+func (m Model) HeaderPairs() []headerPair      { return m.pairs.items }
+func (m Model) HeaderEditing() bool            { return m.pairs.editing }
+func (m Model) CookieEditing() bool            { return m.pairs.cookies }
 func (m Model) AuthEditor() authEditor         { return m.authEditor }
 func (m Model) OptionsEditor() optionsEditor   { return m.optionsEditor }
 func (m Model) OptionsError() string           { return m.optionsEditor.err }
@@ -777,10 +777,10 @@ func (m Model) WithAuthFieldEdit(authType string, rowIndex int, value string) Mo
 }
 
 // HeaderKeyValue returns the header key input's text.
-func (m Model) HeaderKeyValue() string { return m.headerKeyInput.Value() }
+func (m Model) HeaderKeyValue() string { return m.pairs.key.Value() }
 
 // HeaderValueValue returns the header value input's text.
-func (m Model) HeaderValueValue() string { return m.headerValueInput.Value() }
+func (m Model) HeaderValueValue() string { return m.pairs.value.Value() }
 
 // AuthTokenValue returns the bearer token input's text.
 func (m Model) AuthTokenValue() string { return m.authEditor.tokenInput.Value() }

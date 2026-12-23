@@ -78,15 +78,13 @@ func (m Model) beginBodyFormEdit() Model {
 			pairs = append(pairs, headerPair{Key: f.Key, Value: f.Value})
 		}
 	}
-	m.headerPairs = pairs
-	m.headerCursor = 0
-	m.headerEditing = false
+	m.pairs = m.pairs.load(pairs)
 	m.activeField = bodyFormField
 	return m.clearStatus()
 }
 
 func (m Model) handleBodyFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if !m.headerEditing {
+	if !m.pairs.editing {
 		if action, ok := m.resolver.Resolve(5, 0, msg); ok && action == "save" {
 			return m.saveBodyForm()
 		}
@@ -100,8 +98,8 @@ func (m Model) saveBodyForm() (Model, tea.Cmd) {
 		return m, nil
 	}
 	if requestBodyType(m.activeRequest) == domain.BodyTypeMultipart {
-		parts := make([]domain.MultipartPart, 0, len(m.headerPairs))
-		for _, p := range m.headerPairs {
+		parts := make([]domain.MultipartPart, 0, len(m.pairs.items))
+		for _, p := range m.pairs.items {
 			if p.Key == "" && p.Value == "" {
 				continue
 			}
@@ -113,13 +111,13 @@ func (m Model) saveBodyForm() (Model, tea.Cmd) {
 		}
 		m.activeRequest.Body = body
 	} else {
-		fields := make([]domain.FormField, 0, len(m.headerPairs))
-		for _, p := range m.headerPairs {
+		fields := make([]domain.FormField, 0, len(m.pairs.items))
+		for _, p := range m.pairs.items {
 			fields = append(fields, domain.FormField{Key: p.Key, Value: p.Value})
 		}
 		m.activeRequest.Body = domain.EncodeFormBody(fields)
 	}
-	m.headerPairs = nil
+	m.pairs.items = nil
 	m.activeField = noneField
 	if requestBodyType(m.activeRequest) == domain.BodyTypeMultipart {
 		m = m.status("success", "Multipart body updated")
@@ -131,11 +129,11 @@ func (m Model) saveBodyForm() (Model, tea.Cmd) {
 
 // viewBodyFormPreview renders the field list, or the row being edited.
 func (m Model) viewBodyFormPreview(w int) string {
-	if m.headerEditing {
+	if m.pairs.editing {
 		return m.viewHeadersPreview(w)
 	}
 	var preview strings.Builder
-	if len(m.headerPairs) == 0 {
+	if len(m.pairs.items) == 0 {
 		preview.WriteString(m.styles.mutedStyle.Render(
 			"  No form fields. Press " + m.renderHintKeys(
 				[]string{actionHeaderAdd},
@@ -144,14 +142,14 @@ func (m Model) viewBodyFormPreview(w int) string {
 		))
 		return preview.String()
 	}
-	for i, p := range m.headerPairs {
+	for i, p := range m.pairs.items {
 		cursor := "  "
-		if i == m.headerCursor {
+		if i == m.pairs.cursor {
 			cursor = "▸ "
 		}
 		plain := truncate(cursor+p.Key+" = "+p.Value, w-4)
 		var line string
-		if i == m.headerCursor {
+		if i == m.pairs.cursor {
 			line = lipgloss.NewStyle().Bold(true).Render(plain)
 		} else {
 			line = lipgloss.NewStyle().Foreground(m.styles.info).Render(plain)

@@ -381,27 +381,20 @@ type Model struct {
 	clientCertError    string
 
 	// --- Body / Header inline editor ---
-	bodyTextarea     textarea.Model
-	requestText      scrollableText
-	headerPairs      []headerPair
-	headerCursor     int
-	headerEditing    bool
-	cookieEditing    bool // the header editor is editing the Cookie header's rows
-	headerKeyInput   textinput.Model
-	headerValueInput textinput.Model
-	authEditor       authEditor
-	optionsEditor    optionsEditor
-	extract          extractEditor
-	assert           assertEditor
-	scripts          scriptEditor
+	bodyTextarea  textarea.Model
+	requestText   scrollableText
+	pairs         pairEditor
+	authEditor    authEditor
+	optionsEditor optionsEditor
+	extract       extractEditor
+	assert        assertEditor
+	scripts       scriptEditor
 
 	// --- Text selection state (keyboard and mouse) ---
 	urlSelection         textedit.Selection // selection in URL input
 	methodSelection      textedit.Selection // selection in the method input
 	bodySelection        textedit.Selection // selection in body textarea
 	bodyView             *bodyViewCache     // last rendered body view; shared by Model copies
-	headerKeySelection   textedit.Selection // selection in header key input
-	headerValueSelection textedit.Selection // selection in header value input
 	searchSelection      textedit.Selection // selection in search input
 	importInputSelection textedit.Selection // selection in import textarea
 
@@ -428,18 +421,6 @@ type Model struct {
 
 	// resolver maps keys to actions. Immutable after construction; replaced on rebinding.
 	resolver *keybindings.Resolver
-}
-
-// headerPair is a single key-value entry in the pair editor, which edits
-// both headers and query params.
-type headerPair struct {
-	Key   string
-	Value string
-	// Disabled and raw are used by the query param editor only: a disabled
-	// param stays in the list but not in the URL, and raw is its encoded
-	// segment from the URL (see domain.QueryParam.Raw).
-	Disabled bool
-	raw      string
 }
 
 type authRowID int
@@ -659,11 +640,13 @@ func New(deps Deps) Model {
 			varInput: extractVarInput,
 			srcInput: extractSrcInput,
 		},
-		assert:                assertEditor{input: newAssertInput()},
-		requestText:           scrollableText{cache: &scrollableTextCache{}},
-		response:              responseState{text: scrollableText{cache: &scrollableTextCache{}}},
-		headerKeyInput:        headerKeyInput,
-		headerValueInput:      headerValueInput,
+		assert:      assertEditor{input: newAssertInput()},
+		requestText: scrollableText{cache: &scrollableTextCache{}},
+		response:    responseState{text: scrollableText{cache: &scrollableTextCache{}}},
+		pairs: pairEditor{
+			key:   headerKeyInput,
+			value: headerValueInput,
+		},
 		requestValidationErrs: make(map[string]string),
 		sidebar: sidebarState{
 			expanded:                make(map[string]bool),

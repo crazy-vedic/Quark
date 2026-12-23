@@ -75,7 +75,7 @@ func (m *Model) styleInputs() {
 		&m.postmanPath,
 		&m.promptInput, &m.scheduleInput, &m.clientCertHost, &m.clientCertFile,
 		&m.clientCertType, &m.clientCertKeyFile, &m.clientCertCAFile,
-		&m.clientCertPassword, &m.headerKeyInput, &m.headerValueInput,
+		&m.clientCertPassword, &m.pairs.key, &m.pairs.value,
 		&m.authEditor.tokenInput, &m.authEditor.usernameInput,
 		&m.authEditor.passwordInput, &m.authEditor.apiKeyNameInput,
 		&m.authEditor.apiKeyValueInput, &m.authEditor.authURLInput,

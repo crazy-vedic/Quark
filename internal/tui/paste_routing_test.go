@@ -322,13 +322,13 @@ var routingCases = []routeCase{
 		value:   tui.Model.WSInputValue,
 	},
 	{
-		name:    "headerKeyInput",
+		name:    "pairs.key",
 		open:    func(*testing.T) tui.Model { return pasteFixture("").WithHeaderPairEdit("", "") },
 		deliver: deliver,
 		value:   tui.Model.HeaderKeyValue,
 	},
 	{
-		name:    "headerValueInput",
+		name:    "pairs.value",
 		open:    openHeaderValueByTab,
 		deliver: deliver,
 		value:   tui.Model.HeaderValueValue,

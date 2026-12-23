@@ -65,24 +65,24 @@ func TestRawTabStreamedLabelIsValidText(t *testing.T) {
 
 func TestHeaderEditTabCompletesNameAndValue(t *testing.T) {
 	m := New(Deps{Config: config.Default(t.TempDir())})
-	m.headerKeyInput = textinput.New()
-	m.headerValueInput = textinput.New()
-	m.headerKeyInput.SetValue("auth")
-	m.headerKeyInput.Focus()
-	m.headerValueInput.Blur()
+	m.pairs.key = textinput.New()
+	m.pairs.value = textinput.New()
+	m.pairs.key.SetValue("auth")
+	m.pairs.key.Focus()
+	m.pairs.value.Blur()
 
 	updated, _ := m.handleHeaderFieldEdit(tea.KeyMsg{Type: tea.KeyTab})
 	m = requireModel(t, updated)
-	require.Equal(t, "Authorization", m.headerKeyInput.Value())
-	require.True(t, m.headerKeyInput.Focused())
+	require.Equal(t, "Authorization", m.pairs.key.Value())
+	require.True(t, m.pairs.key.Focused())
 
-	m.headerValueInput.SetValue("app")
-	m.headerKeyInput.SetValue("Content-Type")
-	m.headerKeyInput.Blur()
-	m.headerValueInput.Focus()
+	m.pairs.value.SetValue("app")
+	m.pairs.key.SetValue("Content-Type")
+	m.pairs.key.Blur()
+	m.pairs.value.Focus()
 	updated, _ = m.handleHeaderFieldEdit(tea.KeyMsg{Type: tea.KeyTab})
 	m = requireModel(t, updated)
-	require.Equal(t, "application/json", m.headerValueInput.Value())
+	require.Equal(t, "application/json", m.pairs.value.Value())
 }
 
 // Opening the header editor on headers it cannot parse would show an empty

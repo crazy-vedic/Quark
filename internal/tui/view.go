@@ -379,42 +379,42 @@ func (m Model) requestTitleRightChromeWidth() int {
 // viewHeadersPreview renders the inline header editor or the header list.
 func (m Model) viewHeadersPreview(w int) string {
 	var preview strings.Builder
-	if m.headerEditing {
-		if m.cookieEditing {
+	if m.pairs.editing {
+		if m.pairs.cookies {
 			preview.WriteString("Name:\n")
 		} else {
 			preview.WriteString("Key:\n")
 		}
 		keyDisplay := textedit.RenderInput(
-			&m.headerKeyInput, m.headerKeySelection, m.styles.selectionStyle,
+			&m.pairs.key, m.pairs.keySelection, m.styles.selectionStyle,
 		)
 		preview.WriteString(keyDisplay)
 		preview.WriteString("\n\n")
-		if m.headerKeyInput.Focused() && m.activeField == headersField {
-			if suggestion := headerNameSuggestion(m.headerKeyInput.Value()); suggestion != "" {
+		if m.pairs.key.Focused() && m.activeField == headersField {
+			if suggestion := headerNameSuggestion(m.pairs.key.Value()); suggestion != "" {
 				preview.WriteString(m.styles.mutedStyle.Render("  Tab → " + suggestion))
 				preview.WriteString("\n")
 			}
 		}
 		preview.WriteString("Value:\n")
 		valueDisplay := textedit.RenderInput(
-			&m.headerValueInput, m.headerValueSelection, m.styles.selectionStyle,
+			&m.pairs.value, m.pairs.valueSelection, m.styles.selectionStyle,
 		)
 		preview.WriteString(valueDisplay)
 		preview.WriteString("\n")
-		if m.headerKeyInput.Focused() {
-			if warning := m.singleLineInputWarning(m.headerKeyInput.Value()); warning != "" {
+		if m.pairs.key.Focused() {
+			if warning := m.singleLineInputWarning(m.pairs.key.Value()); warning != "" {
 				preview.WriteString(warning)
 				preview.WriteString("\n")
 			}
-		} else if warning := m.singleLineInputWarning(m.headerValueInput.Value()); warning != "" {
+		} else if warning := m.singleLineInputWarning(m.pairs.value.Value()); warning != "" {
 			preview.WriteString(warning)
 			preview.WriteString("\n")
 		}
 	} else {
-		if len(m.headerPairs) == 0 {
+		if len(m.pairs.items) == 0 {
 			var msg strings.Builder
-			if m.cookieEditing {
+			if m.pairs.cookies {
 				msg.WriteString("  No cookies. Press ")
 			} else {
 				msg.WriteString("  No headers. Press ")
@@ -423,18 +423,18 @@ func (m Model) viewHeadersPreview(w int) string {
 			msg.WriteString(" to add.\n")
 			preview.WriteString(m.styles.mutedStyle.Render(msg.String()))
 		} else {
-			for i, p := range m.headerPairs {
+			for i, p := range m.pairs.items {
 				cursor := "  "
-				if i == m.headerCursor {
+				if i == m.pairs.cursor {
 					cursor = "▸ "
 				}
 				separator := ": "
-				if m.cookieEditing {
+				if m.pairs.cookies {
 					separator = "="
 				}
 				plain := truncate(cursor+p.Key+separator+p.Value, w-4)
 				var line string
-				if i == m.headerCursor {
+				if i == m.pairs.cursor {
 					line = lipgloss.NewStyle().Bold(true).Render(plain)
 				} else {
 					line = lipgloss.NewStyle().Foreground(m.styles.info).Render(plain)
