@@ -79,7 +79,7 @@ func (m Model) beginBodyFormEdit() Model {
 		}
 	}
 	m.pairs = m.pairs.load(pairs)
-	m.activeField = bodyFormField
+	m.editor.field = bodyFormField
 	return m.clearStatus()
 }
 
@@ -118,7 +118,7 @@ func (m Model) saveBodyForm() (Model, tea.Cmd) {
 		m.activeRequest.Body = domain.EncodeFormBody(fields)
 	}
 	m.pairs.items = nil
-	m.activeField = noneField
+	m.editor.field = noneField
 	if requestBodyType(m.activeRequest) == domain.BodyTypeMultipart {
 		m = m.status("success", "Multipart body updated")
 	} else {

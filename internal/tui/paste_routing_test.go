@@ -280,19 +280,19 @@ func deliver(t *testing.T, m tui.Model, cmd tea.Cmd) tui.Model {
 
 var routingCases = []routeCase{
 	{
-		name:    "methodInput",
+		name:    "editor.methodInput",
 		open:    func(*testing.T) tui.Model { return pasteFixture("").WithMethodEdit() },
 		deliver: deliver,
 		value:   tui.Model.MethodInputValue,
 	},
 	{
-		name:    "urlInput",
+		name:    "editor.url",
 		open:    func(*testing.T) tui.Model { return pasteFixture("") },
 		deliver: deliver,
 		value:   tui.Model.URLValue,
 	},
 	{
-		name:    "bodyTextarea",
+		name:    "editor.body",
 		open:    func(*testing.T) tui.Model { return pasteFixture("").WithBodyEdit() },
 		deliver: deliver,
 		value:   tui.Model.BodyValue,
@@ -334,13 +334,13 @@ var routingCases = []routeCase{
 		value:   tui.Model.HeaderValueValue,
 	},
 	{
-		name:    "extract.varInput",
+		name:    "editor.extract.varInput",
 		open:    func(*testing.T) tui.Model { return pasteFixture("").WithExtractRowEdit("", "") },
 		deliver: deliver,
 		value:   tui.Model.ExtractVarValue,
 	},
 	{
-		name: "extract.srcInput",
+		name: "editor.extract.srcInput",
 		open: func(*testing.T) tui.Model {
 			return pasteFixture("").WithExtractRowEdit("", "").WithExtractSourceFocused()
 		},
@@ -348,43 +348,43 @@ var routingCases = []routeCase{
 		value:   tui.Model.ExtractSourceValue,
 	},
 	{
-		name:    "assert.input",
+		name:    "editor.assert.input",
 		open:    func(*testing.T) tui.Model { return pasteFixture("").WithAssertRowEdit("") },
 		deliver: deliver,
 		value:   tui.Model.AssertInputValue,
 	},
 	{
-		name:    "scripts.area",
+		name:    "editor.scripts.area",
 		open:    func(*testing.T) tui.Model { return pasteFixture("").WithScriptEdit("") },
 		deliver: deliver,
 		value:   tui.Model.ScriptText,
 	},
 	{
-		name:    "authEditor.tokenInput",
+		name:    "editor.auth.tokenInput",
 		open:    func(*testing.T) tui.Model { return pasteFixture("").WithAuthFieldEdit("bearer", 1, "") },
 		deliver: deliver,
 		value:   tui.Model.AuthTokenValue,
 	},
 	{
-		name:    "authEditor.usernameInput",
+		name:    "editor.auth.usernameInput",
 		open:    func(*testing.T) tui.Model { return pasteFixture("").WithAuthFieldEdit("basic", 1, "") },
 		deliver: deliver,
 		value:   tui.Model.AuthUsernameValue,
 	},
 	{
-		name:    "authEditor.apiKeyNameInput",
+		name:    "editor.auth.apiKeyNameInput",
 		open:    func(*testing.T) tui.Model { return pasteFixture("").WithAuthFieldEdit("api_key", 2, "") },
 		deliver: deliver,
 		value:   tui.Model.AuthAPIKeyNameValue,
 	},
 	{
-		name:    "authEditor.apiKeyValueInput",
+		name:    "editor.auth.apiKeyValueInput",
 		open:    func(*testing.T) tui.Model { return pasteFixture("").WithAuthFieldEdit("api_key", 3, "") },
 		deliver: deliver,
 		value:   tui.Model.AuthAPIKeyValueValue,
 	},
 	{
-		name: "authEditor.authURLInput",
+		name: "editor.auth.authURLInput",
 		open: func(*testing.T) tui.Model {
 			return pasteFixture("").WithAuthFieldEdit("oauth2_authorization_code", 1, "")
 		},
@@ -392,7 +392,7 @@ var routingCases = []routeCase{
 		value:   tui.Model.AuthAuthURLValue,
 	},
 	{
-		name: "authEditor.tokenURLInput",
+		name: "editor.auth.tokenURLInput",
 		open: func(*testing.T) tui.Model {
 			return pasteFixture("").WithAuthFieldEdit("oauth2_client_credentials", 1, "")
 		},
@@ -400,7 +400,7 @@ var routingCases = []routeCase{
 		value:   tui.Model.AuthTokenURLValue,
 	},
 	{
-		name: "authEditor.clientIDInput",
+		name: "editor.auth.clientIDInput",
 		open: func(*testing.T) tui.Model {
 			return pasteFixture("").WithAuthFieldEdit("oauth2_client_credentials", 2, "")
 		},
@@ -408,7 +408,7 @@ var routingCases = []routeCase{
 		value:   tui.Model.AuthClientIDValue,
 	},
 	{
-		name: "authEditor.clientSecretInput",
+		name: "editor.auth.clientSecretInput",
 		open: func(*testing.T) tui.Model {
 			return pasteFixture("").WithAuthFieldEdit("oauth2_client_credentials", 3, "")
 		},
@@ -416,7 +416,7 @@ var routingCases = []routeCase{
 		value:   tui.Model.AuthClientSecretValue,
 	},
 	{
-		name: "authEditor.scopeInput",
+		name: "editor.auth.scopeInput",
 		open: func(*testing.T) tui.Model {
 			return pasteFixture("").WithAuthFieldEdit("oauth2_client_credentials", 4, "")
 		},
@@ -430,7 +430,7 @@ var routingCases = []routeCase{
 		value:   tui.Model.EnvValValue,
 	},
 	{
-		name:    "authEditor.passwordInput",
+		name:    "editor.auth.passwordInput",
 		open:    func(*testing.T) tui.Model { return pasteFixture("").WithAuthFieldEdit("basic", 2, "") },
 		deliver: deliver,
 		value:   tui.Model.AuthPasswordValue,
@@ -442,7 +442,7 @@ var routingCases = []routeCase{
 		value:   tui.Model.EnvKeyValue,
 	},
 	{
-		name: "optionsEditor.timeoutInput",
+		name: "editor.options.timeoutInput",
 		open: func(*testing.T) tui.Model {
 			return pasteFixture("").WithOptionsFieldEdit(tui.OptionRowTimeout, "")
 		},
@@ -450,7 +450,7 @@ var routingCases = []routeCase{
 		value:   tui.Model.OptionsTimeoutValue,
 	},
 	{
-		name: "optionsEditor.maxRedirectsInput",
+		name: "editor.options.maxRedirectsInput",
 		open: func(*testing.T) tui.Model {
 			return pasteFixture("").WithOptionsFieldEdit(tui.OptionRowMaxRedirects, "")
 		},
@@ -458,7 +458,7 @@ var routingCases = []routeCase{
 		value:   tui.Model.OptionsMaxRedirectsValue,
 	},
 	{
-		name: "optionsEditor.proxyInput",
+		name: "editor.options.proxyInput",
 		open: func(*testing.T) tui.Model {
 			return pasteFixture("").WithOptionsFieldEdit(tui.OptionRowProxy, "")
 		},

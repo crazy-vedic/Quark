@@ -23,8 +23,8 @@ const actionHeaderAdd = "header_add"
 // pairEditorActive reports whether the pair editor (headers, query params,
 // path params or form body fields) owns the request pane.
 func (m Model) pairEditorActive() bool {
-	return m.activeField == headersField || m.activeField == paramsField ||
-		m.activeField == pathField || m.activeField == bodyFormField
+	return m.editor.field == headersField || m.editor.field == paramsField ||
+		m.editor.field == pathField || m.editor.field == bodyFormField
 }
 
 func (m Model) beginParamsEdit() Model {
@@ -38,16 +38,16 @@ func (m Model) beginParamsEdit() Model {
 			"This request's stored query params are not valid JSON; refusing to edit and overwrite them",
 		)
 	}
-	m.preEditURL = m.urlInput.Value()
+	m.editor.urlBefore = m.editor.url.Value()
 	var pairs []headerPair
-	for _, p := range domain.ParseURLQuery(m.urlInput.Value()) {
+	for _, p := range domain.ParseURLQuery(m.editor.url.Value()) {
 		pairs = append(pairs, headerPair{Key: p.Key, Value: p.Value, raw: p.Raw})
 	}
 	for _, p := range stored.DisabledQuery {
 		pairs = append(pairs, headerPair{Key: p.Key, Value: p.Value, Disabled: true})
 	}
 	m.pairs = m.pairs.load(pairs)
-	m.activeField = paramsField
+	m.editor.field = paramsField
 	return m.clearStatus()
 }
 
@@ -64,7 +64,9 @@ func queryParamsFromPairs(pairs []headerPair) []domain.QueryParam {
 // syncParamsURL rewrites the URL field's query from the enabled rows so the
 // URL bar always matches the editor.
 func (m Model) syncParamsURL() Model {
-	m.urlInput.SetValue(domain.SetURLQuery(m.urlInput.Value(), queryParamsFromPairs(m.pairs.items)))
+	m.editor.url.SetValue(
+		domain.SetURLQuery(m.editor.url.Value(), queryParamsFromPairs(m.pairs.items)),
+	)
 	return m
 }
 
@@ -109,10 +111,10 @@ func (m Model) saveParams() (Model, tea.Cmd) {
 		}
 	}
 	m = m.syncParamsURL()
-	m.activeRequest.URL = strings.TrimSpace(m.urlInput.Value())
+	m.activeRequest.URL = strings.TrimSpace(m.editor.url.Value())
 	m.activeRequest.Params = stored.String()
 	m.pairs.items = nil
-	m.activeField = noneField
+	m.editor.field = noneField
 	m = m.status("success", "Query params updated")
 	return m, saveRequestCmd(m.ctx, m.writer, m.reader, m.activeRequest)
 }

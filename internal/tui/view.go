@@ -344,7 +344,7 @@ func (m Model) renderMethodBadge(method string) string {
 
 // renderMethodInput draws the typed method in the badge slot.
 func (m Model) renderMethodInput() string {
-	in := m.methodInput
+	in := m.editor.methodInput
 	in.Width = methodInputWidth
 	return m.styles.methodStyle.Render(" " + in.View() + " ")
 }
@@ -390,7 +390,7 @@ func (m Model) viewHeadersPreview(w int) string {
 		)
 		preview.WriteString(keyDisplay)
 		preview.WriteString("\n\n")
-		if m.pairs.key.Focused() && m.activeField == headersField {
+		if m.pairs.key.Focused() && m.editor.field == headersField {
 			if suggestion := headerNameSuggestion(m.pairs.key.Value()); suggestion != "" {
 				preview.WriteString(m.styles.mutedStyle.Render("  Tab → " + suggestion))
 				preview.WriteString("\n")
@@ -453,7 +453,7 @@ func (m Model) pairFieldPreviewActive() bool {
 	if m.activeRequest == nil {
 		return false
 	}
-	switch m.activeField {
+	switch m.editor.field {
 	case headersField, paramsField, pathField, bodyFormField:
 		return true
 	}
@@ -463,7 +463,7 @@ func (m Model) pairFieldPreviewActive() bool {
 // viewPairFieldPreview renders the headers or query params preview, whichever
 // pair field is active.
 func (m Model) viewPairFieldPreview(w int) string {
-	switch m.activeField {
+	switch m.editor.field {
 	case paramsField:
 		return m.viewParamsPreview(w)
 	case pathField:
@@ -491,7 +491,7 @@ func (m Model) viewRequestPane(w, h int) string {
 	started := time.Now()
 	defer func() {
 		logDebugTiming(m.debugLog, "view_request_pane", started,
-			fmt.Sprintf("width=%d height=%d field=%d", w, h, m.activeField))
+			fmt.Sprintf("width=%d height=%d field=%d", w, h, m.editor.field))
 	}()
 	border := m.styles.inactiveBorder
 	if m.focus == requestPane {
@@ -518,12 +518,12 @@ func (m Model) viewRequestPane(w, h int) string {
 	top = append(top, titleLine+strings.Repeat(" ", padding)+rightChrome)
 
 	// Method badge + URL on one line — truncate URL to available width.
-	method := m.method
+	method := m.editor.method
 	if showingPast {
 		method = past.Method
 	}
 	badge := m.renderMethodBadge(method)
-	if m.activeField == methodField {
+	if m.editor.field == methodField {
 		badge = m.renderMethodInput()
 	}
 	badgeW := lipgloss.Width(badge)
@@ -532,18 +532,22 @@ func (m Model) viewRequestPane(w, h int) string {
 		urlAvail = 1
 	}
 	var urlDisplay string
-	if m.activeField == urlField {
+	if m.editor.field == urlField {
 		// Give the field the pane width so it scrolls to the cursor instead of
 		// overflowing. m is a copy, so this does not change the stored widget.
-		m.urlInput.Width = max(1, urlAvail-lipgloss.Width(m.urlInput.Prompt))
-		urlDisplay = textedit.RenderInput(&m.urlInput, m.urlSelection, m.styles.selectionStyle)
-		if suggestion := m.urlSuggestion(m.urlInput.Value()); suggestion != "" {
+		m.editor.url.Width = max(1, urlAvail-lipgloss.Width(m.editor.url.Prompt))
+		urlDisplay = textedit.RenderInput(
+			&m.editor.url,
+			m.editor.urlSelection,
+			m.styles.selectionStyle,
+		)
+		if suggestion := m.urlSuggestion(m.editor.url.Value()); suggestion != "" {
 			urlDisplay += m.styles.mutedStyle.Render(
-				completionSuffix(m.urlInput.Value(), suggestion),
+				completionSuffix(m.editor.url.Value(), suggestion),
 			)
 		}
 	} else {
-		urlVal := m.urlInput.Value()
+		urlVal := m.editor.url.Value()
 		if showingPast {
 			urlVal = past.URL
 		}
@@ -575,8 +579,8 @@ func (m Model) viewRequestPane(w, h int) string {
 				Foreground(m.styles.foreground).
 				Render(authSummary),
 		)
-		if m.activeField == urlField {
-			if warning := m.singleLineInputWarning(m.urlInput.Value()); warning != "" {
+		if m.editor.field == urlField {
+			if warning := m.singleLineInputWarning(m.editor.url.Value()); warning != "" {
 				top = append(top, warning)
 			}
 		}
@@ -604,21 +608,21 @@ func (m Model) viewRequestPane(w, h int) string {
 	var content string
 	// Inline body / headers field.
 	switch {
-	case m.activeField == bodyField && m.activeRequest != nil:
-		bodyView := m.bodyTextarea.View()
-		m.bodyView.store(m.bodyTextarea.Value(), bodyView)
+	case m.editor.field == bodyField && m.activeRequest != nil:
+		bodyView := m.editor.body.View()
+		m.editor.bodyView.store(m.editor.body.Value(), bodyView)
 		content = textedit.RenderArea(
-			bodyView, &m.bodyTextarea, bodyTextareaGutter,
-			m.bodySelection, m.styles.selectionStyle,
+			bodyView, &m.editor.body, bodyTextareaGutter,
+			m.editor.bodySelection, m.styles.selectionStyle,
 		)
-	case m.activeField == authField && m.activeRequest != nil:
+	case m.editor.field == authField && m.activeRequest != nil:
 		// Render after measuring the request pane so the auth editor can keep
 		// its selected row inside the available content viewport.
 		content = ""
-	case m.activeField == assertField && m.activeRequest != nil:
+	case m.editor.field == assertField && m.activeRequest != nil:
 		// Rendered after the chrome is measured, like the extraction editor.
 		content = ""
-	case m.activeField == extractField && m.activeRequest != nil:
+	case m.editor.field == extractField && m.activeRequest != nil:
 		// Rendered after the chrome is measured, like the auth editor.
 		content = ""
 	case m.pairFieldPreviewActive():
@@ -708,16 +712,16 @@ func (m Model) viewRequestPane(w, h int) string {
 	}
 	var renderedContent string
 	switch {
-	case m.activeField == noneField && m.activeRequest != nil:
-		m.requestText.SetDebugLog(m.debugLog, "request")
-		m.requestText.SetTiming(m.timing)
-		m.requestText.SetFormattedContent(m.requestBodyPreviewSourceKey(), func() string {
+	case m.editor.field == noneField && m.activeRequest != nil:
+		m.editor.preview.SetDebugLog(m.debugLog, "request")
+		m.editor.preview.SetTiming(m.timing)
+		m.editor.preview.SetFormattedContent(m.requestBodyPreviewSourceKey(), func() string {
 			return m.requestBodyPreviewContent(timingSpan)
 		}, timingSpan)
-		renderedContent = m.requestText.View(innerWidth, contentLines, timingSpan)
-	case m.activeField == authField && m.activeRequest != nil:
+		renderedContent = m.editor.preview.View(innerWidth, contentLines, timingSpan)
+	case m.editor.field == authField && m.activeRequest != nil:
 		renderedContent = m.viewAuthEditor(contentLines, innerWidth)
-	case m.activeField == optionsField && m.activeRequest != nil:
+	case m.editor.field == optionsField && m.activeRequest != nil:
 		renderedContent = m.viewOptionsEditor(contentLines, innerWidth)
 	default:
 		renderedContent = m.requestPaneListEditorOr(content, contentLines, innerWidth)
@@ -820,8 +824,8 @@ func (m Model) requestBodyPreviewBody(parent ...*timing.Span) string {
 }
 
 func (m Model) viewAuthEditor(maxRows, contentWidth int) string {
-	rows := m.authEditor.rows()
-	selected := min(max(0, m.authEditor.cursor), len(rows)-1)
+	rows := m.editor.auth.rows()
+	selected := min(max(0, m.editor.auth.cursor), len(rows)-1)
 	rowViews := make([]string, len(rows))
 	rowHeights := make([]int, len(rows))
 	for idx, row := range rows {
@@ -830,11 +834,11 @@ func (m Model) viewAuthEditor(maxRows, contentWidth int) string {
 			cursor = "▸ "
 		}
 		label := lipgloss.NewStyle().Foreground(m.styles.info).Render(authRowLabel(row))
-		value := m.authEditor.valueForRow(row, m.authEditor.editing, m.styles.mutedStyle)
+		value := m.editor.auth.valueForRow(row, m.editor.auth.editing, m.styles.mutedStyle)
 
 		// Apply selection rendering if editing
-		if m.authEditor.editing && idx == selected {
-			if sel, in := m.authEditor.activeInput(row); in != nil && sel.Active() {
+		if m.editor.auth.editing && idx == selected {
+			if sel, in := m.editor.auth.activeInput(row); in != nil && sel.Active() {
 				value = textedit.RenderInput(in, *sel, m.styles.selectionStyle)
 			}
 		}
@@ -844,9 +848,9 @@ func (m Model) viewAuthEditor(maxRows, contentWidth int) string {
 			line = lipgloss.NewStyle().Bold(true).Render(line)
 		}
 		rowViews[idx] = line
-		if idx == selected && m.authEditor.editing {
+		if idx == selected && m.editor.auth.editing {
 			if warning := m.singleLineInputWarning(
-				m.authEditor.singleLineValue(row),
+				m.editor.auth.singleLineValue(row),
 			); warning != "" {
 				rowViews[idx] += "\n" + warning
 			}
@@ -1111,9 +1115,9 @@ func (m Model) formatResponseTextContent(parent ...*timing.Span) string {
 }
 
 func (m *Model) setRequestTextContent(parent ...*timing.Span) {
-	m.requestText.SetDebugLog(m.debugLog, "request")
-	m.requestText.SetTiming(m.timing)
-	m.requestText.SetFormattedContent(m.requestBodyPreviewSourceKey(), func() string {
+	m.editor.preview.SetDebugLog(m.debugLog, "request")
+	m.editor.preview.SetTiming(m.timing)
+	m.editor.preview.SetFormattedContent(m.requestBodyPreviewSourceKey(), func() string {
 		return m.requestBodyPreviewContent(timingParent(parent))
 	}, timingParent(parent))
 }
@@ -3010,11 +3014,11 @@ const (
 func (m Model) requestPaneListEditorOr(content string, maxRows, width int) string {
 	switch {
 	case m.activeRequest == nil:
-	case m.activeField == extractField:
+	case m.editor.field == extractField:
 		return m.viewExtractEditor(maxRows, width)
-	case m.activeField == assertField:
+	case m.editor.field == assertField:
 		return m.viewAssertEditor(maxRows, width)
-	case m.activeField == scriptField:
+	case m.editor.field == scriptField:
 		return m.viewScriptEditor(maxRows, width)
 	}
 	return limitLines(content, width, maxRows)

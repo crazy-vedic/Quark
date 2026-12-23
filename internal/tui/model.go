@@ -294,13 +294,6 @@ type Model struct {
 
 	// --- Request pane state ---
 	activeRequest *domain.Request // currently selected request (template)
-	urlInput      textinput.Model
-	method        string
-	methodInput   textinput.Model // typed method, shown in the badge slot while methodField is active
-	preEditMethod string          // method saved when editing starts; restored on Esc
-	activeField   requestField    // which inline field is active in the request pane
-	preEditURL    string          // URL value saved when editing starts; restored on Esc
-	preEditBody   string          // Body value saved when editing starts; restored on Esc
 	execProcess   execProcessFunc // nil = tea.ExecProcess; tests run the editor synchronously
 
 	// --- Response state ---
@@ -380,21 +373,11 @@ type Model struct {
 	clientCertPassword textinput.Model
 	clientCertError    string
 
-	// --- Body / Header inline editor ---
-	bodyTextarea  textarea.Model
-	requestText   scrollableText
-	pairs         pairEditor
-	authEditor    authEditor
-	optionsEditor optionsEditor
-	extract       extractEditor
-	assert        assertEditor
-	scripts       scriptEditor
+	// --- Request editor ---
+	editor requestEditor
+	pairs  pairEditor
 
 	// --- Text selection state (keyboard and mouse) ---
-	urlSelection         textedit.Selection // selection in URL input
-	methodSelection      textedit.Selection // selection in the method input
-	bodySelection        textedit.Selection // selection in body textarea
-	bodyView             *bodyViewCache     // last rendered body view; shared by Model copies
 	searchSelection      textedit.Selection // selection in search input
 	importInputSelection textedit.Selection // selection in import textarea
 
@@ -622,26 +605,30 @@ func New(deps Deps) Model {
 		cfg:             deps.Config,
 		goos:            goos,
 		ctx:             rootCtx,
-		method:          deps.Config.UI.DefaultMethod,
-		urlInput:        urlInput,
-		methodInput:     methodInput,
 		searchInput:     searchInput,
+		editor: requestEditor{
+			method:      deps.Config.UI.DefaultMethod,
+			url:         urlInput,
+			methodInput: methodInput,
+			body:        bodyTA,
+			extract: extractEditor{
+				varInput: extractVarInput,
+				srcInput: extractSrcInput,
+			},
+			assert:   assertEditor{input: newAssertInput()},
+			preview:  scrollableText{cache: &scrollableTextCache{}},
+			bodyView: &bodyViewCache{},
+			scripts:  scriptEditor{area: newScriptArea()},
+		},
 		viewer: viewerState{
 			find:   viewerFind,
 			filter: viewerFilterState{input: viewerFilterInput},
 			text:   scrollableText{cache: &scrollableTextCache{}},
 		},
-		importName:   importName,
-		postmanPath:  postmanPath,
-		importInput:  importTA,
-		promptInput:  promptInput,
-		bodyTextarea: bodyTA,
-		extract: extractEditor{
-			varInput: extractVarInput,
-			srcInput: extractSrcInput,
-		},
-		assert:      assertEditor{input: newAssertInput()},
-		requestText: scrollableText{cache: &scrollableTextCache{}},
+		importName:  importName,
+		postmanPath: postmanPath,
+		importInput: importTA,
+		promptInput: promptInput,
 		response:    responseState{text: scrollableText{cache: &scrollableTextCache{}}},
 		pairs: pairEditor{
 			key:   headerKeyInput,
@@ -668,7 +655,6 @@ func New(deps Deps) Model {
 		scheduler:          deps.Scheduler,
 		activeEnv:          make(map[string]string),
 		now:                now,
-		bodyView:           &bodyViewCache{},
 		scheduleInput:      scheduleInput,
 		clientCertHost:     clientCertHost,
 		clientCertFile:     clientCertFile,
@@ -678,7 +664,6 @@ func New(deps Deps) Model {
 		clientCertPassword: clientCertPassword,
 		scheduleTimerSeq:   1,
 		version:            deps.Version,
-		scripts:            scriptEditor{area: newScriptArea()},
 	}
 
 	// Detect tmux/screen keybinding conflicts.
@@ -1484,8 +1469,8 @@ func (m Model) dispatchSearch(query string) (Model, tea.Cmd) {
 // activePaneRequest builds a *domain.Request from the current request pane state.
 func (m Model) activePaneRequest() *domain.Request {
 	base := m.activeRequest
-	url := strings.TrimSpace(m.urlInput.Value())
-	method := m.method
+	url := strings.TrimSpace(m.editor.url.Value())
+	method := m.editor.method
 	if method == "" {
 		method = "GET"
 	}
@@ -1513,8 +1498,8 @@ func (m Model) selectRequest(req *domain.Request) (Model, tea.Cmd) {
 		return m, nil
 	}
 
-	m.urlInput.SetValue(req.URL)
-	m.method = req.Method
+	m.editor.url.SetValue(req.URL)
+	m.editor.method = req.Method
 	m.cfg.UI.LastRequestID = req.ID
 	if m.configDir != "" {
 		_ = config.SaveLastRequestID(m.configDir, req.ID)
@@ -1612,13 +1597,13 @@ func (m Model) resizeBodyTextarea() Model {
 	if avail < 3 {
 		avail = 3
 	}
-	m.bodyTextarea.SetHeight(avail)
+	m.editor.body.SetHeight(avail)
 
 	innerW := layout.mainW - 2 // subtract border
 	if innerW < 5 {
 		innerW = 5
 	}
-	m.bodyTextarea.SetWidth(innerW)
+	m.editor.body.SetWidth(innerW)
 
 	return m
 }

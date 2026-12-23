@@ -56,14 +56,14 @@ func (m Model) beginAssertEdit() Model {
 			"This request's stored assertions are not valid JSON; refusing to edit and overwrite them",
 		)
 	}
-	m.assert = ed
+	m.editor.assert = ed
 	m.styleInputs()
-	m.activeField = assertField
+	m.editor.field = assertField
 	return m.clearStatus()
 }
 
 func (m Model) beginAssertRowEdit(newRow bool) Model {
-	e := &m.assert
+	e := &m.editor.assert
 	e.editing = true
 	e.newRow = newRow
 	e.err = ""
@@ -80,7 +80,7 @@ func (m Model) beginAssertRowEdit(newRow bool) Model {
 // finishAssertRowEdit commits the row under the cursor. An invalid row keeps
 // the editor open with the error shown.
 func (m Model) finishAssertRowEdit() Model {
-	e := &m.assert
+	e := &m.editor.assert
 	rules, err := domain.ParseAssertionText(e.input.Value())
 	if err == nil && len(rules) != 1 {
 		err = fmt.Errorf("enter exactly one assertion per row")
@@ -101,7 +101,7 @@ func (m Model) finishAssertRowEdit() Model {
 
 // cancelAssertRowEdit leaves the row edit. A row added by the edit is removed.
 func (m Model) cancelAssertRowEdit() Model {
-	e := &m.assert
+	e := &m.editor.assert
 	if e.newRow {
 		e.rules = removeAssertRow(e.rules, e.cursor)
 		if e.cursor >= len(e.rules) && e.cursor > 0 {
@@ -123,20 +123,20 @@ func removeAssertRow(rules []domain.Assertion, i int) []domain.Assertion {
 }
 
 func (m Model) handleAssertFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if m.assert.editing {
+	if m.editor.assert.editing {
 		return m.handleAssertRowKey(msg)
 	}
 	action, ok := m.resolver.Resolve(assertResolverMode, 0, msg)
 	if !ok {
 		return m, nil
 	}
-	e := &m.assert
+	e := &m.editor.assert
 	switch action {
 	case "save":
 		return m.saveAssertions()
 	case keybindings.ActionCancel:
-		m.activeField = noneField
-		m.assert = assertEditor{}
+		m.editor.field = noneField
+		m.editor.assert = assertEditor{}
 	case keybindings.ActionNavigateDown:
 		if e.cursor < len(e.rules)-1 {
 			e.cursor++
@@ -174,16 +174,16 @@ func (m Model) handleAssertRowKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	ed := m.newTextEditor()
-	b := textedit.Input(&m.assert.input)
-	if cmd, handled := ed.HandleKey(&m.assert.sel, b, msg); handled {
+	b := textedit.Input(&m.editor.assert.input)
+	if cmd, handled := ed.HandleKey(&m.editor.assert.sel, b, msg); handled {
 		return m, cmd
 	}
 	if m.textKeys().Copy.Match(msg.String()) {
 		return m.ctrlCNoSelection(), nil
 	}
 	var cmd tea.Cmd
-	m.assert.input, cmd = m.assert.input.Update(msg)
-	ed.Sync(&m.assert.sel, b)
+	m.editor.assert.input, cmd = m.editor.assert.input.Update(msg)
+	ed.Sync(&m.editor.assert.sel, b)
 	return m, cmd
 }
 
@@ -192,16 +192,16 @@ func (m Model) saveAssertions() (Model, tea.Cmd) {
 	if m.activeRequest == nil {
 		return m, nil
 	}
-	m.activeRequest.Assertions = domain.EncodeAssertions(m.assert.rules)
-	m.activeField = noneField
-	m.assert = assertEditor{}
+	m.activeRequest.Assertions = domain.EncodeAssertions(m.editor.assert.rules)
+	m.editor.field = noneField
+	m.editor.assert = assertEditor{}
 	m = m.status("success", "Assertions updated")
 	return m, saveRequestCmd(m.ctx, m.writer, m.reader, m.activeRequest)
 }
 
 // viewAssertEditor renders the assertion list, keeping the cursor row visible.
 func (m Model) viewAssertEditor(maxRows, width int) string {
-	e := m.assert
+	e := m.editor.assert
 	var sb strings.Builder
 	if e.editing {
 		sb.WriteString(

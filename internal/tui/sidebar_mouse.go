@@ -45,7 +45,7 @@ func (m Model) handleSidebarClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 
 	m.focus = sidebarPane
-	m.activeField = noneField
+	m.editor.field = noneField
 
 	hit, ok := m.sidebarListHitAt(msg.X, msg.Y)
 	if !ok {

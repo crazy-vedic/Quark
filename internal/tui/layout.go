@@ -482,7 +482,7 @@ type requestPaneChromeRects struct {
 
 func (m Model) requestPaneChromeRects(layout normalLayout) requestPaneChromeRects {
 	content := layout.requestContentRect()
-	badgeW := m.methodBadgeWidth(m.method)
+	badgeW := m.methodBadgeWidth(m.editor.method)
 	methodY := content.top + 1
 	urlLeft := content.left + badgeW + 2 // badge + "  " separator
 

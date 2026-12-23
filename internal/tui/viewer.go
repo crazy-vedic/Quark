@@ -34,8 +34,8 @@ func (m Model) openViewerForResponse() Model {
 func (m Model) openViewerForRequest() Model {
 	m.setRequestTextContent()
 	display := ""
-	if m.requestText.cache != nil {
-		display = m.requestText.cache.content
+	if m.editor.preview.cache != nil {
+		display = m.editor.preview.cache.content
 	}
 	return m.openViewer(display, m.viewerRequestContent())
 }

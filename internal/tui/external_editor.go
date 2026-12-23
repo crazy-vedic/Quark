@@ -114,8 +114,8 @@ func (m Model) openBodyInExternalEditor() (Model, tea.Cmd) {
 	}
 	// The textarea drops lines past its limit, so the editor would be given,
 	// and hand back, a cut-off body.
-	if strings.Count(m.preEditBody, "\n") > strings.Count(m.bodyTextarea.Value(), "\n") &&
-		strings.Count(m.preEditBody, "\n") >= bodyEditorMaxLines {
+	if strings.Count(m.editor.bodyBefore, "\n") > strings.Count(m.editor.body.Value(), "\n") &&
+		strings.Count(m.editor.bodyBefore, "\n") >= bodyEditorMaxLines {
 		return m.status("error", "External editor: body has too many lines to edit here"), nil
 	}
 	args, err := splitEditorCommand(m.goos, m.cfg.UI.Editor)
@@ -128,7 +128,7 @@ func (m Model) openBodyInExternalEditor() (Model, tea.Cmd) {
 		return m.status("error", "External editor: "+err.Error()), nil
 	}
 	path := f.Name()
-	_, writeErr := f.WriteString(m.bodyTextarea.Value())
+	_, writeErr := f.WriteString(m.editor.body.Value())
 	closeErr := f.Close()
 	if err := errors.Join(writeErr, closeErr); err != nil {
 		_ = os.Remove(path)
@@ -165,24 +165,25 @@ func (m Model) handleExternalEditorDone(msg externalEditorDoneMsg) Model {
 	if readErr != nil {
 		return m.status("error", "External editor: "+readErr.Error())
 	}
-	if m.activeField != bodyField || m.activeRequest == nil || m.activeRequest.ID != msg.requestID {
+	if m.editor.field != bodyField || m.activeRequest == nil ||
+		m.activeRequest.ID != msg.requestID {
 		// The user left the body editor (or switched request) meanwhile.
 		return m
 	}
-	previous := m.bodyTextarea.Value()
+	previous := m.editor.body.Value()
 	// The textarea would turn each CRLF into two line breaks.
 	text := strings.ReplaceAll(string(data), "\r\n", "\n")
 	// Many editors end the file with a newline the body did not have.
 	if !strings.HasSuffix(previous, "\n") {
 		text = strings.TrimSuffix(text, "\n")
 	}
-	m.bodyTextarea.SetValue(text)
-	if strings.Count(m.bodyTextarea.Value(), "\n") < strings.Count(text, "\n") {
-		m.bodyTextarea.SetValue(previous)
+	m.editor.body.SetValue(text)
+	if strings.Count(m.editor.body.Value(), "\n") < strings.Count(text, "\n") {
+		m.editor.body.SetValue(previous)
 		keepFile = true
 		return m.status("error", "External editor: too many lines to load; text kept in "+msg.path)
 	}
-	m.bodySelection.Collapse(0)
-	m.newTextEditor().Sync(&m.bodySelection, textedit.Area(&m.bodyTextarea))
+	m.editor.bodySelection.Collapse(0)
+	m.newTextEditor().Sync(&m.editor.bodySelection, textedit.Area(&m.editor.body))
 	return m.status("success", "Body loaded from editor (not saved yet)")
 }

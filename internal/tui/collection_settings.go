@@ -83,7 +83,7 @@ func (m Model) openCollectionSettings() Model {
 		return m.status("error", "Select a collection first")
 	}
 	state := collectionSettings{colID: col.ID, name: col.Name}
-	m.authEditor = newAuthEditor(&domain.Request{
+	m.editor.auth = newAuthEditor(&domain.Request{
 		AuthType:   collectionSettingsAuthType(col.AuthType),
 		AuthConfig: col.AuthConfig,
 	})
@@ -110,20 +110,20 @@ func (m Model) closeCollectionSettings() Model {
 	m.pairs.value.Blur()
 	m.mode = normalMode
 	m.collSettings = collectionSettings{}
-	m.authEditor = authEditor{}
+	m.editor.auth = authEditor{}
 	return m
 }
 
 // collSettingsRowCount is the number of rows: the auth rows, one row per
 // header, then the add-header row.
 func (m Model) collSettingsRowCount() int {
-	return len(m.authEditor.rows()) + len(m.collSettings.headers) + 1
+	return len(m.editor.auth.rows()) + len(m.collSettings.headers) + 1
 }
 
-func (m Model) isCollSettingsAuthRow(i int) bool { return i < len(m.authEditor.rows()) }
+func (m Model) isCollSettingsAuthRow(i int) bool { return i < len(m.editor.auth.rows()) }
 
 func (m Model) isCollSettingsHeaderRow(i int) bool {
-	authRows := len(m.authEditor.rows())
+	authRows := len(m.editor.auth.rows())
 	return i >= authRows && i < authRows+len(m.collSettings.headers)
 }
 
@@ -162,7 +162,7 @@ func (m Model) handleCollectionSettingsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) 
 			if msg.String() == "left" {
 				delta = -1
 			}
-			m.authEditor.cycleType(delta)
+			m.editor.auth.cycleType(delta)
 			m.clampCollSettingsCursor()
 		}
 	case "enter":
@@ -171,7 +171,7 @@ func (m Model) handleCollectionSettingsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) 
 		return m.addCollectionSettingsHeader(), textinput.Blink
 	case "d":
 		if m.isCollSettingsHeaderRow(s.cursor) {
-			i := s.cursor - len(m.authEditor.rows())
+			i := s.cursor - len(m.editor.auth.rows())
 			s.headers = append(s.headers[:i], s.headers[i+1:]...)
 			m.clampCollSettingsCursor()
 		}
@@ -187,17 +187,17 @@ func (m Model) activateCollectionSettingsRow() (tea.Model, tea.Cmd) {
 	s := &m.collSettings
 	switch {
 	case s.cursor == 0:
-		m.authEditor.cycleType(1)
+		m.editor.auth.cycleType(1)
 		m.clampCollSettingsCursor()
 	case m.isCollSettingsAuthRow(s.cursor):
-		m.authEditor.cursor = s.cursor
-		m.authEditor.beginEdit()
-		if m.authEditor.editing {
+		m.editor.auth.cursor = s.cursor
+		m.editor.auth.beginEdit()
+		if m.editor.auth.editing {
 			s.editing = true
 			return m, textinput.Blink
 		}
 	case m.isCollSettingsHeaderRow(s.cursor):
-		m.beginCollectionHeaderEdit(s.cursor-len(m.authEditor.rows()), false)
+		m.beginCollectionHeaderEdit(s.cursor-len(m.editor.auth.rows()), false)
 		return m, textinput.Blink
 	case m.isCollSettingsAddRow(s.cursor):
 		return m.addCollectionSettingsHeader(), textinput.Blink
@@ -208,7 +208,7 @@ func (m Model) activateCollectionSettingsRow() (tea.Model, tea.Cmd) {
 func (m Model) addCollectionSettingsHeader() Model {
 	s := &m.collSettings
 	s.headers = append(s.headers, headerPair{})
-	s.cursor = len(m.authEditor.rows()) + len(s.headers) - 1
+	s.cursor = len(m.editor.auth.rows()) + len(s.headers) - 1
 	m.beginCollectionHeaderEdit(len(s.headers)-1, true)
 	return m
 }
@@ -231,11 +231,11 @@ func (m Model) handleCollectionSettingsEditKey(msg tea.KeyMsg) (tea.Model, tea.C
 	if m.isCollSettingsAuthRow(s.cursor) {
 		switch msg.String() {
 		case "esc", "enter", "tab":
-			m.authEditor.endEdit()
+			m.editor.auth.endEdit()
 			s.editing = false
 			return m, nil
 		}
-		_, input := m.authEditor.activeInput(m.authEditor.currentRow())
+		_, input := m.editor.auth.activeInput(m.editor.auth.currentRow())
 		if input == nil {
 			return m, nil
 		}
@@ -307,7 +307,7 @@ func (m Model) saveCollectionSettings() (tea.Model, tea.Cmd) {
 	if m.collDefaults == nil {
 		return m.status("error", "Collection settings are not available"), nil
 	}
-	defaults, err := collectionDefaultsFromDraft(m.authEditor, s.headers)
+	defaults, err := collectionDefaultsFromDraft(m.editor.auth, s.headers)
 	if err != nil {
 		m.collSettings.err = err.Error()
 		return m, nil
@@ -384,15 +384,15 @@ func (m Model) viewCollectionSettingsModal() string {
 	}
 
 	muted := m.styles.mutedStyle
-	for i, id := range m.authEditor.rows() {
+	for i, id := range m.editor.auth.rows() {
 		label := authRowLabel(id)
 		if id == authRowType {
 			label = "Auth"
 		}
-		value := m.authEditor.valueForRow(id, s.editing && i == s.cursor, muted)
+		value := m.editor.auth.valueForRow(id, s.editing && i == s.cursor, muted)
 		line(i, fmt.Sprintf("%-14s %s", label+":", value))
 	}
-	base := len(m.authEditor.rows())
+	base := len(m.editor.auth.rows())
 	for i, h := range s.headers {
 		if s.editing && base+i == s.cursor {
 			line(base+i, fmt.Sprintf("Header  %s : %s",

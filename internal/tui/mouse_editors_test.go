@@ -29,7 +29,7 @@ func editorTestModel(t *testing.T, req *domain.Request) Model {
 			Body:    "{\"a\":1}",
 		}
 	}
-	m.urlInput.SetValue(req.URL)
+	m.editor.url.SetValue(req.URL)
 	return m.WithActiveRequest(req)
 }
 
@@ -49,17 +49,17 @@ func TestUrlCursorPosFromClick(t *testing.T) {
 	m := editorTestModel(t, nil)
 	layout := m.currentLayout()
 
-	m.activeField = urlField
-	m.urlInput.SetValue("https://example.com")
+	m.editor.field = urlField
+	m.editor.url.SetValue("https://example.com")
 	assert.Equal(t, 5, m.urlCursorPosFromClick(5, layout))
 
-	m.activeField = noneField
+	m.editor.field = noneField
 	pos := m.urlCursorPosFromClick(3, layout)
 	assert.GreaterOrEqual(t, pos, 0)
-	assert.LessOrEqual(t, pos, len(m.urlInput.Value()))
+	assert.LessOrEqual(t, pos, len(m.editor.url.Value()))
 
 	// Far-right clicks clamp to the end of the value.
-	assert.Equal(t, len(m.urlInput.Value()), m.urlCursorPosFromClick(999, layout))
+	assert.Equal(t, len(m.editor.url.Value()), m.urlCursorPosFromClick(999, layout))
 }
 
 func TestHandleURLLineClickAndDoubleClickSelectsWord(t *testing.T) {
@@ -67,28 +67,28 @@ func TestHandleURLLineClickAndDoubleClickSelectsWord(t *testing.T) {
 	x, y, ok := m.RequestURLLineClickPos()
 	require.True(t, ok)
 
-	m.activeField = noneField
+	m.editor.field = noneField
 	updated, cmd := m.handleURLLineClick(press(x, y))
 	m = requireModel(t, updated)
 	assert.NotNil(t, cmd)
-	assert.Equal(t, urlField, m.activeField)
+	assert.Equal(t, urlField, m.editor.field)
 
 	// Second click on the same cell within the window counts as a double click.
 	updated, _ = m.handleURLLineClick(press(x, y))
 	m = requireModel(t, updated)
-	assert.True(t, m.urlSelection.Active(), "double click selects the word at cursor")
+	assert.True(t, m.editor.urlSelection.Active(), "double click selects the word at cursor")
 
 	// Clicking when the URL field is already active only refocuses it.
-	m.activeField = urlField
+	m.editor.field = urlField
 	updated, cmd = m.handleURLLineClick(press(x-50, y))
 	assert.NotNil(t, cmd)
-	assert.Equal(t, urlField, requireModel(t, updated).activeField)
+	assert.Equal(t, urlField, requireModel(t, updated).editor.field)
 
 	// Clicks left of the URL text clamp to column zero.
 	m = editorTestModel(t, nil)
-	m.activeField = noneField
+	m.editor.field = noneField
 	updated, _ = m.handleURLLineClick(press(0, y))
-	assert.Equal(t, urlField, requireModel(t, updated).activeField)
+	assert.Equal(t, urlField, requireModel(t, updated).editor.field)
 }
 
 func TestHandleHeaderListClick(t *testing.T) {
@@ -115,7 +115,7 @@ func TestHandleHeaderListClick(t *testing.T) {
 
 func TestHandleHeaderEditClick(t *testing.T) {
 	m := editorTestModel(t, nil)
-	m.activeField = headersField
+	m.editor.field = headersField
 	m.pairs.items = []headerPair{{Key: "Accept", Value: "*/*"}}
 	m.pairs.cursor = 0
 	updated, _ := m.beginHeaderPairEdit(m.pairs.items[0])
@@ -155,10 +155,10 @@ func TestHandleAuthEditClick(t *testing.T) {
 		AuthType: domain.AuthTypeBearer,
 	}
 	m := editorTestModel(t, req)
-	m.activeField = authField
-	m.authEditor = newAuthEditor(req)
+	m.editor.field = authField
+	m.editor.auth = newAuthEditor(req)
 
-	rows := m.authEditor.rows()
+	rows := m.editor.auth.rows()
 	require.NotEmpty(t, rows)
 	ll := m.requestPaneLineLayout(m.currentLayout())
 	content := m.currentLayout().requestContentRect()
@@ -166,7 +166,7 @@ func TestHandleAuthEditClick(t *testing.T) {
 	// Clicking the first row (auth type, non-editable) selects it without editing.
 	updated, cmd := m.handleAuthEditClick(press(content.left+3, ll.editorContentY+3))
 	assert.Nil(t, cmd)
-	assert.Equal(t, 0, updated.authEditor.cursor)
+	assert.Equal(t, 0, updated.editor.auth.cursor)
 
 	// Clicking an editable row starts editing that row.
 	for idx, row := range rows {
@@ -177,14 +177,14 @@ func TestHandleAuthEditClick(t *testing.T) {
 		require.True(t, ok)
 		updated, cmd = m.handleAuthEditClick(press(x, y))
 		assert.NotNil(t, cmd)
-		assert.Equal(t, idx, updated.authEditor.cursor)
+		assert.Equal(t, idx, updated.editor.auth.cursor)
 		break
 	}
 
 	// Clicks that land outside the rows change nothing.
 	updated, cmd = m.handleAuthEditClick(press(content.left, ll.editorContentY+40))
 	assert.Nil(t, cmd)
-	assert.Equal(t, m.authEditor.cursor, updated.authEditor.cursor)
+	assert.Equal(t, m.editor.auth.cursor, updated.editor.auth.cursor)
 
 	// Clicks left of the label clamp to column zero.
 	for idx, row := range rows {
@@ -218,63 +218,63 @@ func TestAuthRowHelpers(t *testing.T) {
 
 func TestBodyTextareaClickPositionsCursor(t *testing.T) {
 	m := editorTestModel(t, nil)
-	m.activeField = bodyField
-	m.bodyTextarea = textarea.New()
-	m.bodyTextarea.SetWidth(60)
-	m.bodyTextarea.SetValue("first\nsecond\nthird")
-	m.bodyTextarea.Focus()
+	m.editor.field = bodyField
+	m.editor.body = textarea.New()
+	m.editor.body.SetWidth(60)
+	m.editor.body.SetValue("first\nsecond\nthird")
+	m.editor.body.Focus()
 
 	x, y, ok := m.BodyTextareaClickPos(1, 3)
 	require.True(t, ok)
 	updated := m.handleBodyTextareaClick(press(x, y))
-	assert.Equal(t, 1, updated.bodyTextarea.Line())
+	assert.Equal(t, 1, updated.editor.body.Line())
 
 	// Click on the first logical line moves the cursor back up.
 	x, y, ok = m.BodyTextareaClickPos(0, 1)
 	require.True(t, ok)
 	updated = updated.handleBodyTextareaClick(press(x, y))
-	assert.Equal(t, 0, updated.bodyTextarea.Line())
+	assert.Equal(t, 0, updated.editor.body.Line())
 
 	// Rows beyond the textarea height and clicks left of the text are ignored.
-	before := updated.bodyTextarea.Line()
+	before := updated.editor.body.Line()
 	updated = updated.handleBodyTextareaClick(
 		press(0, updated.requestPaneLineLayout(updated.currentLayout()).editorContentY+30),
 	)
-	assert.Equal(t, before, updated.bodyTextarea.Line())
+	assert.Equal(t, before, updated.editor.body.Line())
 	updated = updated.handleBodyTextareaClick(press(0, y))
-	assert.Equal(t, before, updated.bodyTextarea.Line())
+	assert.Equal(t, before, updated.editor.body.Line())
 }
 
 func TestPositionBodyCursorAtDisplayLineEdgeCases(t *testing.T) {
 	m := editorTestModel(t, nil)
 	ta := textarea.New()
-	m.bodyTextarea = ta
+	m.editor.body = ta
 
-	m.bodyTextarea.SetWidth(10)
-	m.bodyTextarea.SetValue("short\n" + strings.Repeat("x", 40))
+	m.editor.body.SetWidth(10)
+	m.editor.body.SetValue("short\n" + strings.Repeat("x", 40))
 	assert.False(t, m.positionBodyCursorAtDisplayLine(0, 0), "wrapped line fails closed")
 
-	m.bodyTextarea.SetWidth(60)
-	m.bodyTextarea.SetValue("alpha\nbeta")
+	m.editor.body.SetWidth(60)
+	m.editor.body.SetValue("alpha\nbeta")
 	assert.False(t, m.positionBodyCursorAtDisplayLine(9, 0), "line past end is not found")
 	assert.True(t, m.positionBodyCursorAtDisplayLine(0, 2))
-	assert.Equal(t, 0, m.bodyTextarea.Line())
+	assert.Equal(t, 0, m.editor.body.Line())
 }
 
 func TestNavigateBodyToLogicalLine(t *testing.T) {
 	m := editorTestModel(t, nil)
-	m.bodyTextarea = textarea.New()
-	m.bodyTextarea.SetWidth(60)
-	m.bodyTextarea.SetValue("a\nb\nc\nd")
+	m.editor.body = textarea.New()
+	m.editor.body.SetWidth(60)
+	m.editor.body.SetValue("a\nb\nc\nd")
 
 	m.navigateBodyToLogicalLine(2)
-	assert.Equal(t, 2, m.bodyTextarea.Line())
+	assert.Equal(t, 2, m.editor.body.Line())
 
 	m.navigateBodyToLogicalLine(0)
-	assert.Equal(t, 0, m.bodyTextarea.Line())
+	assert.Equal(t, 0, m.editor.body.Line())
 
 	m.navigateBodyToLogicalLine(3)
-	assert.Equal(t, 3, m.bodyTextarea.Line())
+	assert.Equal(t, 3, m.editor.body.Line())
 }
 
 func TestBodyTextareaTextLeftIsPastGutter(t *testing.T) {
@@ -286,16 +286,16 @@ func TestBodyTextareaTextLeftIsPastGutter(t *testing.T) {
 
 func TestURLClickCollapsesSelection(t *testing.T) {
 	m := editorTestModel(t, nil)
-	m.activeField = urlField
-	m.urlInput.SetValue("https://example.com")
-	m.urlSelection.SelectRange(0, 5)
-	require.True(t, m.urlSelection.Active())
+	m.editor.field = urlField
+	m.editor.url.SetValue("https://example.com")
+	m.editor.urlSelection.SelectRange(0, 5)
+	require.True(t, m.editor.urlSelection.Active())
 
 	updated, _ := m.handleURLLineClick(press(999, 5))
 	got, ok := updated.(Model)
 	require.True(t, ok)
-	assert.False(t, got.urlSelection.Active(), "a click drops the old selection")
-	assert.Equal(t, len([]rune("https://example.com")), got.urlSelection.Cursor)
+	assert.False(t, got.editor.urlSelection.Active(), "a click drops the old selection")
+	assert.Equal(t, len([]rune("https://example.com")), got.editor.urlSelection.Cursor)
 }
 
 func shiftPress(x, y int) tea.MouseMsg {
@@ -311,38 +311,38 @@ func TestShiftClickExtendsURLSelection(t *testing.T) {
 
 	updated, _ := m.handleURLLineClick(press(x, y))
 	m = requireModel(t, updated)
-	require.Equal(t, urlField, m.activeField)
-	start := m.urlInput.Position()
+	require.Equal(t, urlField, m.editor.field)
+	start := m.editor.url.Position()
 	m.lastTextClickSource = "" // the next click must not count as a double click
 
 	updated, _ = m.Update(shiftPress(x+8, y))
 	m = requireModel(t, updated)
-	assert.True(t, m.urlSelection.Active(), "shift+click selects from the old cursor")
-	assert.Equal(t, start, m.urlSelection.Anchor)
-	assert.Equal(t, start+8, m.urlSelection.Cursor)
+	assert.True(t, m.editor.urlSelection.Active(), "shift+click selects from the old cursor")
+	assert.Equal(t, start, m.editor.urlSelection.Anchor)
+	assert.Equal(t, start+8, m.editor.urlSelection.Cursor)
 
 	// A second shift+click moves only the cursor end; the anchor stays.
 	updated, _ = m.Update(shiftPress(x+3, y))
 	m = requireModel(t, updated)
-	assert.Equal(t, start, m.urlSelection.Anchor)
-	assert.Equal(t, start+3, m.urlSelection.Cursor)
+	assert.Equal(t, start, m.editor.urlSelection.Anchor)
+	assert.Equal(t, start+3, m.editor.urlSelection.Cursor)
 
 	// A plain click collapses it again.
 	updated, _ = m.Update(press(x, y))
 	m = requireModel(t, updated)
-	assert.False(t, m.urlSelection.Active())
+	assert.False(t, m.editor.urlSelection.Active())
 }
 
 func TestShiftClickOutsideEditedTextIsIgnored(t *testing.T) {
 	m := editorTestModel(t, nil)
 	x, y, ok := m.RequestURLLineClickPos()
 	require.True(t, ok)
-	m.activeField = noneField
+	m.editor.field = noneField
 
 	updated, cmd := m.Update(shiftPress(x, y))
 	got := requireModel(t, updated)
 	assert.Nil(t, cmd)
-	assert.Equal(t, noneField, got.activeField, "shift+click must not start editing")
+	assert.Equal(t, noneField, got.editor.field, "shift+click must not start editing")
 }
 
 func TestShiftClickExtendsBodySelection(t *testing.T) {
@@ -351,20 +351,20 @@ func TestShiftClickExtendsBodySelection(t *testing.T) {
 	layout := m.currentLayout()
 	ll := m.requestPaneLineLayout(layout)
 	left := m.bodyTextareaTextLeft(layout)
-	m.bodyTextarea.SetCursor(0)
-	m.bodySelection.Collapse(0)
+	m.editor.body.SetCursor(0)
+	m.editor.bodySelection.Collapse(0)
 
 	updated, _ := m.Update(shiftPress(left+5, ll.editorContentY))
 	m = requireModel(t, updated)
-	assert.True(t, m.bodySelection.Active())
-	assert.Equal(t, 0, m.bodySelection.Anchor)
-	assert.Equal(t, 5, m.bodySelection.Cursor)
+	assert.True(t, m.editor.bodySelection.Active())
+	assert.Equal(t, 0, m.editor.bodySelection.Anchor)
+	assert.Equal(t, 5, m.editor.bodySelection.Cursor)
 }
 
 func TestShiftClickExtendsHeaderAndAuthSelection(t *testing.T) {
 	m := editorTestModel(t, nil)
 	m = m.WithHeaderPairEdit("Authorization", "")
-	m.activeField = headersField
+	m.editor.field = headersField
 	layout := m.currentLayout()
 	ll := m.requestPaneLineLayout(layout)
 	left := layout.requestContentRect().left
@@ -384,13 +384,13 @@ func TestShiftClickExtendsHeaderAndAuthSelection(t *testing.T) {
 	a := editorTestModel(t, nil).WithAuthFieldEdit("bearer", 1, "secrettoken")
 	layout = a.currentLayout()
 	ll = a.requestPaneLineLayout(layout)
-	a.authEditor.tokenInput.SetCursor(0)
-	a.authEditor.tokenSelection.Collapse(0)
+	a.editor.auth.tokenInput.SetCursor(0)
+	a.editor.auth.tokenSelection.Collapse(0)
 	x := authRowTextLeft(layout.requestContentRect().left, authRowToken) + 4
 	updated, _ = a.Update(shiftPress(x, ll.editorContentY+3+1))
 	a = requireModel(t, updated)
-	assert.Equal(t, 0, a.authEditor.tokenSelection.Anchor)
-	assert.Equal(t, 4, a.authEditor.tokenSelection.Cursor)
+	assert.Equal(t, 0, a.editor.auth.tokenSelection.Anchor)
+	assert.Equal(t, 4, a.editor.auth.tokenSelection.Cursor)
 }
 
 func TestShiftClickBodyMultiline(t *testing.T) {
@@ -403,7 +403,7 @@ func TestShiftClickBodyMultiline(t *testing.T) {
 
 	updated, _ := m.Update(shiftPress(left+5, ll.editorContentY+1))
 	m = requireModel(t, updated)
-	assert.True(t, m.bodySelection.Active())
+	assert.True(t, m.editor.bodySelection.Active())
 }
 
 // A wrapped row above the click used to make body clicks fail closed, so
@@ -415,21 +415,21 @@ func TestBodyClickHonoursWrappedRows(t *testing.T) {
 	layout := m.currentLayout()
 	ll := m.requestPaneLineLayout(layout)
 	left := m.bodyTextareaTextLeft(layout)
-	require.Equal(t, 0, strings.Index(m.bodyTextarea.View(), "┃")) // sanity: view rendered
+	require.Equal(t, 0, strings.Index(m.editor.body.View(), "┃")) // sanity: view rendered
 
-	rows := len(wrapRunes([]rune(strings.Repeat("w", 200)), m.bodyTextarea.Width()))
+	rows := len(wrapRunes([]rune(strings.Repeat("w", 200)), m.editor.body.Width()))
 	require.Greater(t, rows, 1, "the first line must wrap")
 
 	// Plain click on "second line" (the row after the wrapped line).
 	updated, _ := m.Update(press(left+3, ll.editorContentY+rows))
 	got := requireModel(t, updated)
-	assert.Equal(t, 201+3, textedit.Area(&got.bodyTextarea).Cursor())
+	assert.Equal(t, 201+3, textedit.Area(&got.editor.body).Cursor())
 
 	// Shift+click on the third line extends from there.
 	updated, _ = got.Update(shiftPress(left+5, ll.editorContentY+rows+1))
 	got = requireModel(t, updated)
-	assert.Equal(t, 201+3, got.bodySelection.Anchor)
-	assert.Equal(t, 201+17+5, got.bodySelection.Cursor)
+	assert.Equal(t, 201+3, got.editor.bodySelection.Anchor)
+	assert.Equal(t, 201+17+5, got.editor.bodySelection.Cursor)
 }
 
 func dragTo(x, y int) tea.MouseMsg {
@@ -444,14 +444,14 @@ func TestDragSelectsInURLAndBody(t *testing.T) {
 	require.True(t, ok)
 	updated, _ := m.Update(press(x, y))
 	m = requireModel(t, updated)
-	start := m.urlInput.Position()
+	start := m.editor.url.Position()
 	m.lastTextClickSource = ""
 	for _, dx := range []int{2, 5, 9} {
 		updated, _ = m.Update(dragTo(x+dx, y))
 		m = requireModel(t, updated)
 	}
-	assert.Equal(t, start, m.urlSelection.Anchor)
-	assert.Equal(t, start+9, m.urlSelection.Cursor)
+	assert.Equal(t, start, m.editor.urlSelection.Anchor)
+	assert.Equal(t, start+9, m.editor.urlSelection.Cursor)
 
 	req := &domain.Request{ID: "r", Method: "POST", URL: "u", Body: "hello world\nsecond"}
 	b := editorTestModel(t, req)
@@ -463,8 +463,8 @@ func TestDragSelectsInURLAndBody(t *testing.T) {
 	b = requireModel(t, updated)
 	updated, _ = b.Update(dragTo(left+4, ll.editorContentY+1))
 	b = requireModel(t, updated)
-	assert.Equal(t, 1, b.bodySelection.Anchor)
-	assert.Equal(t, 12+4, b.bodySelection.Cursor)
+	assert.Equal(t, 1, b.editor.bodySelection.Anchor)
+	assert.Equal(t, 12+4, b.editor.bodySelection.Cursor)
 }
 
 // Mouse reports that lose their escape byte must not be typed into the body.
@@ -488,7 +488,7 @@ func TestStrayMouseReportPiecesDoNotReplaceSelection(t *testing.T) {
 	m := editorTestModel(t, &domain.Request{ID: "r", Method: "POST", URL: "u", Body: "hello world"})
 	m.now = func() time.Time { return now }
 	m = m.WithActiveField(bodyField).WithBodyEdit()
-	m.bodySelection.SelectRange(0, 5)
+	m.editor.bodySelection.SelectRange(0, 5)
 
 	updated, _ := m.Update(dragTo(1, 1))
 	m = requireModel(t, updated)

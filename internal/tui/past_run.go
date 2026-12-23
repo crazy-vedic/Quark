@@ -41,7 +41,7 @@ func snapshotRequest(ex *domain.Execution) (*domain.Request, error) {
 // request pane should show it. ok is false while the saved request is shown:
 // on the newest run, or while a field is being edited.
 func (m Model) pastRunRequest() (req *domain.Request, ok bool) {
-	if m.activeRequest == nil || m.activeField != noneField || !m.response.viewingHistory() {
+	if m.activeRequest == nil || m.editor.field != noneField || !m.response.viewingHistory() {
 		return nil, false
 	}
 	ex := m.selectedExecution()

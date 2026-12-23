@@ -66,7 +66,7 @@ func TestPastRun_EditingReturnsToTheSavedRequest(t *testing.T) {
 	m = m.beginBodyEdit()
 
 	assert.Zero(t, m.response.execCursor)
-	assert.Equal(t, "saved body", m.bodyTextarea.Value())
+	assert.Equal(t, "saved body", m.editor.body.Value())
 }
 
 func TestPastRun_UnreadableSnapshotShowsTheSavedRequest(t *testing.T) {

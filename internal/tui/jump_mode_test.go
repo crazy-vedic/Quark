@@ -127,7 +127,7 @@ func TestJumpModeURLLabelStartsURLEdit(t *testing.T) {
 	m = pressRune(t, m, rune(label[0]))
 	assert.Equal(t, normalMode, m.Mode())
 	assert.Equal(t, requestPane, m.Focus())
-	assert.Equal(t, urlField, m.activeField)
+	assert.Equal(t, urlField, m.editor.field)
 }
 
 func TestJumpModeResponseTabLabelSelectsTab(t *testing.T) {
