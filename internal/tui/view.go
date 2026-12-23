@@ -331,100 +331,6 @@ func (m Model) viewSinglePane() string {
 	return out
 }
 
-// --- Sidebar ---
-
-func (m Model) viewSidebar(w, h int) string {
-	border := m.styles.inactiveBorder
-	if m.focus == sidebarPane {
-		border = m.styles.activeBorder
-	}
-
-	var sb strings.Builder
-	sb.WriteString(m.styles.titleStyle.Render("Collections"))
-	sb.WriteString("\n")
-
-	rows, start, end := m.sidebarListWindow()
-	if start > 0 {
-		sb.WriteString(m.styles.mutedStyle.Render("  ↑ more above"))
-		sb.WriteString("\n")
-	}
-	for i := start; i < end; i++ {
-		row := rows[i]
-		switch row.kind {
-		case sidebarCollectionRow:
-			colID, colName := m.sidebar.collection(row.colIndex)
-			indent := strings.Repeat("  ", row.depth)
-			branch := ""
-			if row.depth > 0 {
-				branch = "└─ "
-			}
-			cursor := indent + "  "
-			if row.colIndex == m.sidebar.colCursor && m.sidebar.reqCursor == -1 &&
-				m.focus == sidebarPane {
-				cursor = indent + "▸ "
-			}
-			expanded := m.sidebar.expanded[colID]
-			icon := "▶ "
-			if expanded {
-				icon = "▼ "
-			}
-			innerW := max(1, w-2)
-			name := truncate(colName, innerW-4)
-			line := cursor + branch + icon + name
-			if row.colIndex == m.sidebar.colCursor && m.sidebar.reqCursor == -1 {
-				line = lipgloss.NewStyle().Foreground(m.styles.accent).Bold(true).Render(line)
-			} else {
-				line = lipgloss.NewStyle().Foreground(m.styles.foreground).Render(line)
-			}
-			sb.WriteString(line)
-			sb.WriteString("\n")
-		case sidebarRequestRow:
-			colID, _ := m.sidebar.collection(row.colIndex)
-			req := m.sidebar.collectionRequests[colID][row.reqIndex]
-			isSelected := row.colIndex == m.sidebar.colCursor && row.reqIndex == m.sidebar.reqCursor
-			cursor := strings.Repeat("  ", row.depth) + "  "
-			if isSelected {
-				cursor = strings.Repeat("  ", row.depth) + "▸ "
-			}
-			innerW := max(1, w-2)
-			badge := m.methodBadge(req.Method)
-			nameWidth := innerW - lipgloss.Width(cursor) - lipgloss.Width(badge) - 1
-			label := req.Name
-			if req.Disabled {
-				label += " (off)"
-			}
-			line := cursor + badge + " " + truncate(label, nameWidth)
-			switch {
-			case isSelected && req.Disabled:
-				line = lipgloss.NewStyle().Foreground(m.styles.info).Faint(true).Render(line)
-			case isSelected:
-				line = lipgloss.NewStyle().Foreground(m.styles.info).Render(line)
-			case req.Disabled:
-				line = m.styles.mutedStyle.Faint(true).Render(line)
-			default:
-				line = m.styles.mutedStyle.Render(line)
-			}
-			sb.WriteString(line)
-			sb.WriteString("\n")
-		}
-	}
-	if end < len(rows) {
-		sb.WriteString(m.styles.mutedStyle.Render("  ↓ more below"))
-		sb.WriteString("\n")
-	}
-
-	if len(m.sidebar.collections) == 0 {
-		addCollection := m.renderHintKeys([]string{"sidebar_add"}, false)
-		sb.WriteString("\n")
-		sb.WriteString(m.styles.mutedStyle.Render(
-			"  No collections.\n  Press " + addCollection + " to add.",
-		))
-	}
-
-	inner := sb.String()
-	return border.Width(w).Height(h).MaxHeight(h + 2).Render(inner)
-}
-
 // --- Request pane ---
 
 const requestSendButtonLabel = "[ Send ]"
@@ -1989,7 +1895,7 @@ func (m Model) viewSearchModal() string {
 				if i == selectedRow {
 					cursor = "▸ "
 				}
-				prefix := cursor + m.methodBadge(hit.Request.Method) + " "
+				prefix := cursor + m.styles.methodBadge(hit.Request.Method) + " "
 				line := prefix + m.renderSearchHit(
 					hit,
 					query,
@@ -2599,21 +2505,6 @@ func helpActionLabel(action string) string {
 		return label
 	}
 	return strings.ReplaceAll(action, "_", " ")
-}
-
-func (m Model) methodBadge(method string) string {
-	color := m.styles.mutedStyle
-	switch method {
-	case "GET":
-		color = lipgloss.NewStyle().Foreground(m.styles.get)
-	case "POST":
-		color = lipgloss.NewStyle().Foreground(m.styles.post)
-	case "PUT", "PATCH":
-		color = lipgloss.NewStyle().Foreground(m.styles.put)
-	case "DELETE":
-		color = lipgloss.NewStyle().Foreground(m.styles.delete)
-	}
-	return color.Render(method)
 }
 
 // lineVisualRows returns how many terminal rows one logical line occupies when

@@ -288,6 +288,15 @@ func (s sidebarState) collapseSubtree(collectionID string) {
 	}
 }
 
+// window returns every row, and the range [start, end) of them that is on screen
+// when visible rows fit.
+func (s sidebarState) window(visible int) (rows []sidebarRow, start, end int) {
+	rows, _ = s.buildRows()
+	start = min(s.offset, max(0, len(rows)-visible))
+	end = min(len(rows), start+visible)
+	return rows, start, end
+}
+
 // rowFromCursor returns the visible row delta rows away from the cursor. ok is
 // false when that is past either end of the tree.
 func (s sidebarState) rowFromCursor(delta int) (row sidebarRow, ok bool) {
