@@ -26,10 +26,11 @@ type pasteTarget struct {
 	auth       int // -1 when not editing; else the auth field cursor
 	env        int // -1 when not editing; else 2*var + 1 if the value input has focus
 	viewerFind bool
+	viewerJQ   bool
 	help       bool
 	prompt     promptType
 	clientCert bool
-	widgets    uint32 // one bit per text widget that has focus; see focusedWidgets
+	widgets    uint64 // one bit per text widget that has focus; see focusedWidgets
 }
 
 // TextWidget is the focus surface of a text input or text area in Model.
@@ -50,10 +51,12 @@ type namedWidget struct {
 // from. A widget missing here gets no focus bit, so focus moving into it would
 // not change the paste target. The guard tests in paste_routing_test.go check
 // this list against Model by reflection. The array length is bounded to 32
-// below, because each widget uses one bit of the uint32 mask.
+// below, because each widget uses one bit of the uint64 mask.
 var textWidgets = [...]namedWidget{
 	{"urlInput", func(m *Model) TextWidget { return &m.urlInput }},
+	{"methodInput", func(m *Model) TextWidget { return &m.methodInput }},
 	{"viewerFind", func(m *Model) TextWidget { return &m.viewerFind }},
+	{"viewerFilter.input", func(m *Model) TextWidget { return &m.viewerFilter.input }},
 	{"searchInput", func(m *Model) TextWidget { return &m.searchInput }},
 	{"importInput", func(m *Model) TextWidget { return &m.importInput }},
 	{"importName", func(m *Model) TextWidget { return &m.importName }},
@@ -78,20 +81,41 @@ var textWidgets = [...]namedWidget{
 	{"authEditor.apiKeyValueInput", func(m *Model) TextWidget {
 		return &m.authEditor.apiKeyValueInput
 	}},
+	{"extract.varInput", func(m *Model) TextWidget { return &m.extract.varInput }},
+	{"extract.srcInput", func(m *Model) TextWidget { return &m.extract.srcInput }},
+	{"authEditor.authURLInput", func(m *Model) TextWidget { return &m.authEditor.authURLInput }},
+	{"authEditor.tokenURLInput", func(m *Model) TextWidget { return &m.authEditor.tokenURLInput }},
+	{"authEditor.clientIDInput", func(m *Model) TextWidget { return &m.authEditor.clientIDInput }},
+	{"authEditor.clientSecretInput", func(m *Model) TextWidget {
+		return &m.authEditor.clientSecretInput
+	}},
+	{"authEditor.scopeInput", func(m *Model) TextWidget { return &m.authEditor.scopeInput }},
+	{"assert.input", func(m *Model) TextWidget { return &m.assert.input }},
+	{"scripts.area", func(m *Model) TextWidget { return &m.scripts.area }},
+	{"optionsEditor.timeoutInput", func(m *Model) TextWidget {
+		return &m.optionsEditor.timeoutInput
+	}},
+	{"optionsEditor.maxRedirectsInput", func(m *Model) TextWidget {
+		return &m.optionsEditor.maxRedirectsInput
+	}},
+	{"optionsEditor.proxyInput", func(m *Model) TextWidget {
+		return &m.optionsEditor.proxyInput
+	}},
 	{"envEditor.editKey", func(m *Model) TextWidget { return &m.envEditor.editKey }},
 	{"envEditor.editVal", func(m *Model) TextWidget { return &m.envEditor.editVal }},
+	{"ws.input", func(m *Model) TextWidget { return &m.ws.input }},
 }
 
-// The mask has 32 bits; a longer list would silently lose widgets.
-var _ [32 - len(textWidgets)]struct{}
+// The mask has 64 bits; a longer list would silently lose widgets.
+var _ [64 - len(textWidgets)]struct{}
 
 // focusedWidgets returns a bit for each text widget in textWidgets that has
 // focus. Bit i is set when textWidgets[i] is focused.
-func focusedWidgets(m Model) uint32 {
-	var bits uint32
+func focusedWidgets(m Model) uint64 {
+	var bits uint64
 	for i, w := range textWidgets {
 		if w.get(&m).Focused() {
-			bits |= 1 << i
+			bits |= uint64(1) << i
 		}
 	}
 	return bits
@@ -107,6 +131,7 @@ func (m Model) pasteTargetOf() pasteTarget {
 		auth:       -1,
 		env:        -1,
 		viewerFind: m.viewerFindOpen,
+		viewerJQ:   m.viewerFilter.open,
 		help:       m.helpSearch,
 		prompt:     m.promptMode,
 		clientCert: m.clientCertEditing,

@@ -57,6 +57,12 @@ type CollectionWriter interface {
 	DeleteCollection(ctx context.Context, id string) error
 }
 
+// CollectionDefaultsWriter replaces the auth and headers that a collection's
+// requests inherit. The argument carries only AuthType, AuthConfig and Headers.
+type CollectionDefaultsWriter interface {
+	SetCollectionDefaults(ctx context.Context, id string, c *domain.Collection) error
+}
+
 // EnvironmentReader is the read interface for environment storage.
 type EnvironmentReader interface {
 	// GetEnvironment returns the environment with the given ID.
@@ -106,10 +112,18 @@ type ActiveEnvironmentStore interface {
 
 // ExecutionReader is the read interface for persisted request history.
 type ExecutionReader interface {
-	// ListExecutionsByRequest returns executions for a request ordered by
-	// completed_at DESC, started_at DESC, id DESC.
+	// ListExecutionsByRequest returns at most limit executions for a request
+	// ordered by completed_at DESC, started_at DESC, id DESC. A limit of zero
+	// or less means no limit. Bodies are not loaded (BodyOmitted is set).
 	// Returns nil, nil when no executions exist for the request.
-	ListExecutionsByRequest(ctx context.Context, requestID string) ([]*domain.Execution, error)
+	ListExecutionsByRequest(
+		ctx context.Context,
+		requestID string,
+		limit int,
+	) ([]*domain.Execution, error)
+	// GetExecution returns one execution with its stored response body.
+	// Returns ErrNotFound when no execution has the ID.
+	GetExecution(ctx context.Context, id string) (*domain.Execution, error)
 }
 
 // ExecutionWriter is the mutation interface for persisted request history.
