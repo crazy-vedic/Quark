@@ -2934,29 +2934,8 @@ func (m Model) viewCollectionPromptModal() string {
 	case promptDeleteTiny:
 		// Tiny confirmation: repeat the request-delete key without text input.
 		name := m.prompt.targetID
-		if m.prompt.targetCollectionID == "" {
-			for _, col := range m.sidebar.collections {
-				if col != nil && col.ID == m.prompt.targetID {
-					name = col.Name
-					break
-				}
-			}
-			if name == m.prompt.targetID {
-				if col := m.sidebar.selectedCollection(); col != nil {
-					name = col.Name
-				}
-			}
-		}
 		var sb strings.Builder
-		title := "Delete Collection"
-		confirmAction := "sidebar_delete"
-		confirmLabel := helpLabelConfirm
-		if m.prompt.targetCollectionID != "" {
-			title = "Delete Request"
-			confirmAction = "request_delete"
-			confirmLabel = "continue"
-		}
-		sb.WriteString(m.styles.titleStyle.Render(title) + "\n\n")
+		sb.WriteString(m.styles.titleStyle.Render("Delete Request") + "\n\n")
 		sb.WriteString("Delete " + lipgloss.NewStyle().Bold(true).Render(name) + "?\n\n")
 		sb.WriteString(
 			m.styles.errorStyle.Render("This deletion is permanent and irreversible.") + "\n\n",
@@ -2965,7 +2944,7 @@ func (m Model) viewCollectionPromptModal() string {
 			sb.WriteString(m.styles.errorStyle.Render("✗ "+m.statusErr) + "\n\n")
 		}
 		sb.WriteString(m.styles.mutedStyle.Render(m.renderHints([]hintItem{
-			{Label: confirmLabel, Actions: []string{confirmAction}},
+			{Label: "continue", Actions: []string{"request_delete"}},
 			{Label: helpLabelCancel, Actions: []string{keybindings.ActionImportCancel}},
 		})))
 		box := lipgloss.NewStyle().

@@ -136,7 +136,7 @@ Quark checks for updates automatically and displays a notification in the TUI st
 
 ```bash
 quark version                 # Show current version
-quark update check            # Check for updates explicitly
+quark update --check          # Check for updates explicitly
 ```
 
 Update installation depends on your installation method:

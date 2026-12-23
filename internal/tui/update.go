@@ -1325,18 +1325,22 @@ func (m Model) applyScheduledRunBackgroundResult(
 	msg scheduledRunBackgroundResultMsg,
 ) (Model, tea.Cmd) {
 	m = m.statusScheduledRunResult(msg)
-	if m.activeRequest == nil {
-		return m, nil
-	}
+	var historyCmd tea.Cmd
 	for _, sent := range msg.sent {
-		if sent.requestID != m.activeRequest.ID || sent.result == nil {
+		if sent.result == nil {
+			continue
+		}
+		shown := m.activeRequest != nil && sent.requestID == m.activeRequest.ID
+		if !shown || historyCmd != nil {
+			// Nothing displays this result, so drop its temp file now.
+			_ = sent.result.Cleanup()
 			continue
 		}
 		m.response = m.response.setResult(sent.result)
 		m.response.execCursor = 0
-		return m, loadExecutionHistoryCmd(m.ctx, m.executionReader, sent.requestID)
+		historyCmd = loadExecutionHistoryCmd(m.ctx, m.executionReader, sent.requestID)
 	}
-	return m, nil
+	return m, historyCmd
 }
 
 func (m Model) statusScheduledRunResult(msg scheduledRunBackgroundResultMsg) Model {
@@ -2612,28 +2616,21 @@ func (m Model) tinyDeletePlaceholder() string {
 
 // handleCollectionPromptKey handles key input in the collection prompt overlay.
 func (m Model) handleCollectionPromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	// Tiny prompts confirm the action by requiring the same delete key again.
+	// The tiny prompt deletes a request once the same delete key is pressed
+	// again. A scratch request has an empty targetCollectionID.
 	if m.prompt.mode == promptDeleteTiny && msg.String() == m.cfg.Keybindings.RequestDelete {
-		if m.prompt.targetCollectionID != "" {
-			if m.writer == nil {
-				m = m.status("error", "Request writer not available")
-				m = m.closeCollectionPrompt()
-				return m, nil
-			}
-			return m, wrapPromptSuccess(deleteRequestCmd(
-				m.ctx,
-				m.writer,
-				m.prompt.targetID,
-				m.prompt.targetCollectionID,
-				m.reader,
-			))
-		}
-		if m.colWriter == nil {
-			m = m.status("error", "Collection writer not available")
+		if m.writer == nil {
+			m = m.status("error", "Request writer not available")
 			m = m.closeCollectionPrompt()
 			return m, nil
 		}
-		return m, deleteCollectionCmd(m.ctx, m.colWriter, m.prompt.targetID)
+		return m, wrapPromptSuccess(deleteRequestCmd(
+			m.ctx,
+			m.writer,
+			m.prompt.targetID,
+			m.prompt.targetCollectionID,
+			m.reader,
+		))
 	}
 
 	if action, ok := m.resolver.Resolve(

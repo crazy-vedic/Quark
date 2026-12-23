@@ -34,6 +34,8 @@ func newVersionCmd() *cobra.Command {
 				source = updates.NewAptSource("quark")
 			case updates.ChannelWinget:
 				source = updates.NewWingetSource("Quark.Quark")
+			case updates.ChannelNpm:
+				source = updates.NewNpmSource("@quark-client/quark")
 			case updates.ChannelBinary:
 				source = updates.NewGitHubSource("crazy-vedic/quark")
 			default:
@@ -103,6 +105,10 @@ func newUpdateCmd() *cobra.Command {
 			targetVersion := ""
 			if len(args) > 0 {
 				targetVersion = args[0]
+				if _, err := updates.CompareVersions(targetVersion, targetVersion); err != nil {
+					return fmt.Errorf(
+						"%w (to look for updates, run: quark update --check)", err)
+				}
 				// Normalize version format (add v prefix if missing)
 				if !strings.HasPrefix(targetVersion, "v") {
 					targetVersion = "v" + targetVersion
@@ -163,6 +169,20 @@ func newUpdateCmd() *cobra.Command {
 					}
 					return nil
 
+				case updates.ChannelNpm:
+					source := updates.NewNpmSource("@quark-client/quark")
+					available, latest, err := source.IsUpdateAvailable(ctx, Version)
+					switch {
+					case err != nil:
+						fmt.Fprintf(cmd.OutOrStderr(), "Could not check for updates: %v\n", err)
+					case available:
+						fmt.Fprintf(cmd.OutOrStderr(), "Update available: %s\n", latest)
+						fmt.Fprintf(cmd.OutOrStderr(), "Command: %s\n", source.UpgradeCommand())
+					default:
+						fmt.Fprintf(cmd.OutOrStderr(), "Already up to date\n")
+					}
+					return nil
+
 				case updates.ChannelBinary:
 					// For binary, show what self-update would do
 					source := updates.NewGitHubSource("crazy-vedic/quark")
@@ -196,6 +216,9 @@ func newUpdateCmd() *cobra.Command {
 					wingetSource := updates.NewWingetSource("Quark.Quark")
 					upgrade := wingetSource.UpgradeCommand()
 					fmt.Fprintf(cmd.OutOrStderr(), "To upgrade: %s\n", upgrade)
+				case updates.ChannelNpm:
+					npmSource := updates.NewNpmSource("@quark-client/quark")
+					fmt.Fprintf(cmd.OutOrStderr(), "To upgrade: %s\n", npmSource.UpgradeCommand())
 				}
 
 				return nil
@@ -220,8 +243,7 @@ func newUpdateCmd() *cobra.Command {
 				// Check for latest version
 				available, latestVersion, err := updater.CheckUpdate(ctx)
 				if err != nil {
-					fmt.Fprintf(cmd.OutOrStderr(), "Could not check for updates: %v\n", err)
-					return nil
+					return fmt.Errorf("check for updates: %w", err)
 				}
 
 				if !available {
@@ -251,8 +273,7 @@ func newUpdateCmd() *cobra.Command {
 			fmt.Fprintf(cmd.OutOrStderr(), "Updating from %s to %s...\n", Version, updateToVersion)
 			newVersion, err := updater.Update(ctx, updateToVersion)
 			if err != nil {
-				fmt.Fprintf(cmd.OutOrStderr(), "Update failed: %v\n", err)
-				return nil
+				return fmt.Errorf("update failed: %w", err)
 			}
 
 			fmt.Fprintf(cmd.OutOrStderr(), "Successfully updated to %s\n", newVersion)
