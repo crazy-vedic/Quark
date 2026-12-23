@@ -146,8 +146,8 @@ func TestStartupSelectionLoadsExecutionHistory(t *testing.T) {
 		m = requireModel(t, updated)
 	}
 
-	if len(m.executions) != 1 || m.executions[0].ID != execution.ID {
-		t.Fatalf("startup execution history = %#v, want %q", m.executions, execution.ID)
+	if len(m.response.executions) != 1 || m.response.executions[0].ID != execution.ID {
+		t.Fatalf("startup execution history = %#v, want %q", m.response.executions, execution.ID)
 	}
 }
 

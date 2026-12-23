@@ -310,9 +310,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.activeRequest == nil || msg.requestID != m.activeRequest.ID {
 			return m, nil
 		}
-		m.executions = msg.executions
-		m.execCursor = 0
-		m.historyMarks = pruneHistoryMarks(m.historyMarks, msg.executions)
+		m.response = m.response.setExecutions(msg.executions)
 		return m, nil
 
 	case historyDiffLoadedMsg:
@@ -325,12 +323,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.activeRequest == nil || msg.execution == nil || msg.requestID != m.activeRequest.ID {
 			return m, nil
 		}
-		for i, ex := range m.executions {
-			if ex.ID == msg.execution.ID {
-				m.executions[i] = msg.execution
-				break
-			}
-		}
+		m.response.replaceExecution(msg.execution)
 		return m, nil
 
 	case tea.KeyMsg:
@@ -707,8 +700,8 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.focus == responsePane &&
 		(msg.Type == tea.KeyUp || msg.Type == tea.KeyDown || msg.Type == tea.KeyPgUp || msg.Type == tea.KeyPgDown) {
-		m.responseText.SetDebugLog(m.debugLog, "response")
-		m.responseText.SetTiming(m.timing)
+		m.response.text.SetDebugLog(m.debugLog, "response")
+		m.response.text.SetTiming(m.timing)
 		m.setResponseTextContent(timingSpan)
 		textRect := m.responseTextRect(m.currentLayout())
 		width := max(1, textRect.right-textRect.left+1)
@@ -720,7 +713,7 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if msg.Type == tea.KeyPgUp || msg.Type == tea.KeyPgDown {
 			delta *= max(1, height-1)
 		}
-		m.responseText.Scroll(delta, width, height, timingSpan)
+		m.response.text.Scroll(delta, width, height, timingSpan)
 		return m, nil
 	}
 
@@ -913,17 +906,17 @@ func (m Model) handleResponseAction(action string, parent ...*timing.Span) (tea.
 	started := time.Now()
 	defer func() {
 		logDebugTiming(m.debugLog, "handle_response_action", started,
-			fmt.Sprintf("action=%s cursor=%d", action, m.execCursor))
+			fmt.Sprintf("action=%s cursor=%d", action, m.response.execCursor))
 	}()
 	switch action {
 	case "history_next":
-		if m.execCursor < len(m.executions)-1 {
-			m.execCursor++
+		if m.response.execCursor < len(m.response.executions)-1 {
+			m.response.execCursor++
 			return m, m.loadSelectedExecutionBodyCmd()
 		}
 	case "history_prev":
-		if m.execCursor > 0 {
-			m.execCursor--
+		if m.response.execCursor > 0 {
+			m.response.execCursor--
 			return m, m.loadSelectedExecutionBodyCmd()
 		}
 	case "history_mark":
@@ -940,23 +933,15 @@ func (m Model) handleResponseAction(action string, parent ...*timing.Span) (tea.
 		}
 		return m.startRawRequest(req)
 	case actionTabBody:
-		m.responseTab = bodyTab
+		m.response.tab = bodyTab
 	case actionTabHeaders:
-		m.responseTab = headersTab
+		m.response.tab = headersTab
 	case actionTabRaw:
-		m.responseTab = rawTab
+		m.response.tab = rawTab
 	case actionTabNext:
-		if m.responseTab == rawTab {
-			m.responseTab = bodyTab
-		} else {
-			m.responseTab++
-		}
+		m.response.tab = m.response.tab.next()
 	case actionTabPrev:
-		if m.responseTab == bodyTab {
-			m.responseTab = rawTab
-		} else {
-			m.responseTab--
-		}
+		m.response.tab = m.response.tab.prev()
 	}
 	return m, nil
 }
@@ -1369,12 +1354,8 @@ func (m Model) applyScheduledRunBackgroundResult(
 		if sent.requestID != m.activeRequest.ID || sent.result == nil {
 			continue
 		}
-		if m.response != nil {
-			_ = m.response.Cleanup()
-		}
-		m.response = sent.result
-		m.responseTab = bodyTab
-		m.execCursor = 0
+		m.response = m.response.setResult(sent.result)
+		m.response.execCursor = 0
 		return m, loadExecutionHistoryCmd(m.ctx, m.executionReader, sent.requestID)
 	}
 	return m, nil
@@ -2239,11 +2220,7 @@ func (m Model) handleHTTPResponse(msg httpResponseMsg) (tea.Model, tea.Cmd) {
 	m.err = nil
 	m = m.clearStatus()
 	m = m.clearRequestValidationErr(msg.requestID)
-	if m.response != nil {
-		_ = m.response.Cleanup() // release any temp file from previous response
-	}
-	m.response = msg.result
-	m.responseTab = bodyTab
+	m.response = m.response.setResult(msg.result)
 	m.focus = responsePane
 	if msg.result != nil {
 		m = m.responseStatus(msg.result, msg.logs)

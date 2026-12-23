@@ -28,7 +28,7 @@ func newPastRunModel(t *testing.T) Model {
 			StartedAt: time.Now(),
 		}
 	}
-	m.executions = []*domain.Execution{
+	m.response.executions = []*domain.Execution{
 		run("new", `{"method":"PUT","url":"https://newest.example","headers":"{}","body":""}`),
 		run("old", `{"method":"POST","url":"https://old.example",`+
 			`"headers":"{\"X-Run\":\"first\"}","body":"old body"}`),
@@ -44,7 +44,7 @@ func TestPastRun_RequestPaneShowsWhatWasSent(t *testing.T) {
 	assert.Contains(t, view, "saved body")
 	assert.NotContains(t, view, "read-only")
 
-	m.execCursor = 1
+	m.response.execCursor = 1
 	view = stripANSI(m.viewRequestPane(100, 30))
 	for _, want := range []string{
 		"POST", "https://old.example", "X-Run: first", "old body", "Run 2/2", "read-only",
@@ -55,24 +55,24 @@ func TestPastRun_RequestPaneShowsWhatWasSent(t *testing.T) {
 	assert.Contains(t, m.viewerRequestContent(), "old body")
 	assert.Equal(t, "saved body", m.activeRequest.Body, "the saved request is untouched")
 
-	m.execCursor = 0
+	m.response.execCursor = 0
 	assert.Contains(t, stripANSI(m.viewRequestPane(100, 30)), "saved body")
 }
 
 func TestPastRun_EditingReturnsToTheSavedRequest(t *testing.T) {
 	m := newPastRunModel(t)
-	m.execCursor = 1
+	m.response.execCursor = 1
 
 	m = m.beginBodyEdit()
 
-	assert.Zero(t, m.execCursor)
+	assert.Zero(t, m.response.execCursor)
 	assert.Equal(t, "saved body", m.bodyTextarea.Value())
 }
 
 func TestPastRun_UnreadableSnapshotShowsTheSavedRequest(t *testing.T) {
 	m := newPastRunModel(t)
-	m.executions[1].RequestSnapshot = "not json"
-	m.execCursor = 1
+	m.response.executions[1].RequestSnapshot = "not json"
+	m.response.execCursor = 1
 
 	view := stripANSI(m.viewRequestPane(100, 30))
 

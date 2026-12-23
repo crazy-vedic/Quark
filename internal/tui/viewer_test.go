@@ -264,11 +264,11 @@ func TestViewerResponseContent(t *testing.T) {
 	assert.Empty(t, copied)
 
 	m = m.WithResponse(&exec.ExecuteResult{Body: []byte("inline body")})
-	m.responseTab = bodyTab
+	m.response.tab = bodyTab
 	_, copied = m.viewerResponseContent()
 	assert.Equal(t, "inline body", copied)
 
-	m.responseTab = headersTab
+	m.response.tab = headersTab
 	_, copied = m.viewerResponseContent()
 	assert.NotContains(t, copied, "inline body")
 
@@ -276,7 +276,7 @@ func TestViewerResponseContent(t *testing.T) {
 	path := filepath.Join(dir, "resp.txt")
 	require.NoError(t, os.WriteFile(path, []byte("from file"), 0o600))
 	m = m.WithResponse(&exec.ExecuteResult{TempPath: path})
-	m.responseTab = rawTab
+	m.response.tab = rawTab
 	_, copied = m.viewerResponseContent()
 	assert.Equal(t, "from file", copied)
 

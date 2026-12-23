@@ -477,7 +477,7 @@ func (m Model) viewPairFieldPreview(w int) string {
 // loadingLine is the request pane's in-flight indicator, or "" when idle.
 func (m Model) loadingLine() string {
 	switch {
-	case m.loading && m.streaming:
+	case m.loading && m.response.streaming:
 		return m.styles.warnStyle.Render("  ⟳ Streaming events…  [Esc] stop")
 	case m.loading:
 		return m.styles.warnStyle.Render("  ⟳ Sending…  [Esc] cancel")
@@ -924,8 +924,18 @@ func (m Model) viewResponsePane(w, h int) string {
 	defer timingSpan.Done()
 	started := time.Now()
 	defer func() {
-		logDebugTiming(m.debugLog, "view_response_pane", started,
-			fmt.Sprintf("width=%d height=%d tab=%d cursor=%d", w, h, m.responseTab, m.execCursor))
+		logDebugTiming(
+			m.debugLog,
+			"view_response_pane",
+			started,
+			fmt.Sprintf(
+				"width=%d height=%d tab=%d cursor=%d",
+				w,
+				h,
+				m.response.tab,
+				m.response.execCursor,
+			),
+		)
 	}()
 	border := m.styles.inactiveBorder
 	if m.focus == responsePane {
@@ -937,7 +947,7 @@ func (m Model) viewResponsePane(w, h int) string {
 	sb.WriteString("\n")
 
 	currentExec := m.selectedExecution()
-	if currentExec == nil && m.response == nil {
+	if currentExec == nil && m.response.result == nil {
 		sendHint := m.renderHintKeys([]string{keybindings.ActionSendRequest}, true)
 		sb.WriteString("\n")
 		msg := "  No response yet — press " + sendHint + " to send."
@@ -950,8 +960,8 @@ func (m Model) viewResponsePane(w, h int) string {
 			m.styles.mutedStyle.Render(
 				fmt.Sprintf(
 					"  Run %d/%d  %s",
-					m.execCursor+1,
-					len(m.executions),
+					m.response.execCursor+1,
+					len(m.response.executions),
 					currentExec.CompletedAt.In(time.Local).Format("2006-01-02 15:04:05"),
 				),
 			),
@@ -995,7 +1005,7 @@ func (m Model) viewResponsePane(w, h int) string {
 		bodyWidth := w - popupWidth - 4
 		if bodyWidth >= 18 {
 			left := lipgloss.NewStyle().Width(bodyWidth).MaxHeight(bodyLines).
-				Render(m.responseText.View(bodyWidth, bodyLines, timingSpan))
+				Render(m.response.text.View(bodyWidth, bodyLines, timingSpan))
 			sb.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, left, "  ", popup))
 			return border.Width(w).
 				Height(h).
@@ -1016,7 +1026,7 @@ func (m Model) viewResponsePane(w, h int) string {
 		}
 	}
 
-	sb.WriteString(m.responseText.View(innerWidth, bodyLines, timingSpan))
+	sb.WriteString(m.response.text.View(innerWidth, bodyLines, timingSpan))
 
 	return border.Width(w).Height(h).MaxHeight(h + 2).Render(clipToRows(sb.String(), innerWidth, h))
 }
@@ -1045,21 +1055,21 @@ func (m Model) responseTextSourceKey() string {
 			"execution:%p:%s:%d:%s:%s",
 			currentExec,
 			currentExec.ID,
-			m.responseTab,
+			m.response.tab,
 			m.theme.Name,
 			m.theme.Variant,
 		)
 	}
-	if m.response != nil {
+	if m.response.result != nil {
 		return fmt.Sprintf(
 			"response:%p:%d:%s:%s",
-			m.response,
-			m.responseTab,
+			m.response.result,
+			m.response.tab,
 			m.theme.Name,
 			m.theme.Variant,
 		)
 	}
-	return fmt.Sprintf("response:none:%d", m.responseTab)
+	return fmt.Sprintf("response:none:%d", m.response.tab)
 }
 
 // formatResponseTextContent produces the formatted response content. The
@@ -1070,11 +1080,11 @@ func (m Model) formatResponseTextContent(parent ...*timing.Span) string {
 	started := time.Now()
 	defer func() {
 		logDebugTiming(m.debugLog, "response_text_content", started,
-			fmt.Sprintf("tab=%d cursor=%d", m.responseTab, m.execCursor))
+			fmt.Sprintf("tab=%d cursor=%d", m.response.tab, m.response.execCursor))
 	}()
 	currentExec := m.selectedExecution()
 	if currentExec != nil {
-		switch m.responseTab {
+		switch m.response.tab {
 		case bodyTab:
 			return m.viewExecutionBody(currentExec, timingSpan)
 		case headersTab:
@@ -1082,8 +1092,8 @@ func (m Model) formatResponseTextContent(parent ...*timing.Span) string {
 		case rawTab:
 			return m.viewExecutionRawBody(currentExec)
 		}
-	} else if r := m.response; r != nil {
-		switch m.responseTab {
+	} else if r := m.response.result; r != nil {
+		switch m.response.tab {
 		case bodyTab:
 			return m.viewResponseBody(timingSpan)
 		case headersTab:
@@ -1109,9 +1119,9 @@ func (m *Model) setRequestTextContent(parent ...*timing.Span) {
 }
 
 func (m *Model) setResponseTextContent(parent ...*timing.Span) {
-	m.responseText.SetDebugLog(m.debugLog, "response")
-	m.responseText.SetTiming(m.timing)
-	m.responseText.SetFormattedContent(m.responseTextSourceKey(), func() string {
+	m.response.text.SetDebugLog(m.debugLog, "response")
+	m.response.text.SetTiming(m.timing)
+	m.response.text.SetFormattedContent(m.responseTextSourceKey(), func() string {
 		return m.formatResponseTextContent(timingParent(parent))
 	}, timingParent(parent))
 }
@@ -1137,7 +1147,7 @@ func (m Model) viewTabBar(maxWidth int) string {
 			keybindings.FormatKey(m.goos, keybindings.GetAction(m.cfg.Keybindings, action)),
 			t.label,
 		)
-		if m.responseTab == t.id {
+		if m.response.tab == t.id {
 			parts = append(
 				parts,
 				lipgloss.NewStyle().
@@ -1156,7 +1166,7 @@ func (m Model) viewTabBar(maxWidth int) string {
 		{Label: "view", Actions: []string{actionTabPrev, actionTabNext}},
 		{Label: "retry", Actions: []string{"response_retry"}},
 	}
-	if len(m.executions) > 1 {
+	if len(m.response.executions) > 1 {
 		hintItems = append(hintItems, hintItem{
 			Label:   "history",
 			Actions: []string{"response_up", "response_down"},
@@ -1164,7 +1174,7 @@ func (m Model) viewTabBar(maxWidth int) string {
 			Label:   "mark",
 			Actions: []string{"response_mark"},
 		})
-		if len(m.historyMarks) == historyMarkLimit {
+		if len(m.response.marks) == historyMarkLimit {
 			hintItems = append(hintItems, hintItem{
 				Label:   "compare",
 				Actions: []string{"response_diff"},
@@ -1194,35 +1204,24 @@ func (m Model) viewTabBar(maxWidth int) string {
 }
 
 func (m Model) selectedExecution() *domain.Execution {
-	// A live event stream is shown in place of the saved history.
-	if m.streaming {
-		return nil
-	}
-	if len(m.executions) == 0 || m.execCursor < 0 || m.execCursor >= len(m.executions) {
-		return nil
-	}
-	return m.executions[m.execCursor]
-}
-
-func (m Model) viewingHistoricalExecution() bool {
-	return len(m.executions) > 1 && m.execCursor > 0
+	return m.response.selectedExecution()
 }
 
 // viewLiveResponseStatus renders the status line for the live response. The
 // timing breakdown (DNS, connect, TLS, TTFB, download) is appended when it
 // fits in maxWidth, so the line never wraps and steals a body row.
 func (m Model) viewLiveResponseStatus(maxWidth int) string {
-	r := m.response
+	r := m.response.result
 	statusColor := m.styles.goodStyle
 	if r.StatusCode >= 400 {
 		statusColor = m.styles.errorStyle
 	} else if r.StatusCode >= 300 {
 		statusColor = m.styles.warnStyle
 	}
-	if m.streaming {
+	if m.response.streaming {
 		return statusColor.Render(fmt.Sprintf("  %s", r.Status)) +
 			"  " + m.styles.mutedStyle.Render(
-			fmt.Sprintf("streaming  %d events  %d bytes", m.streamEvents, r.Size),
+			fmt.Sprintf("streaming  %d events  %d bytes", m.response.streamEvents, r.Size),
 		)
 	}
 	summary := fmt.Sprintf("%v  %d bytes", r.Duration.Round(time.Millisecond), r.Size)
@@ -1277,13 +1276,13 @@ func (m Model) viewResponseBody(parent ...*timing.Span) string {
 	started := time.Now()
 	defer func() {
 		bodyBytes := 0
-		if m.response != nil {
-			bodyBytes = len(m.response.Body)
+		if m.response.result != nil {
+			bodyBytes = len(m.response.result.Body)
 		}
 		logDebugTiming(m.debugLog, "view_response_body", started,
 			fmt.Sprintf("bytes=%d", bodyBytes))
 	}()
-	r := m.response
+	r := m.response.result
 	if r.Body == nil {
 		if r.TempPath != "" {
 			return m.styles.mutedStyle.Render(fmt.Sprintf("  [large response → %s]", r.TempPath))
@@ -1318,10 +1317,10 @@ func (m Model) viewResponseBody(parent ...*timing.Span) string {
 }
 
 func (m Model) viewResponseHeaders() string {
-	if m.response == nil {
+	if m.response.result == nil {
 		return ""
 	}
-	return m.renderHTTPHeaders(m.response.Headers)
+	return m.renderHTTPHeaders(m.response.result.Headers)
 }
 
 func (m Model) viewExecutionBody(ex *domain.Execution, parent ...*timing.Span) string {
@@ -1443,7 +1442,7 @@ func (m Model) executionHeaders(ex *domain.Execution) http.Header {
 }
 
 func (m Model) viewExecutionHistoryPopup(maxWidth, maxRows int) string {
-	if !m.executionHistoryPopupVisible() {
+	if !m.response.historyPopupVisible() {
 		return ""
 	}
 
@@ -1456,7 +1455,7 @@ func (m Model) viewExecutionHistoryPopup(maxWidth, maxRows int) string {
 		return ""
 	}
 
-	indices, hasAbove, hasBelow := m.visibleExecutionHistoryWindow(maxVisible)
+	indices, hasAbove, hasBelow := m.response.historyWindow(maxVisible)
 	if len(indices) == 0 {
 		return ""
 	}
@@ -1477,7 +1476,7 @@ func (m Model) viewExecutionHistoryPopup(maxWidth, maxRows int) string {
 		sb.WriteString("\n")
 	}
 	for _, idx := range indices {
-		ex := m.executions[idx]
+		ex := m.response.executions[idx]
 		sb.WriteString(m.viewExecutionHistoryLine(idx, ex, innerWidth))
 		sb.WriteString("\n")
 	}
@@ -1493,48 +1492,15 @@ func (m Model) viewExecutionHistoryPopup(maxWidth, maxRows int) string {
 		Render(sb.String())
 }
 
-func (m Model) visibleExecutionHistoryWindow(maxVisible int) ([]int, bool, bool) {
-	if maxVisible <= 0 || len(m.executions) == 0 {
-		return nil, false, false
-	}
-	if len(m.executions) <= maxVisible {
-		indices := make([]int, len(m.executions))
-		for i := range m.executions {
-			indices[i] = i
-		}
-		return indices, false, false
-	}
-
-	indices := []int{0}
-	window := maxVisible - 1
-	if window <= 0 {
-		return indices, false, len(m.executions) > 1
-	}
-
-	start := m.execCursor - (window - 1)
-	if start < 1 {
-		start = 1
-	}
-	end := start + window
-	if end > len(m.executions) {
-		end = len(m.executions)
-		start = max(1, end-window)
-	}
-	for i := start; i < end; i++ {
-		indices = append(indices, i)
-	}
-	return indices, start > 1, end < len(m.executions)
-}
-
 func (m Model) viewExecutionHistoryLine(idx int, ex *domain.Execution, width int) string {
 	label := executionHistoryLabel(idx, ex.CompletedAt)
 	statusText, statusPaint := m.executionHistoryStatus(ex)
 
 	cursor := "  "
-	if idx == m.execCursor {
+	if idx == m.response.execCursor {
 		cursor = "▸ "
 	}
-	if letter := m.historyMarkLetter(ex.ID); letter != "" {
+	if letter := m.response.markLetter(ex.ID); letter != "" {
 		cursor += letter + " "
 	} else {
 		cursor += "  "
@@ -1552,7 +1518,7 @@ func (m Model) viewExecutionHistoryLine(idx int, ex *domain.Execution, width int
 	}
 
 	line := cursor + label + strings.Repeat(" ", gap) + statusPaint.Render(statusText)
-	if idx == m.execCursor {
+	if idx == m.response.execCursor {
 		line = lipgloss.NewStyle().Bold(true).Render(line)
 	}
 	return line

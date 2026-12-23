@@ -26,8 +26,8 @@ func viewerAbs(n int) int {
 func (m Model) openViewerForResponse() Model {
 	m.setResponseTextContent()
 	display := ""
-	if m.responseText.cache != nil {
-		display = m.responseText.cache.content
+	if m.response.text.cache != nil {
+		display = m.response.text.cache.content
 	}
 	m.viewerContent = display
 	m.viewerText = scrollableText{cache: &scrollableTextCache{}}
@@ -229,18 +229,18 @@ func (m Model) viewerResponseContent() (string, string) {
 		display = m.viewerText.cache.content
 	}
 	if ex := m.selectedExecution(); ex != nil {
-		if m.responseTab == bodyTab || m.responseTab == rawTab {
+		if m.response.tab == bodyTab || m.response.tab == rawTab {
 			return display, stripANSI(ex.ResponseBody)
 		}
 		return display, stripANSI(display)
 	}
-	if m.response != nil && (m.responseTab == bodyTab || m.responseTab == rawTab) {
-		if m.response.Body == nil && m.response.TempPath != "" {
-			if body, err := os.ReadFile(m.response.TempPath); err == nil {
+	if m.response.result != nil && (m.response.tab == bodyTab || m.response.tab == rawTab) {
+		if m.response.result.Body == nil && m.response.result.TempPath != "" {
+			if body, err := os.ReadFile(m.response.result.TempPath); err == nil {
 				return display, stripANSI(string(body))
 			}
 		}
-		return display, stripANSI(string(m.response.Body))
+		return display, stripANSI(string(m.response.result.Body))
 	}
 	return display, stripANSI(display)
 }

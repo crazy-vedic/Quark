@@ -36,7 +36,11 @@ func jumpFixtureWith(t *testing.T, m Model) Model {
 	}
 	m.sidebar.expanded["col-1"] = true
 	m.activeRequest = m.sidebar.collectionRequests["col-1"][0]
-	m.response = &exec.ExecuteResult{StatusCode: 200, Status: "200 OK", Body: []byte(`{"a":1}`)}
+	m.response.result = &exec.ExecuteResult{
+		StatusCode: 200,
+		Status:     "200 OK",
+		Body:       []byte(`{"a":1}`),
+	}
 	return m
 }
 

@@ -304,9 +304,7 @@ type Model struct {
 	execProcess   execProcessFunc // nil = tea.ExecProcess; tests run the editor synchronously
 
 	// --- Response state ---
-	response            *exec.ExecuteResult
-	responseTab         responseTabID
-	responseText        scrollableText
+	response            responseState
 	viewerText          scrollableText
 	viewerCopy          string
 	viewerContent       string
@@ -320,9 +318,6 @@ type Model struct {
 	lastTextClickX      int
 	lastTextClickY      int
 	lastTextClickSource string
-	executions          []*domain.Execution
-	execCursor          int
-	historyMarks        []string // execution IDs marked for comparison, in mark order
 
 	// --- In-flight request ---
 	cancel  context.CancelFunc
@@ -332,13 +327,6 @@ type Model struct {
 	wsDialCtx context.Context
 	// ws is the open WebSocket session shown in wsMode.
 	ws wsState
-	// streamSeq numbers dispatches so stream items from a replaced request
-	// are dropped. streaming is set while a text/event-stream response is
-	// being shown event by event; streamBody holds the events so far.
-	streamSeq    int
-	streaming    bool
-	streamEvents int
-	streamBody   []byte
 
 	// --- Error / success state ---
 	err                   error             // unexpected / fatal error
@@ -679,7 +667,7 @@ func New(deps Deps) Model {
 		},
 		assert:                assertEditor{input: newAssertInput()},
 		requestText:           scrollableText{cache: &scrollableTextCache{}},
-		responseText:          scrollableText{cache: &scrollableTextCache{}},
+		response:              responseState{text: scrollableText{cache: &scrollableTextCache{}}},
 		viewerText:            scrollableText{cache: &scrollableTextCache{}},
 		headerKeyInput:        headerKeyInput,
 		headerValueInput:      headerValueInput,
@@ -1459,14 +1447,21 @@ func (m Model) startRequest(req *domain.Request) (Model, tea.Cmd) {
 	m.cancel = cancel
 	m.wsDialCtx = ctx
 	m.loading = true
-	m.streamSeq++
-	m = m.endStream()
+	m.response.streamSeq++
+	m.response = m.response.endStream()
 	m.err = nil
 	m.statusErr = ""
 	if req != nil {
 		m = m.clearRequestValidationErr(req.ID)
 	}
-	return m, dispatchWithEnvCmd(ctx, m.executor, m.envReader, m.activeEnv, req, m.streamSeq)
+	return m, dispatchWithEnvCmd(
+		ctx,
+		m.executor,
+		m.envReader,
+		m.activeEnv,
+		req,
+		m.response.streamSeq,
+	)
 }
 
 // startRawRequest dispatches a request without mutating or interpolating the
@@ -1484,14 +1479,14 @@ func (m Model) startRawRequest(req *domain.Request) (Model, tea.Cmd) {
 	m.cancel = cancel
 	m.wsDialCtx = ctx
 	m.loading = true
-	m.streamSeq++
-	m = m.endStream()
+	m.response.streamSeq++
+	m.response = m.response.endStream()
 	m.err = nil
 	m.statusErr = ""
 	if req != nil {
 		m = m.clearRequestValidationErr(req.ID)
 	}
-	return m, dispatchCmd(ctx, m.executor, req, m.streamSeq)
+	return m, dispatchCmd(ctx, m.executor, req, m.response.streamSeq)
 }
 
 // dispatchSearch cancels any stale search goroutine, then dispatches a new one.
@@ -1538,13 +1533,7 @@ func (m Model) selectRequest(req *domain.Request) (Model, tea.Cmd) {
 
 	m.activeRequest = req
 	if req == nil {
-		if m.response != nil {
-			_ = m.response.Cleanup()
-		}
-		m.response = nil
-		m.executions = nil
-		m.execCursor = 0
-		m.historyMarks = nil
+		m.response = m.response.clear()
 		return m, nil
 	}
 
@@ -1556,13 +1545,7 @@ func (m Model) selectRequest(req *domain.Request) (Model, tea.Cmd) {
 	}
 
 	if req.ID != previousID {
-		if m.response != nil {
-			_ = m.response.Cleanup()
-		}
-		m.response = nil
-		m.executions = nil
-		m.execCursor = 0
-		m.historyMarks = nil
+		m.response = m.response.clear()
 		m = m.clearStatus()
 	}
 

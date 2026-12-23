@@ -115,7 +115,7 @@ func TestHistoryNavigation_LoadsSelectedBodyOnDemand(t *testing.T) {
 
 	updated, cmd := m.handleResponseAction("history_next")
 	m = asModel(t, updated)
-	require.Equal(t, 1, m.execCursor)
+	require.Equal(t, 1, m.response.execCursor)
 	require.True(t, m.selectedExecution().BodyOmitted)
 	assert.Contains(t, m.viewExecutionBody(m.selectedExecution()), "Loading body")
 	assert.Contains(t, m.viewExecutionRawBody(m.selectedExecution()), "Loading body")
@@ -129,20 +129,20 @@ func TestHistoryNavigation_LoadsSelectedBodyOnDemand(t *testing.T) {
 	// Moving back to an entry whose body is loaded fetches nothing.
 	updated, cmd = m.handleResponseAction("history_prev")
 	m = asModel(t, updated)
-	assert.Equal(t, 0, m.execCursor)
+	assert.Equal(t, 0, m.response.execCursor)
 	assert.Nil(t, cmd)
 }
 
 func TestExecutionBodyLoadedMsg_IgnoredForOtherRequest(t *testing.T) {
 	reader := &historyReader{entries: historyTestEntries()}
 	m := historyModel(reader)
-	m.executions = []*domain.Execution{{ID: "old", RequestID: "req-1", BodyOmitted: true}}
+	m.response.executions = []*domain.Execution{{ID: "old", RequestID: "req-1", BodyOmitted: true}}
 
 	updated, _ := m.Update(executionBodyLoadedMsg{
 		requestID: "req-2",
 		execution: &domain.Execution{ID: "old", ResponseBody: "x"},
 	})
-	assert.True(t, asModel(t, updated).executions[0].BodyOmitted)
+	assert.True(t, asModel(t, updated).response.executions[0].BodyOmitted)
 }
 
 func TestLoadExecutionBodyCmd_Error(t *testing.T) {
@@ -154,11 +154,11 @@ func TestLoadExecutionBodyCmd_Error(t *testing.T) {
 func TestHistoryClick_LoadsSelectedBody(t *testing.T) {
 	reader := &historyReader{entries: historyTestEntries()}
 	m := historyModel(reader)
-	m.executions = []*domain.Execution{
+	m.response.executions = []*domain.Execution{
 		historyTestEntries()[0],
 		{ID: "old", RequestID: "req-1", BodyOmitted: true},
 	}
-	m.execCursor = 1
+	m.response.execCursor = 1
 	cmd := m.loadSelectedExecutionBodyCmd()
 	require.NotNil(t, cmd)
 	loaded, ok := cmd().(executionBodyLoadedMsg)

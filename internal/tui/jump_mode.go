@@ -132,7 +132,7 @@ func (m Model) jumpTargets() []jumpTarget {
 	}
 	if r := layout.responseRect(); jumpRectVisible(r) {
 		add(r.left+1, r.top, responsePane, keybindings.ActionFocusResponse)
-		if m.selectedExecution() != nil || m.response != nil {
+		if m.selectedExecution() != nil || m.response.result != nil {
 			tabs := m.responsePaneTabRects(layout)
 			for _, t := range []struct {
 				rect   layoutRect

@@ -39,7 +39,7 @@ func markTestModel(t *testing.T) (Model, *historyReader) {
 	reader := &historyReader{entries: historyTestEntries()}
 	m := historyModel(reader)
 	m.focus = responsePane
-	m.executions = []*domain.Execution{
+	m.response.executions = []*domain.Execution{
 		{
 			ID: "new", RequestID: "req-1", StatusCode: 200,
 			ResponseBody: "newest body", CompletedAt: time.Now(),

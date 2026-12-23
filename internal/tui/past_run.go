@@ -41,7 +41,7 @@ func snapshotRequest(ex *domain.Execution) (*domain.Request, error) {
 // request pane should show it. ok is false while the saved request is shown:
 // on the newest run, or while a field is being edited.
 func (m Model) pastRunRequest() (req *domain.Request, ok bool) {
-	if m.activeRequest == nil || m.activeField != noneField || !m.viewingHistoricalExecution() {
+	if m.activeRequest == nil || m.activeField != noneField || !m.response.viewingHistory() {
 		return nil, false
 	}
 	ex := m.selectedExecution()
@@ -66,14 +66,14 @@ func (m Model) shownRequest() *domain.Request {
 // pastRunLabel names the selected past run, numbered as in the history list.
 func (m Model) pastRunLabel() string {
 	return fmt.Sprintf("Run %d/%d, sent %s · read-only",
-		m.execCursor+1, len(m.executions),
+		m.response.execCursor+1, len(m.response.executions),
 		m.selectedExecution().StartedAt.Local().Format("2006-01-02 15:04:05"))
 }
 
 // leavePastRun selects the newest run, so that the request pane shows the
 // saved request an action is about to use or change.
 func (m Model) leavePastRun() Model {
-	m.execCursor = 0
+	m.response.execCursor = 0
 	return m
 }
 

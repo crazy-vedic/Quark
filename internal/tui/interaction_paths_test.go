@@ -325,19 +325,19 @@ func TestModelCommandFailuresAndSelectionReset(t *testing.T) {
 	require.IsType(t, errLoadMsg{}, failedSave)
 
 	m := interactionModel()
-	m.response = &exec.ExecuteResult{Body: []byte("old")}
-	m.executions = []*domain.Execution{{ID: "old"}}
-	m.execCursor = 1
+	m.response.result = &exec.ExecuteResult{Body: []byte("old")}
+	m.response.executions = []*domain.Execution{{ID: "old"}}
+	m.response.execCursor = 1
 	selected, cmd := m.selectRequest(nil)
 	require.Nil(t, cmd)
-	require.Nil(t, selected.response)
-	require.Empty(t, selected.executions)
+	require.Nil(t, selected.response.result)
+	require.Empty(t, selected.response.executions)
 	selected.activeRequest = &domain.Request{ID: "old", Method: "GET", URL: "https://old.test"}
-	selected.response = &exec.ExecuteResult{Body: []byte("old")}
+	selected.response.result = &exec.ExecuteResult{Body: []byte("old")}
 	selectedRequest := &domain.Request{ID: "new", Method: "POST", URL: "https://new.test"}
 	selected, _ = selected.selectRequest(selectedRequest)
-	require.Nil(t, selected.response)
-	require.Equal(t, 0, selected.execCursor)
+	require.Nil(t, selected.response.result)
+	require.Equal(t, 0, selected.response.execCursor)
 	require.Empty(t, selected.activeValidationErr())
 	require.Nil(t, interactionModel().allCollectionIDs())
 }
@@ -467,7 +467,7 @@ func TestNormalPaneActionBranches(t *testing.T) {
 	updated, _ = newModel().handleResponseAction("retry_request")
 	require.Contains(t, updatedCertificateModel(t, updated).statusErr, "retry unavailable")
 	raw := newModel()
-	raw.executions = []*domain.Execution{{
+	raw.response.executions = []*domain.Execution{{
 		RequestID:       request.ID,
 		RequestSnapshot: `{"method":"GET","url":"https://snapshot.test","headers":"{}","body":""}`,
 	}}
@@ -552,7 +552,7 @@ func TestViewPaneStates(t *testing.T) {
 		ID: "r", CollectionID: "c", Name: "Request", Method: "GET",
 		URL: "https://example.test", Headers: `{"X-Test":"yes"}`, Body: "body",
 	}
-	m.response = &exec.ExecuteResult{
+	m.response.result = &exec.ExecuteResult{
 		StatusCode: 200, Status: "200 OK", Size: 15,
 		Body:    []byte("{\"ok\":true}"),
 		Headers: map[string][]string{"Content-Type": {"application/json"}},
@@ -566,7 +566,7 @@ func TestViewPaneStates(t *testing.T) {
 	}
 	m.forceDim = DimWide
 	for _, tab := range []responseTabID{bodyTab, headersTab, rawTab} {
-		m.responseTab = tab
+		m.response.tab = tab
 		require.NotEmpty(t, m.viewResponsePane(80, 20))
 		require.NotEmpty(t, m.viewResponseBody())
 		require.NotEmpty(t, m.viewResponseHeaders())
@@ -591,8 +591,8 @@ func TestViewPaneStates(t *testing.T) {
 	}
 	require.NotEmpty(t, m.viewImportModal())
 	require.NotEmpty(t, m.viewLiveResponseStatus(80))
-	m.response = nil
-	m.executions = []*domain.Execution{
+	m.response.result = nil
+	m.response.executions = []*domain.Execution{
 		{
 			ID: "e1", RequestID: "r", StatusCode: 200, ResponseBody: "ok",
 			ResponseHeaders: `{"X-Test":"yes"}`, CompletedAt: time.Now().Add(-time.Hour),
@@ -602,11 +602,11 @@ func TestViewPaneStates(t *testing.T) {
 			ResponseHeaders: "{}", CompletedAt: time.Now(),
 		},
 	}
-	m.execCursor = 1
+	m.response.execCursor = 1
 	require.NotEmpty(t, m.viewExecutionHistoryPopup(80, 20))
-	require.NotEmpty(t, m.viewExecutionBody(m.executions[1]))
-	require.NotEmpty(t, m.viewExecutionHeaders(m.executions[1]))
-	require.NotEmpty(t, m.viewExecutionStatus(m.executions[1]))
+	require.NotEmpty(t, m.viewExecutionBody(m.response.executions[1]))
+	require.NotEmpty(t, m.viewExecutionHeaders(m.response.executions[1]))
+	require.NotEmpty(t, m.viewExecutionStatus(m.response.executions[1]))
 	require.NotEmpty(t, m.viewStatusBar("override"))
 	require.NotEmpty(t, m.formatResponseTextContent())
 	require.NotEmpty(t, m.requestBodyPreviewSourceKey())
@@ -655,10 +655,10 @@ func TestMouseGeometryBranches(t *testing.T) {
 	_, _ = m.selectSidebarRequest(0, 99)
 	_, _ = m.selectSidebarRequest(0, 0)
 	_ = m.requestBodyPreviewRect(layout)
-	m.response = &exec.ExecuteResult{Status: "200 OK", Body: []byte("response")}
+	m.response.result = &exec.ExecuteResult{Status: "200 OK", Body: []byte("response")}
 	_ = m.responseTextRect(layout)
-	m.executions = []*domain.Execution{{ID: "new"}, {ID: "old"}}
-	m.execCursor = 1
+	m.response.executions = []*domain.Execution{{ID: "new"}, {ID: "old"}}
+	m.response.execCursor = 1
 	_, _ = m.responseHistoryHitAt(80, 20, layout)
 	_, _ = m.handleSidebarClick(tea.MouseMsg{X: 5, Y: 5})
 	require.NotEmpty(t, layout)
@@ -711,7 +711,7 @@ func TestUpdateMessageDispatchBranches(t *testing.T) {
 	updated, _ = m.Update(executionHistoryLoadedMsg{
 		requestID: request.ID, executions: []*domain.Execution{{ID: "execution"}},
 	})
-	require.Len(t, updatedCertificateModel(t, updated).executions, 1)
+	require.Len(t, updatedCertificateModel(t, updated).response.executions, 1)
 	updated, _ = m.Update(searchResultsMsg{hits: []*search.SearchHit{{Request: request}}})
 	require.True(t, updatedCertificateModel(t, updated).searched)
 

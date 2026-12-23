@@ -165,7 +165,7 @@ func (m Model) WithCollectionRequests(c map[string][]*domain.Request) Model {
 
 func (m Model) WithColCursor(n int) Model             { m.sidebar.colCursor = n; return m }
 func (m Model) WithMethod(s string) Model             { m.method = s; return m }
-func (m Model) WithResponseTab(t responseTabID) Model { m.responseTab = t; return m }
+func (m Model) WithResponseTab(t responseTabID) Model { m.response.tab = t; return m }
 func (m Model) WithActiveField(f requestField) Model  { m.activeField = f; return m }
 
 func (m Model) WithActiveRequest(r *domain.Request) Model {
@@ -228,16 +228,16 @@ func (m Model) WithSearchCancel(fn func()) Model {
 }
 
 func (m Model) WithResponse(r *exec.ExecuteResult) Model {
-	m.response = r
+	m.response.result = r
 	return m
 }
 
 func (m Model) WithExecutions(executions []*domain.Execution) Model {
-	m.executions = executions
+	m.response.executions = executions
 	return m
 }
 
-func (m Model) WithExecCursor(n int) Model { m.execCursor = n; return m }
+func (m Model) WithExecCursor(n int) Model { m.response.execCursor = n; return m }
 
 func (m Model) HistoryPopupView(width, rows int) string {
 	return m.viewExecutionHistoryPopup(width, rows)
@@ -256,11 +256,11 @@ func (m Model) ViewStatusBarForTest(
 func (m Model) ViewRequestPaneForTest(w, h int) string { return m.viewRequestPane(w, h) }
 func (m Model) ViewTabBarForTest(maxWidth int) string  { return m.viewTabBar(maxWidth) }
 func (m Model) ValidationErr() string                  { return m.activeValidationErr() }
-func (m Model) Response() *exec.ExecuteResult          { return m.response }
-func (m Model) Executions() []*domain.Execution        { return m.executions }
-func (m Model) HistoryMarks() []string                 { return m.historyMarks }
+func (m Model) Response() *exec.ExecuteResult          { return m.response.result }
+func (m Model) Executions() []*domain.Execution        { return m.response.executions }
+func (m Model) HistoryMarks() []string                 { return m.response.marks }
 func (m Model) ViewerContent() string                  { return m.viewerContent }
-func (m Model) ExecCursor() int                        { return m.execCursor }
+func (m Model) ExecCursor() int                        { return m.response.execCursor }
 func (m Model) Width() int                             { return m.width }
 func (m Model) Height() int                            { return m.height }
 func (m Model) Focus() paneID                          { return m.focus }
@@ -525,7 +525,7 @@ func (m Model) AuthAPIKeyValueSelection() textedit.Selection {
 }
 func (m Model) EnvEditKeySelection() textedit.Selection { return m.envEditor.keySel }
 func (m Model) EnvEditValSelection() textedit.Selection { return m.envEditor.valSel }
-func (m Model) ResponseTab() responseTabID              { return m.responseTab }
+func (m Model) ResponseTab() responseTabID              { return m.response.tab }
 func (m Model) SearchResults() []*search.SearchHit      { return m.searchResults }
 
 // ResponseTabClickPos returns coordinates for clicking a response tab label.
@@ -576,13 +576,13 @@ func (m Model) ResponseTextWheelPos() (x, y int, ok bool) {
 }
 
 // ResponseTextOffset exposes the passive text component's viewport for tests.
-func (m Model) ResponseTextOffset() int { return m.responseText.offset }
+func (m Model) ResponseTextOffset() int { return m.response.text.offset }
 
 // ResponseHistoryRowClickPos returns coordinates for clicking a history popup row
 // when historical execution view is active. rowIndex is an index into the current
 // visible history window (0 = first visible row).
 func (m Model) ResponseHistoryRowClickPos(rowIndex int) (x, y int, ok bool) {
-	if m.width <= 0 || m.height <= 0 || !m.executionHistoryPopupVisible() {
+	if m.width <= 0 || m.height <= 0 || !m.response.historyPopupVisible() {
 		return 0, 0, false
 	}
 	layout := m.currentLayout()
@@ -607,7 +607,7 @@ func (m Model) ResponseHistoryRowClickPos(rowIndex int) (x, y int, ok bool) {
 		return 0, 0, false
 	}
 	maxVisible := min(historyPopupVisibleRows, bodyLines-3)
-	indices, _, _ := m.visibleExecutionHistoryWindow(maxVisible)
+	indices, _, _ := m.response.historyWindow(maxVisible)
 	if rowIndex < 0 || rowIndex >= len(indices) {
 		return 0, 0, false
 	}

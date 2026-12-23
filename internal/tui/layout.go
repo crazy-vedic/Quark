@@ -440,7 +440,7 @@ func (m Model) responsePaneTabRects(layout normalLayout) responsePaneTabRects {
 	y := content.top + 1 // skip title row
 	if m.selectedExecution() != nil {
 		y += 2 // Run N/M line + status
-	} else if m.response != nil {
+	} else if m.response.result != nil {
 		y++ // live status
 	}
 

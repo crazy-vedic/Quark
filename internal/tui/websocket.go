@@ -270,19 +270,15 @@ func (m *Model) setWSTranscriptResponse() {
 		sb.WriteString("\n")
 	}
 	body := []byte(sb.String())
-	if m.response != nil {
-		_ = m.response.Cleanup()
-	}
 	status := m.ws.session.Status()
-	m.response = &exec.ExecuteResult{
+	m.response = m.response.setResult(&exec.ExecuteResult{
 		StatusCode: 101,
 		Status:     status,
 		Headers:    m.ws.session.Headers(),
 		Body:       body,
 		Size:       int64(len(body)),
 		Duration:   time.Since(m.ws.started),
-	}
-	m.responseTab = bodyTab
+	})
 	m.focus = responsePane
 }
 
