@@ -165,6 +165,15 @@ the editor and deletes it. The result is **not** saved until the user saves the
 body; it is dropped if the user left the body editor or switched requests.
 Tests swap the runner with `Model.WithSyncExecProcess()`.
 
+## Response Pager
+
+`response_pager` (default `o`, `pager.go`) opens the shown body in `ui.pager` (default
+`$PAGER`, fallback `less` or `more`). A `tea.Cmd` writes a private temp copy, then
+`tea.ExecProcess` runs the pager on it and the copy is removed when it exits. The copy never
+holds raw control characters, and bodies with NUL bytes or invalid UTF-8 are refused
+(BUG-002). Bubble Tea leaves mouse reporting off after a child process, so
+`handlePagerDone` turns it on again.
+
 ## Test Harness (`internal/tuitest/harness.go`)
 
 Used by `tests/e2e/tui/` for model-level tests:

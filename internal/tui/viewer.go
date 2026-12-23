@@ -123,6 +123,8 @@ func (m Model) handleViewerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, copyViewerContentCmd(m.viewer.copyText)
 	case keys.ViewerSave.Match(key):
 		return m.openSaveBody()
+	case keys.ViewerPager.Match(key):
+		return m.openPager()
 	case keys.ViewerFold.Match(key):
 		return m.toggleFold(), nil
 	case keys.ViewerFoldAll.Match(key):
@@ -219,7 +221,7 @@ func (m Model) viewViewer() string {
 	keys := m.textKeys()
 	help := "[" + keys.ViewerFind[0] + "] find  [" + keys.ViewerFilter[0] + "] jq filter  [" +
 		keys.ViewerCopy[0] + "] copy body  [" + keys.ViewerSave[0] + "] save  [" +
-		keys.ViewerFold[0] + "] fold  "
+		keys.ViewerPager[0] + "] pager  [" + keys.ViewerFold[0] + "] fold  "
 	closeHelp := "[" + strings.Join(keys.ViewerClose, "/") + "] close  "
 	foldHelp := "[" + keys.ViewerFoldAll[0] + "] fold all  [" + keys.ViewerLineDown[0] + "/" +
 		keys.ViewerLineUp[0] + "] fold line  "

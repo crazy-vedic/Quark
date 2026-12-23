@@ -38,6 +38,7 @@ Loaded with merge semantics: only explicitly-set TOML fields override defaults (
 | `theme` | `auto` | Built-in (`auto`, `dark`, `light`, `transparent`) or a name from `themes/<name>.toml` |
 | `default_method` | `GET` | HTTP method for new requests |
 | `editor` | `$EDITOR` or `vim` | External editor for body editing (`Ctrl+O` in the body editor); may include arguments, e.g. `code --wait` |
+| `pager` | `$PAGER`, else `less` or `more` | Pager for the response body (`response_pager`, default `o`); may include arguments, e.g. `less -S` |
 
 #### `[http]`
 
@@ -88,6 +89,7 @@ In the TUI, config.toml writes (theme, keybindings, client certificates) run in 
 | Variable | Used by | Purpose |
 |---|---|---|
 | `$EDITOR` | `config.Default` | External editor fallback |
+| `$PAGER` | `config.Default` | Response pager fallback |
 | `$QUARK_THEME` | `cmd/quark/main.go` | TUI theme override; below `--theme`, above config.toml |
 | `$GITHUB_TOKEN` | `install.sh` | Private repo download auth |
 | `$GITHUB_ACCESS_TOKEN` | `install.sh` | Alternative to GITHUB_TOKEN |

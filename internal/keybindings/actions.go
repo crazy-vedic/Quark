@@ -65,6 +65,8 @@ const (
 	// response viewer; ActionResponseFoldAll does so for all of them.
 	ActionResponseFold    = "response_fold"
 	ActionResponseFoldAll = "response_fold_all"
+	// ActionResponsePager opens the shown response body in the pager.
+	ActionResponsePager = "response_pager"
 
 	ActionNavigateDown = "navigate_down"
 	ActionNavigateUp   = "navigate_up"

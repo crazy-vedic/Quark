@@ -79,6 +79,22 @@ func TestLoad_CookieJarIsOffByDefaultAndCanBeEnabled(t *testing.T) {
 	assert.True(t, cfg.HTTP.FollowRedirects, "other http defaults are kept")
 }
 
+func TestLoad_PagerSettingThenEnv(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PAGER", "from-env")
+	load := func(content string) string {
+		t.Helper()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "config.toml"), []byte(content), 0o600))
+		cfg, warnings, err := config.LoadWithWarnings(dir)
+		require.NoError(t, err)
+		assert.Empty(t, warnings)
+		return cfg.UI.Pager
+	}
+	assert.Equal(t, "bat --paging always", load("[ui]\npager = \"bat --paging always\"\n"))
+	assert.Equal(t, "from-env", load("[ui]\ntheme = \"dark\"\n"))
+	assert.Equal(t, "from-env", load("[ui]\npager = \"\"\n"), "empty means unset")
+}
+
 func TestLoad_ValidFile_OverridesDefaults(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.MkdirAll(dir, 0o700))

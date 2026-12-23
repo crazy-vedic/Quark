@@ -287,6 +287,7 @@ type Model struct {
 	// --- Request pane state ---
 	activeRequest *domain.Request // currently selected request (template)
 	execProcess   execProcessFunc // nil = tea.ExecProcess; tests run the editor synchronously
+	pagerBusy     bool            // the pager is being prepared or running
 
 	// --- Response state ---
 	response            responseState

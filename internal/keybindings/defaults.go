@@ -162,6 +162,7 @@ func DefaultKeybindings() Keybindings {
 		ResponseSave:    "w",
 		ResponseFold:    "z",
 		ResponseFoldAll: "Z",
+		ResponsePager:   "o",
 
 		// Search modal
 		SearchSelect: KeyEnter,

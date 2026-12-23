@@ -50,6 +50,7 @@ type Keymap struct {
 	ViewerFilter       Binding
 	ViewerClose        Binding
 	ViewerSave         Binding
+	ViewerPager        Binding
 	ViewerFold         Binding
 	ViewerFoldAll      Binding
 	ViewerLineDown     Binding
@@ -110,6 +111,7 @@ func DefaultKeymapFor(goos string) Keymap {
 		HistoryPrev:  Binding{"shift+up", "shift+pgup", "shift+pageup", "alt+pgup"},
 
 		ViewerSave:     Binding{"w"},
+		ViewerPager:    Binding{"o"},
 		ViewerFold:     Binding{"z"},
 		ViewerFoldAll:  Binding{"Z"},
 		ViewerLineDown: Binding{"j"},
@@ -158,6 +160,7 @@ func KeymapFromConfigFor(goos string, cfg keybindings.Keybindings) Keymap {
 	override(&k.ViewerFilter, cfg.ViewerFilter, defs.ViewerFilter)
 	override(&k.ViewerClose, cfg.ViewerClose, defs.ViewerClose)
 	override(&k.ViewerSave, cfg.ResponseSave, defs.ResponseSave)
+	override(&k.ViewerPager, cfg.ResponsePager, defs.ResponsePager)
 	override(&k.ViewerFold, cfg.ResponseFold, defs.ResponseFold)
 	override(&k.ViewerFoldAll, cfg.ResponseFoldAll, defs.ResponseFoldAll)
 	override(&k.ViewerLineDown, cfg.ResponseDown, defs.ResponseDown)

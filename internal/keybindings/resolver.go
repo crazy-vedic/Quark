@@ -158,6 +158,7 @@ type Keybindings struct {
 	ResponseSave    string `toml:"response_save"`
 	ResponseFold    string `toml:"response_fold"`
 	ResponseFoldAll string `toml:"response_fold_all"`
+	ResponsePager   string `toml:"response_pager"` // config ui.pager ($PAGER)
 
 	// Search modal
 	SearchSelect string `toml:"search_select"`
@@ -346,6 +347,7 @@ func NewResolver(binds Keybindings) *Resolver {
 	addAlias(response, binds.ResponseSave, ActionResponseSave)
 	addAlias(response, binds.ResponseFold, ActionResponseFold)
 	addAlias(response, binds.ResponseFoldAll, ActionResponseFoldAll)
+	addAlias(response, binds.ResponsePager, ActionResponsePager)
 	addAlias(response, "down", "history_next")
 	addAlias(response, "up", "history_prev")
 	addAlias(response, "left", "tab_prev")
@@ -706,6 +708,7 @@ func Validate(binds Keybindings) map[string][]string {
 			{binds.ResponseSave, ActionResponseSave},
 			{binds.ResponseFold, ActionResponseFold},
 			{binds.ResponseFoldAll, ActionResponseFoldAll},
+			{binds.ResponsePager, ActionResponsePager},
 			{binds.TabBody, "tab_body"}, {binds.TabHeaders, "tab_headers"},
 			{binds.TabRaw, "tab_raw"}, {binds.TabNext, "tab_next"},
 			{binds.TabPrev, "tab_prev"}},

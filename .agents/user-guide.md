@@ -16,6 +16,7 @@ or run `quark keybindings list` to see yours.
 - [Request history](#request-history)
 - [Save a response body](#save-a-response-body)
 - [Fold JSON in the response viewer](#fold-json-in-the-response-viewer)
+- [Open a response body in a pager](#open-a-response-body-in-a-pager)
 - [Edit a body in your own editor](#edit-a-body-in-your-own-editor)
 - [Cookies](#cookies)
 - [Query parameters](#query-parameters)
@@ -209,6 +210,20 @@ shows on one line as `"items": [ … 25 items ]`.
 From the response pane, `z` opens the viewer ready to fold and `Z` opens it folded. If
 history cut the body of the latest run at 1 MiB, the viewer loads the full body from the
 response that is still in memory.
+
+## Open a response body in a pager
+
+Press `o` in the response pane or in the response viewer to open the body in a pager such
+as `less`. Quark uses `ui.pager` from `config.toml`, then `$PAGER`, and then `less` or
+`more`. Commands with arguments work, e.g. `pager = "bat --paging=always"`. When the pager
+exits, Quark continues where you left it.
+
+- JSON is indented, up to 32 MiB; larger bodies are shown as received.
+- Control characters are shown as symbols, so a response cannot control your terminal.
+- Binary bodies are refused. Save them with `w` instead.
+- With a jq filter in the viewer, the pager gets the filter result.
+- For an older run whose body history cut at 1 MiB, the pager has only that part, and
+  Quark says so when the pager exits.
 
 ## Edit a body in your own editor
 
@@ -632,6 +647,7 @@ select_line_up = "shift+up"
 | `history_next` / `history_prev` | `shift+pgdown` / `shift+pgup` | Next/previous response history entry |
 | `viewer_find` / `viewer_copy` / `viewer_filter` / `viewer_close` | `f` / `c` / `\|` / `esc` | Response viewer find, copy, jq filter, close |
 | `response_save` | `w` | Save the response body to a file; in the response pane and the viewer |
+| `response_pager` | `o` | Open the response body in a pager; in the response pane and the viewer |
 | `response_fold` / `response_fold_all` | `z` / `Z` | Fold or unfold JSON at the marked line / everywhere in the response viewer |
 | `response_down` / `response_up` | `j` / `k` | Older/newer run in the response pane; move the marked line in the viewer |
 

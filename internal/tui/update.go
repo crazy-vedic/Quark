@@ -172,6 +172,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case externalEditorDoneMsg:
 		return m.handleExternalEditorDone(msg), nil
 
+	case pagerReadyMsg:
+		return m.runPager(msg)
+	case pagerDoneMsg:
+		return m.handlePagerDone(msg)
+
 	case saveBodyDoneMsg:
 		return m.handleSaveBodyDone(msg), nil
 
@@ -926,6 +931,8 @@ func (m Model) handleResponseAction(action string, parent ...*timing.Span) (tea.
 		return m.compareMarkedHistory()
 	case keybindings.ActionResponseSave:
 		return m.openSaveBody()
+	case keybindings.ActionResponsePager:
+		return m.openPager()
 	case keybindings.ActionResponseFold:
 		return m.openFoldViewer(false)
 	case keybindings.ActionResponseFoldAll:
@@ -1419,6 +1426,7 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Enable or disable request", Action: keybindings.ActionToggleRequest},
 	{Title: "Copy request as curl", Action: keybindings.ActionExportCurl},
 	{Title: "Save response body to a file", Action: keybindings.ActionResponseSave},
+	{Title: "Open response body in pager", Action: keybindings.ActionResponsePager},
 	{Title: "Fold response JSON in the viewer", Action: keybindings.ActionResponseFold},
 	{Title: "Open environment editor", Action: keybindings.ActionEnvOpen},
 	{Title: "Next environment", Action: keybindings.ActionEnvNext},
@@ -1555,7 +1563,9 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 		keybindings.ActionMoveRequest:
 		m.focus = requestPane
 		return m.dispatchNormalAction(action)
-	case keybindings.ActionResponseSave, keybindings.ActionResponseFold:
+	case keybindings.ActionResponseSave,
+		keybindings.ActionResponsePager,
+		keybindings.ActionResponseFold:
 		m.focus = responsePane
 		return m.dispatchNormalAction(action)
 	case actionScratchAdd:
