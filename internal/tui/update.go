@@ -186,6 +186,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case openAPIImportResultMsg:
+		return m.handleOpenAPIImportResult(msg)
+
 	case tea.WindowSizeMsg:
 		return m.resize(msg.Width, msg.Height), nil
 
@@ -464,6 +467,9 @@ func (m Model) resize(width, height int) Model {
 	if m.mode == postmanImportMode {
 		m.postman.path.Width = max(20, min(m.width-12, 100))
 	}
+	if m.mode == openAPIImportMode {
+		m = m.resizeOpenAPIImport()
+	}
 	return m
 }
 
@@ -539,6 +545,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleClientCertKey(msg)
 	case postmanImportMode:
 		return m.handlePostmanImportKey(msg)
+	case openAPIImportMode:
+		return m.handleOpenAPIImportKey(msg)
 	case collectionSettingsMode:
 		return m.handleCollectionSettingsKey(msg)
 	case wsMode:
@@ -557,7 +565,7 @@ func (m Model) logKey(msg tea.KeyMsg) {
 	if m.debugLog == nil {
 		return
 	}
-	if m.mode == importMode || m.mode == postmanImportMode {
+	if m.mode == importMode || m.mode == postmanImportMode || m.mode == openAPIImportMode {
 		// The import textarea can contain credentials, request bodies, and
 		// literal certificate passwords. Log only structural key metadata.
 		fmt.Fprintf(
@@ -770,6 +778,8 @@ func (m Model) dispatchNormalAction(action string) (tea.Model, tea.Cmd) {
 		return m.openCurlImport(), textarea.Blink
 	case keybindings.ActionImportPostman:
 		return m.openPostmanImportModal(), textinput.Blink
+	case keybindings.ActionImportOpenAPI:
+		return m.openOpenAPIImportModal(), textinput.Blink
 	case keybindings.ActionEnvNext:
 		return m.cycleEnv(1)
 	case keybindings.ActionEnvPrev:
@@ -1413,6 +1423,7 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Delete selected collection", Action: deleteToken},
 	{Title: "Import curl command", Action: keybindings.ActionImportCurl},
 	{Title: "Import Postman collection", Action: keybindings.ActionImportPostman},
+	{Title: "Import OpenAPI document", Action: keybindings.ActionImportOpenAPI},
 	{Title: "Client certificates", Action: keybindings.ActionClientCerts},
 	{Title: "Open help", Action: "help"},
 }
@@ -1504,6 +1515,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 		return m.handleRequestAction(action)
 	case keybindings.ActionImportCurl,
 		keybindings.ActionImportPostman,
+		keybindings.ActionImportOpenAPI,
 		keybindings.ActionClientCerts:
 		return m.dispatchNormalAction(action)
 	case keybindings.ActionFocusSidebar,
@@ -2398,6 +2410,8 @@ func (m Model) handleHeadersFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "delete_pair":
 			m.pairs = m.pairs.deleteSelected()
 			return m, nil
+		case keybindings.ActionTogglePair:
+			return m.toggleHeaderPair(), nil
 		case "edit_pair":
 			if pair, ok := m.pairs.selected(); ok {
 				return m.beginHeaderPairEdit(pair)
@@ -2472,18 +2486,19 @@ func (m Model) saveHeaders() (Model, tea.Cmd) {
 	if m.activeRequest == nil {
 		return m, nil
 	}
-	headersMap := make(http.Header, len(m.pairs.items))
-	for _, p := range m.pairs.items {
-		if p.Key != "" {
-			headersMap.Add(p.Key, p.Value)
-		}
+	stored, err := domain.ParseRequestParams(m.activeRequest.Params)
+	if err != nil {
+		return m.status("error",
+			"This request's stored disabled headers are not valid JSON; not saving over them"), nil
 	}
-	headersJSON, err := json.Marshal(headersMap)
+	headersJSON, disabled, err := splitHeaderPairs(m.pairs.items)
 	if err != nil {
 		m = m.status("error", "Failed to marshal headers: "+err.Error())
 		return m, nil
 	}
-	m.activeRequest.Headers = string(headersJSON)
+	stored.DisabledHeaders = disabled
+	m.activeRequest.Headers = headersJSON
+	m.activeRequest.Params = stored.String()
 	m.pairs.items = nil
 	m.editor.field = noneField
 	m = m.status("success", "Headers updated")

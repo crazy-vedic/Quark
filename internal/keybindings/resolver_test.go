@@ -92,6 +92,30 @@ func TestResolver_ImportBindingsAreSeparatedByPane(t *testing.T) {
 	assert.False(t, ok, "Postman import remains bound to the sidebar pane")
 }
 
+func TestResolver_ImportOpenAPIBinding(t *testing.T) {
+	key := func(r rune) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}} }
+	assert.Empty(t, Validate(DefaultKeybindings()), "the default key must not clash")
+
+	r := NewResolver(DefaultKeybindings())
+	got, ok := r.Resolve(ModeNormal, PaneSidebar, key('O'))
+	assert.True(t, ok)
+	assert.Equal(t, ActionImportOpenAPI, got)
+	got, _ = r.Resolve(ModeNormal, PaneRequest, key('O'))
+	assert.Equal(t, ActionEditOptions, got, "the request pane keeps its own use of the key")
+
+	remapped := DefaultKeybindings()
+	assert.NoError(t, SetAction(&remapped, "sidebar_import_openapi", "B"))
+	got, _ = NewResolver(remapped).Resolve(ModeNormal, PaneSidebar, key('B'))
+	assert.Equal(t, ActionImportOpenAPI, got)
+
+	// A config written before this action existed may already use the key.
+	old := DefaultKeybindings()
+	old.SidebarRename = "O"
+	got, _ = NewResolver(old).Resolve(ModeNormal, PaneSidebar, key('O'))
+	assert.Equal(t, "rename", got, "the new default must not take a key the user chose")
+	assert.Contains(t, Validate(old)["O"], ActionImportOpenAPI)
+}
+
 func TestResolver_Default_RequestPane(t *testing.T) {
 	r := NewResolver(DefaultKeybindings())
 
