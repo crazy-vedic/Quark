@@ -57,18 +57,18 @@ var textWidgets = [...]namedWidget{
 	{"editor.methodInput", func(m *Model) TextWidget { return &m.editor.methodInput }},
 	{"viewer.find", func(m *Model) TextWidget { return &m.viewer.find }},
 	{"viewer.filter.input", func(m *Model) TextWidget { return &m.viewer.filter.input }},
-	{"searchInput", func(m *Model) TextWidget { return &m.searchInput }},
-	{"importInput", func(m *Model) TextWidget { return &m.importInput }},
-	{"importName", func(m *Model) TextWidget { return &m.importName }},
-	{"postmanPath", func(m *Model) TextWidget { return &m.postmanPath }},
-	{"promptInput", func(m *Model) TextWidget { return &m.promptInput }},
-	{"scheduleInput", func(m *Model) TextWidget { return &m.scheduleInput }},
-	{"clientCertHost", func(m *Model) TextWidget { return &m.clientCertHost }},
-	{"clientCertFile", func(m *Model) TextWidget { return &m.clientCertFile }},
-	{"clientCertType", func(m *Model) TextWidget { return &m.clientCertType }},
-	{"clientCertKeyFile", func(m *Model) TextWidget { return &m.clientCertKeyFile }},
-	{"clientCertCAFile", func(m *Model) TextWidget { return &m.clientCertCAFile }},
-	{"clientCertPassword", func(m *Model) TextWidget { return &m.clientCertPassword }},
+	{"search.input", func(m *Model) TextWidget { return &m.search.input }},
+	{"curlImport.input", func(m *Model) TextWidget { return &m.curlImport.input }},
+	{"curlImport.name", func(m *Model) TextWidget { return &m.curlImport.name }},
+	{"postman.path", func(m *Model) TextWidget { return &m.postman.path }},
+	{"prompt.input", func(m *Model) TextWidget { return &m.prompt.input }},
+	{"schedule.input", func(m *Model) TextWidget { return &m.schedule.input }},
+	{"certs.host", func(m *Model) TextWidget { return &m.certs.host }},
+	{"certs.file", func(m *Model) TextWidget { return &m.certs.file }},
+	{"certs.kind", func(m *Model) TextWidget { return &m.certs.kind }},
+	{"certs.keyFile", func(m *Model) TextWidget { return &m.certs.keyFile }},
+	{"certs.caFile", func(m *Model) TextWidget { return &m.certs.caFile }},
+	{"certs.password", func(m *Model) TextWidget { return &m.certs.password }},
 	{"editor.body", func(m *Model) TextWidget { return &m.editor.body }},
 	{"pairs.key", func(m *Model) TextWidget { return &m.pairs.key }},
 	{"pairs.value", func(m *Model) TextWidget { return &m.pairs.value }},
@@ -144,9 +144,9 @@ func (m Model) pasteTargetOf() pasteTarget {
 		env:        -1,
 		viewerFind: m.viewer.findOpen,
 		viewerJQ:   m.viewer.filter.open,
-		help:       m.helpSearch,
-		prompt:     m.promptMode,
-		clientCert: m.clientCertEditing,
+		help:       m.help.searching,
+		prompt:     m.prompt.mode,
+		clientCert: m.certs.editing,
 		widgets:    focusedWidgets(m),
 	}
 	if m.pairs.editing {
@@ -231,7 +231,7 @@ func (m Model) handlePasteResult(msg textedit.PasteResultMsg) (tea.Model, tea.Cm
 func (m Model) applyPaste(msg textedit.PasteResultMsg) (tea.Model, tea.Cmd) {
 	if msg.Err != nil {
 		if m.mode == importMode {
-			m.importError = "Clipboard read failed: " + msg.Err.Error()
+			m.curlImport.errMsg = "Clipboard read failed: " + msg.Err.Error()
 			return m, nil
 		}
 		return m.status("error", "Clipboard read failed: "+msg.Err.Error()), nil

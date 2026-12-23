@@ -42,8 +42,8 @@ func TestModalTextInputsAcceptEveryPrintableKeybinding(t *testing.T) {
 			name: "help search",
 			setup: func(m Model) Model {
 				m = m.openHelp()
-				m.helpSearch = true
-				m.searchInput.Focus()
+				m.help.searching = true
+				m.search.input.Focus()
 				return m
 			},
 		},
@@ -81,7 +81,7 @@ func TestModalTextInputsAcceptEveryPrintableKeybinding(t *testing.T) {
 			name: "schedule prompt",
 			setup: func(m Model) Model {
 				m.mode = scheduleMode
-				m.scheduleInput.Focus()
+				m.schedule.input.Focus()
 				return m
 			},
 		},
@@ -102,8 +102,8 @@ func TestModalTextInputsAcceptEveryPrintableKeybinding(t *testing.T) {
 			name: field.name,
 			setup: func(m Model) Model {
 				m = m.openClientCertModal().beginClientCertEdit(-1)
-				m.clientCertField = field.field
-				m.focusClientCertField()
+				m.certs.field = field.field
+				m.certs.moveField(0)
 				return m
 			},
 		})
@@ -175,42 +175,50 @@ func TestModalTextInputsAcceptEveryPrintableKeybinding(t *testing.T) {
 func textControls(m *Model) []textControl {
 	controls := []textControl{
 		{name: "url", focused: m.editor.url.Focused, value: m.editor.url.Value},
-		{name: "request search", focused: m.searchInput.Focused, value: m.searchInput.Value},
+		{name: "request search", focused: m.search.input.Focused, value: m.search.input.Value},
 		{name: "viewer find", focused: m.viewer.find.Focused, value: m.viewer.find.Value},
-		{name: "curl command", focused: m.importInput.Focused, value: m.importInput.Value},
-		{name: "curl request name", focused: m.importName.Focused, value: m.importName.Value},
-		{name: "Postman path", focused: m.postmanPath.Focused, value: m.postmanPath.Value},
-		{name: "collection prompt", focused: m.promptInput.Focused, value: m.promptInput.Value},
-		{name: "schedule prompt", focused: m.scheduleInput.Focused, value: m.scheduleInput.Value},
+		{
+			name:    "curl command",
+			focused: m.curlImport.input.Focused,
+			value:   m.curlImport.input.Value,
+		},
+		{
+			name:    "curl request name",
+			focused: m.curlImport.name.Focused,
+			value:   m.curlImport.name.Value,
+		},
+		{name: "Postman path", focused: m.postman.path.Focused, value: m.postman.path.Value},
+		{name: "collection prompt", focused: m.prompt.input.Focused, value: m.prompt.input.Value},
+		{name: "schedule prompt", focused: m.schedule.input.Focused, value: m.schedule.input.Value},
 		{
 			name:    "client certificate host",
-			focused: m.clientCertHost.Focused,
-			value:   m.clientCertHost.Value,
+			focused: m.certs.host.Focused,
+			value:   m.certs.host.Value,
 		},
 		{
 			name:    "client certificate type",
-			focused: m.clientCertType.Focused,
-			value:   m.clientCertType.Value,
+			focused: m.certs.kind.Focused,
+			value:   m.certs.kind.Value,
 		},
 		{
 			name:    "client certificate file",
-			focused: m.clientCertFile.Focused,
-			value:   m.clientCertFile.Value,
+			focused: m.certs.file.Focused,
+			value:   m.certs.file.Value,
 		},
 		{
 			name:    "client certificate key file",
-			focused: m.clientCertKeyFile.Focused,
-			value:   m.clientCertKeyFile.Value,
+			focused: m.certs.keyFile.Focused,
+			value:   m.certs.keyFile.Value,
 		},
 		{
 			name:    "client certificate CA file",
-			focused: m.clientCertCAFile.Focused,
-			value:   m.clientCertCAFile.Value,
+			focused: m.certs.caFile.Focused,
+			value:   m.certs.caFile.Value,
 		},
 		{
 			name:    "client certificate password",
-			focused: m.clientCertPassword.Focused,
-			value:   m.clientCertPassword.Value,
+			focused: m.certs.password.Focused,
+			value:   m.certs.password.Value,
 		},
 		{
 			name:    "header key",

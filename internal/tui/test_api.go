@@ -194,36 +194,36 @@ func (m Model) SelectRequest(r *domain.Request) (Model, tea.Cmd) {
 	return m.selectRequest(r)
 }
 
-func (m Model) WithPromptMode(p promptType) Model   { m.promptMode = p; return m }
-func (m Model) WithPromptTargetID(id string) Model  { m.promptTargetID = id; return m }
-func (m Model) WithPromptInputValue(v string) Model { m.promptInput.SetValue(v); return m }
-func (m Model) WithHelpCursor(n int) Model          { m.helpCursor = n; return m }
-func (m Model) WithHelpScrollOffset(n int) Model    { m.helpScrollOffset = n; return m }
-func (m Model) WithSearchInputValue(v string) Model { m.searchInput.SetValue(v); return m }
+func (m Model) WithPromptMode(p promptType) Model   { m.prompt.mode = p; return m }
+func (m Model) WithPromptTargetID(id string) Model  { m.prompt.targetID = id; return m }
+func (m Model) WithPromptInputValue(v string) Model { m.prompt.input.SetValue(v); return m }
+func (m Model) WithHelpCursor(n int) Model          { m.help.cursor = n; return m }
+func (m Model) WithHelpScrollOffset(n int) Model    { m.help.scroll = n; return m }
+func (m Model) WithSearchInputValue(v string) Model { m.search.input.SetValue(v); return m }
 
 // WithSearchEdit focuses the search input, as opening search does, so keys
 // reach the widget.
-func (m Model) WithSearchEdit() Model { m.searchInput.Focus(); return m }
+func (m Model) WithSearchEdit() Model { m.search.input.Focus(); return m }
 
 // WithSearchSelection selects [start, end) in the search input.
 func (m Model) WithSearchSelection(start, end int) Model {
-	m.searchSelection.SelectRange(start, end)
-	m.searchInput.SetCursor(end)
+	m.search.selection.SelectRange(start, end)
+	m.search.input.SetCursor(end)
 	return m
 }
 
 func (m Model) WithImportPreview(p *curl.ImportResult) Model {
-	m.importPreview = p
+	m.curlImport.preview = p
 	return m
 }
 
 func (m Model) WithScheduleTimerSeq(seq int) Model {
-	m.scheduleTimerSeq = seq
+	m.schedule.timerSeq = seq
 	return m
 }
 
 func (m Model) WithSearchCancel(fn func()) Model {
-	m.searchCancel = fn
+	m.search.cancel = fn
 	return m
 }
 
@@ -507,9 +507,9 @@ func (m Model) URLSelection() textedit.Selection         { return m.editor.urlSe
 func (m Model) BodySelection() textedit.Selection        { return m.editor.bodySelection }
 func (m Model) HeaderKeySelection() textedit.Selection   { return m.pairs.keySelection }
 func (m Model) HeaderValueSelection() textedit.Selection { return m.pairs.valueSelection }
-func (m Model) SearchSelection() textedit.Selection      { return m.searchSelection }
+func (m Model) SearchSelection() textedit.Selection      { return m.search.selection }
 func (m Model) ViewerFindSelection() textedit.Selection  { return m.viewer.findSelection }
-func (m Model) ImportInputSelection() textedit.Selection { return m.importInputSelection }
+func (m Model) ImportInputSelection() textedit.Selection { return m.curlImport.selection }
 func (m Model) AuthTokenSelection() textedit.Selection   { return m.editor.auth.tokenSelection }
 func (m Model) AuthUsernameSelection() textedit.Selection {
 	return m.editor.auth.usernameSelection
@@ -526,7 +526,7 @@ func (m Model) AuthAPIKeyValueSelection() textedit.Selection {
 func (m Model) EnvEditKeySelection() textedit.Selection { return m.envEditor.keySel }
 func (m Model) EnvEditValSelection() textedit.Selection { return m.envEditor.valSel }
 func (m Model) ResponseTab() responseTabID              { return m.response.tab }
-func (m Model) SearchResults() []*search.SearchHit      { return m.searchResults }
+func (m Model) SearchResults() []*search.SearchHit      { return m.search.results }
 
 // ResponseTabClickPos returns coordinates for clicking a response tab label.
 // tab must be BodyTab, HeadersTab, or RawTab.
@@ -617,10 +617,10 @@ func (m Model) ResponseHistoryRowClickPos(rowIndex int) (x, y int, ok bool) {
 	x = popupLeft + 3
 	return x, y, true
 }
-func (m Model) SearchInputValue() string       { return m.searchInput.Value() }
-func (m Model) ScheduleTimerSeq() int          { return m.scheduleTimerSeq }
-func (m Model) ScheduleInputValue() string     { return m.scheduleInput.Value() }
-func (m Model) ImportPreview() interface{}     { return m.importPreview }
+func (m Model) SearchInputValue() string       { return m.search.input.Value() }
+func (m Model) ScheduleTimerSeq() int          { return m.schedule.timerSeq }
+func (m Model) ScheduleInputValue() string     { return m.schedule.input.Value() }
+func (m Model) ImportPreview() interface{}     { return m.curlImport.preview }
 func (m Model) TmuxDetected() bool             { return m.tmuxDetected }
 func (m Model) TmuxWarning() string            { return m.tmuxWarning }
 func (m Model) ActiveField() requestField      { return m.editor.field }
@@ -670,11 +670,11 @@ func (m Model) OptionsProxyValue() string {
 
 // AuthCursor returns the index of the auth field that has focus.
 func (m Model) AuthCursor() int                      { return m.editor.auth.cursor }
-func (m Model) Searched() bool                       { return m.searched }
-func (m Model) PromptMode() promptType               { return m.promptMode }
-func (m Model) HelpScrollOffset() int                { return m.helpScrollOffset }
-func (m Model) CommandResults() []commandPaletteItem { return m.commands }
-func (m Model) SearchCancel() context.CancelFunc     { return m.searchCancel }
+func (m Model) Searched() bool                       { return m.search.done }
+func (m Model) PromptMode() promptType               { return m.prompt.mode }
+func (m Model) HelpScrollOffset() int                { return m.help.scroll }
+func (m Model) CommandResults() []commandPaletteItem { return m.search.commands }
+func (m Model) SearchCancel() context.CancelFunc     { return m.search.cancel }
 func (m Model) ModelCtx() context.Context            { return m.ctx }
 func ScheduleWakeAfterCmd(ctx context.Context, delay time.Duration, seq int) tea.Cmd {
 	return scheduleWakeAfterCmd(ctx, delay, seq)
@@ -823,14 +823,14 @@ func (m Model) AuthScopeValue() string { return m.editor.auth.scopeInput.Value()
 // the multi-line input, as the replace and import flows do before a preview.
 func (m Model) WithImportInputEdit(text string) Model {
 	m.mode = importMode
-	m.importPreview = nil
-	m.importInput.SetValue(text)
-	m.importInput.Focus()
+	m.curlImport.preview = nil
+	m.curlImport.input.SetValue(text)
+	m.curlImport.input.Focus()
 	return m
 }
 
 // ImportInputValue returns the import textarea's text.
-func (m Model) ImportInputValue() string { return m.importInput.Value() }
+func (m Model) ImportInputValue() string { return m.curlImport.input.Value() }
 
 // WithWSInputEdit opens the WebSocket modal with its input focused and text in
 // the input. No session is attached, so nothing is sent.

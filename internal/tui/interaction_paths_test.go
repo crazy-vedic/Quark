@@ -141,10 +141,10 @@ func TestMouseNoOpAndHitTestBranches(t *testing.T) {
 func TestCommandAndEnvironmentBranches(t *testing.T) {
 	m := interactionModel()
 	m.mode = searchMode
-	m.searchInput.SetValue(">unknown")
+	m.search.input.SetValue(">unknown")
 	require.True(t, m.isCommandPalette())
 	_ = m.filterCommandPalette("unmatched")
-	m.commands = nil
+	m.search.commands = nil
 	_, _ = m.executeSelectedCommand()
 	m.mode = normalMode
 	_, _ = m.openSearch()
@@ -352,44 +352,44 @@ func TestHelpKeyRecordingResetAndErrorBranches(t *testing.T) {
 	m = updatedCertificateModel(t, updated)
 	updated, _ = m.handleHelpKey(tea.KeyMsg{Type: tea.KeyEnter})
 	m = updatedCertificateModel(t, updated)
-	require.Equal(t, helpRecording, m.helpEditState)
-	m.helpEditAction = "quit"
+	require.Equal(t, helpRecording, m.help.edit)
+	m.help.action = "quit"
 	updated, cmd := m.handleHelpKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Z'}})
 	m, _ = finishConfigSave(t, updatedCertificateModel(t, updated), cmd)
-	require.Equal(t, helpViewing, m.helpEditState)
+	require.Equal(t, helpViewing, m.help.edit)
 
-	m.helpEditState = helpRecording
-	m.helpEditAction = "quit"
+	m.help.edit = helpRecording
+	m.help.action = "quit"
 	updated, cmd = m.handleHelpKey(tea.KeyMsg{Type: tea.KeyBackspace})
 	m, _ = finishConfigSave(t, updatedCertificateModel(t, updated), cmd)
-	require.Equal(t, helpViewing, m.helpEditState)
+	require.Equal(t, helpViewing, m.help.edit)
 
-	m.helpEditState = helpRecording
-	m.helpEditAction = "not-an-action"
+	m.help.edit = helpRecording
+	m.help.action = "not-an-action"
 	updated, _ = m.handleHelpKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
 	m = updatedCertificateModel(t, updated)
-	require.Equal(t, helpError, m.helpEditState)
+	require.Equal(t, helpError, m.help.edit)
 	updated, _ = m.handleHelpKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
 	m = updatedCertificateModel(t, updated)
-	require.Equal(t, helpViewing, m.helpEditState)
+	require.Equal(t, helpViewing, m.help.edit)
 
 	badConfig := filepath.Join(t.TempDir(), "not-a-directory")
 	require.NoError(t, os.WriteFile(badConfig, []byte("file"), 0o600))
 	m.configDir = badConfig
-	m.helpEditState = helpRecording
-	m.helpEditAction = "help_close"
+	m.help.edit = helpRecording
+	m.help.action = "help_close"
 	updated, cmd = m.handleHelpKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
 	m, _ = finishConfigSave(t, updatedCertificateModel(t, updated), cmd)
-	require.Equal(t, helpError, m.helpEditState)
+	require.Equal(t, helpError, m.help.edit)
 
 	m.configDir = configDir
-	m.helpEditState = helpConfirmResetAll
+	m.help.edit = helpConfirmResetAll
 	updated, _ = m.handleHelpKey(tea.KeyMsg{Type: tea.KeyEsc})
-	require.Equal(t, helpViewing, updatedCertificateModel(t, updated).helpEditState)
-	m.helpEditState = helpConfirmResetAll
+	require.Equal(t, helpViewing, updatedCertificateModel(t, updated).help.edit)
+	m.help.edit = helpConfirmResetAll
 	updated, cmd = m.handleHelpKey(tea.KeyMsg{Type: tea.KeyEnter})
 	m, _ = finishConfigSave(t, updatedCertificateModel(t, updated), cmd)
-	require.Equal(t, helpViewing, m.helpEditState)
+	require.Equal(t, helpViewing, m.help.edit)
 }
 
 func TestNormalPaneActionBranches(t *testing.T) {
@@ -459,7 +459,7 @@ func TestNormalPaneActionBranches(t *testing.T) {
 	updated, _ = interactionModel().handleRequestAction(keybindings.ActionDeleteRequest)
 	require.Contains(t, updatedCertificateModel(t, updated).statusErr, "Select a request")
 	updated, _ = newModel().handleRequestAction(keybindings.ActionDeleteRequest)
-	require.Equal(t, promptDeleteTiny, updatedCertificateModel(t, updated).promptMode)
+	require.Equal(t, promptDeleteTiny, updatedCertificateModel(t, updated).prompt.mode)
 
 	for _, action := range []string{"history_next", "history_prev", "tab_body", "tab_headers", "tab_raw", "tab_next", "tab_prev"} {
 		_, _ = newModel().handleResponseAction(action)
@@ -514,7 +514,7 @@ func TestClientCertificateKeyBranches(t *testing.T) {
 		Config: config.Default(dir), ConfigDir: dir,
 		CertificateManager: manager,
 	}).openClientCertModal()
-	m.clientCerts = []config.ClientCertificate{
+	m.certs.items = []config.ClientCertificate{
 		{Host: "one.test", File: "one.pem"},
 		{Host: "two.test", File: "two.pem"},
 	}
@@ -526,17 +526,17 @@ func TestClientCertificateKeyBranches(t *testing.T) {
 		updated, _ := m.handleClientCertKey(key)
 		m = updatedCertificateModel(t, updated)
 	}
-	require.Len(t, m.clientCerts, 1)
-	m.clientCertCursor = 99
+	require.Len(t, m.certs.items, 1)
+	m.certs.cursor = 99
 	_, _ = m.handleClientCertKey(tea.KeyMsg{Type: tea.KeyDown})
 	_, _ = m.deleteClientCert()
-	m.clientCertCursor = 0
+	m.certs.cursor = 0
 	manager.err = errors.New("reload")
 	updated, _ := m.deleteClientCert()
-	require.Contains(t, updatedCertificateModel(t, updated).clientCertError, "reload")
+	require.Contains(t, updatedCertificateModel(t, updated).certs.errMsg, "reload")
 	manager.err = nil
-	m.clientCertEditing = true
-	m.clientCertField = clientCertHostField
+	m.certs.editing = true
+	m.certs.field = clientCertHostField
 	for i := 0; i < clientCertFieldCount; i++ {
 		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
 		m = updatedCertificateModel(t, updated)
@@ -574,13 +574,13 @@ func TestViewPaneStates(t *testing.T) {
 	require.NotEmpty(t, m.viewAuthEditor(20, 80))
 	require.NotEmpty(t, m.viewHelp())
 	require.NotEmpty(t, m.viewImportModal())
-	m.importPreview = &curl.ImportResult{
+	m.curlImport.preview = &curl.ImportResult{
 		Method: "POST", URL: "https://example.test",
 		Headers: http.Header{"X-Test": {"yes"}}, Body: "payload",
 	}
 	require.NotEmpty(t, m.viewImportModal())
-	m.importError = "invalid preview"
-	m.importPreview = &curl.ImportResult{
+	m.curlImport.errMsg = "invalid preview"
+	m.curlImport.preview = &curl.ImportResult{
 		Method: "POST", URL: "https://example.test", Security: curl.Dangerous,
 		Headers: http.Header{"Authorization": {"secret"}},
 		Body:    strings.Repeat("body", 140),
@@ -612,25 +612,25 @@ func TestViewPaneStates(t *testing.T) {
 	require.NotEmpty(t, m.requestBodyPreviewSourceKey())
 	require.NotEmpty(t, m.responseTextSourceKey())
 	m.mode = searchMode
-	m.searchResults = []*search.SearchHit{
+	m.search.results = []*search.SearchHit{
 		{Request: m.activeRequest, Collection: &domain.Collection{Name: "Collection"}, Score: 1},
 	}
 	require.NotEmpty(t, m.viewSearchModal())
-	require.NotEmpty(t, m.renderSearchHit(m.searchResults[0], "req", 50))
-	require.NotEmpty(t, m.collectionNameForSearchHit(m.searchResults[0]))
+	require.NotEmpty(t, m.renderSearchHit(m.search.results[0], "req", 50))
+	require.NotEmpty(t, m.collectionNameForSearchHit(m.search.results[0]))
 	m.mode = normalMode
 	m.sidebar.collections = []*domain.Collection{{ID: "c", Name: "Collection"}}
-	m.promptMode = promptAdd
-	m.promptInput.SetValue("new")
+	m.prompt.mode = promptAdd
+	m.prompt.input.SetValue("new")
 	require.NotEmpty(t, m.viewCollectionPromptModal())
 	for _, prompt := range []promptType{promptAddRequest, promptAddEnv, promptRename, promptDeleteConfirm, promptDeleteTiny} {
-		m.promptMode = prompt
-		m.promptTargetID = "missing"
-		m.promptTargetCollectionID = ""
+		m.prompt.mode = prompt
+		m.prompt.targetID = "missing"
+		m.prompt.targetCollectionID = ""
 		require.NotEmpty(t, m.viewCollectionPromptModal())
 	}
-	m.promptMode = promptDeleteTiny
-	m.promptTargetCollectionID = "c"
+	m.prompt.mode = promptDeleteTiny
+	m.prompt.targetCollectionID = "c"
 	require.Contains(t, m.viewCollectionPromptModal(), "Delete Request")
 }
 
@@ -713,13 +713,13 @@ func TestUpdateMessageDispatchBranches(t *testing.T) {
 	})
 	require.Len(t, updatedCertificateModel(t, updated).response.executions, 1)
 	updated, _ = m.Update(searchResultsMsg{hits: []*search.SearchHit{{Request: request}}})
-	require.True(t, updatedCertificateModel(t, updated).searched)
+	require.True(t, updatedCertificateModel(t, updated).search.done)
 
 	postmanModel := base
 	postmanModel.mode = postmanImportMode
-	postmanModel.postmanBusy = true
+	postmanModel.postman.busy = true
 	updated, cmd := postmanModel.Update(postmanImportResultMsg{})
-	require.False(t, updatedCertificateModel(t, updated).postmanBusy)
+	require.False(t, updatedCertificateModel(t, updated).postman.busy)
 	require.Nil(t, cmd)
 
 	for _, mode := range []modeID{searchMode, viewerMode, helpMode, envMode, importMode, collectionPromptMode, scheduleMode, clientCertMode, postmanImportMode, normalMode} {
@@ -739,7 +739,7 @@ func TestUpdateMessageDispatchBranches(t *testing.T) {
 		updated, _ := m.Update(msg)
 		require.NotNil(t, updated)
 	}
-	_, cmd = m.Update(scheduledRunWakeMsg{seq: m.scheduleTimerSeq})
+	_, cmd = m.Update(scheduledRunWakeMsg{seq: m.schedule.timerSeq})
 	require.NotNil(t, cmd)
 }
 
@@ -860,41 +860,41 @@ func TestCollectionPromptActions(t *testing.T) {
 			Config: config.Default(""), Ctx: ctx, Reader: st,
 			Writer: st, ColWriter: st, EnvWriter: st,
 		})
-		m.mode, m.promptMode, m.promptTargetID = collectionPromptMode, prompt, target
+		m.mode, m.prompt.mode, m.prompt.targetID = collectionPromptMode, prompt, target
 		return m
 	}
 
 	m := newModel(promptAdd, "")
-	m.promptInput.SetValue("Created")
+	m.prompt.input.SetValue("Created")
 	_, cmd := m.handleCollectionPromptKey(tea.KeyMsg{Type: tea.KeyEnter})
 	require.IsType(t, promptCompletedMsg{}, cmd())
 
 	m = newModel(promptRename, collection.ID)
-	m.promptInput.SetValue("Renamed")
+	m.prompt.input.SetValue("Renamed")
 	_, cmd = m.handleCollectionPromptKey(tea.KeyMsg{Type: tea.KeyEnter})
 	require.IsType(t, promptCompletedMsg{}, cmd())
 
 	m = newModel(promptAddRequest, collection.ID)
-	m.promptInput.SetValue("New Request")
+	m.prompt.input.SetValue("New Request")
 	_, cmd = m.handleCollectionPromptKey(tea.KeyMsg{Type: tea.KeyEnter})
 	require.IsType(t, promptCompletedMsg{}, cmd())
 
 	m = newModel(promptAddEnv, collection.ID)
-	m.promptInput.SetValue("staging")
+	m.prompt.input.SetValue("staging")
 	_, cmd = m.handleCollectionPromptKey(tea.KeyMsg{Type: tea.KeyEnter})
 	require.IsType(t, promptCompletedMsg{}, cmd())
-	m.promptInput.SetValue(defaultEnvironmentName)
+	m.prompt.input.SetValue(defaultEnvironmentName)
 	updated, _ := m.handleCollectionPromptKey(tea.KeyMsg{Type: tea.KeyEnter})
 	require.Contains(t, updatedCertificateModel(t, updated).statusErr, "reserved")
 
 	m = newModel(promptDeleteConfirm, collection.ID)
-	m.promptInput.SetValue("cancel")
+	m.prompt.input.SetValue("cancel")
 	updated, cmdModel := m.handleCollectionPromptKey(tea.KeyMsg{Type: tea.KeyEnter})
 	require.Nil(t, cmdModel)
 	require.Equal(t, normalMode, updatedCertificateModel(t, updated).mode)
 	m = newModel(promptDeleteRequestConfirm, request.ID)
-	m.promptTargetCollectionID = collection.ID
-	m.promptInput.SetValue("yes")
+	m.prompt.targetCollectionID = collection.ID
+	m.prompt.input.SetValue("yes")
 	_, cmd = m.handleCollectionPromptKey(tea.KeyMsg{Type: tea.KeyEnter})
 	require.IsType(t, promptCompletedMsg{}, cmd())
 
@@ -904,24 +904,24 @@ func TestCollectionPromptActions(t *testing.T) {
 	}
 	require.NoError(t, st.SaveRequest(ctx, tinyRequest))
 	m = newModel(promptDeleteTiny, tinyRequest.ID)
-	m.promptTargetCollectionID = collection.ID
+	m.prompt.targetCollectionID = collection.ID
 	_, cmd = m.handleCollectionPromptKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
 	require.IsType(t, promptCompletedMsg{}, cmd())
 	m = newModel(promptDeleteTiny, "missing")
 	_, cmd = m.handleCollectionPromptKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
 	require.IsType(t, collectionSavedErrMsg{}, cmd())
 	m = newModel(promptDeleteConfirm, collection.ID)
-	m.promptInput.SetValue(deleteToken)
+	m.prompt.input.SetValue(deleteToken)
 	_, cmd = m.handleCollectionPromptKey(tea.KeyMsg{Type: tea.KeyEnter})
 	require.IsType(t, promptCompletedMsg{}, cmd())
 
 	withoutWriters := New(Deps{Config: config.Default(""), Ctx: ctx})
-	withoutWriters.mode, withoutWriters.promptMode = collectionPromptMode, promptAdd
-	withoutWriters.promptInput.SetValue("missing writer")
+	withoutWriters.mode, withoutWriters.prompt.mode = collectionPromptMode, promptAdd
+	withoutWriters.prompt.input.SetValue("missing writer")
 	updated, _ = withoutWriters.handleCollectionPromptKey(tea.KeyMsg{Type: tea.KeyEnter})
 	require.Contains(t, updatedCertificateModel(t, updated).statusErr, "writer not available")
-	withoutWriters.promptMode = promptAddEnv
-	withoutWriters.promptInput.SetValue("dev")
+	withoutWriters.prompt.mode = promptAddEnv
+	withoutWriters.prompt.input.SetValue("dev")
 	updated, _ = withoutWriters.handleCollectionPromptKey(tea.KeyMsg{Type: tea.KeyEnter})
 	require.Contains(t, updatedCertificateModel(t, updated).statusErr, "Environment writer")
 }
@@ -1088,8 +1088,8 @@ func TestCollectionPromptRename_KeepsParentAndDescription(t *testing.T) {
 		Config: config.Default(""), Ctx: ctx, Reader: st,
 		Writer: st, ColWriter: st, EnvWriter: st,
 	})
-	m.mode, m.promptMode, m.promptTargetID = collectionPromptMode, promptRename, child.ID
-	m.promptInput.SetValue("Renamed")
+	m.mode, m.prompt.mode, m.prompt.targetID = collectionPromptMode, promptRename, child.ID
+	m.prompt.input.SetValue("Renamed")
 	_, cmd := m.handleCollectionPromptKey(tea.KeyMsg{Type: tea.KeyEnter})
 	require.IsType(t, promptCompletedMsg{}, cmd())
 

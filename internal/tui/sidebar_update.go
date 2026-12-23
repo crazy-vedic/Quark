@@ -22,8 +22,8 @@ func (m Model) handleCollectionsLoaded(msg collectionsLoadedMsg) (tea.Model, tea
 	previousID := m.activeCollectionID()
 	m.sidebar = m.sidebar.setCollections(msg.collections)
 	// If we're in import mode with no collection set, use the first collection.
-	if m.mode == importMode && m.importColID == "" && len(m.sidebar.collections) > 0 {
-		m.importColID = m.sidebar.collections[0].ID
+	if m.mode == importMode && m.curlImport.colID == "" && len(m.sidebar.collections) > 0 {
+		m.curlImport.colID = m.sidebar.collections[0].ID
 	}
 	if previousID != "" {
 		if idx, ok := m.sidebar.collectionIndex(previousID); ok {

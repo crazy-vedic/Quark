@@ -473,11 +473,11 @@ func (m Model) envCreateEnv() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.mode = collectionPromptMode
-	m.promptMode = promptAddEnv
-	m.promptTargetID = collectionID
-	m.promptInput.SetValue("")
-	m.promptInput.Placeholder = "Environment name"
-	m.promptInput.Focus()
+	m.prompt.mode = promptAddEnv
+	m.prompt.targetID = collectionID
+	m.prompt.input.SetValue("")
+	m.prompt.input.Placeholder = "Environment name"
+	m.prompt.input.Focus()
 	return m, textinput.Blink
 }
 

@@ -70,12 +70,12 @@ func (m Model) useTheme(t theme.Theme) Model {
 
 func (m *Model) styleInputs() {
 	inputs := []*textinput.Model{
-		&m.editor.url, &m.editor.methodInput, &m.searchInput, &m.viewer.find,
-		&m.viewer.filter.input, &m.importName,
-		&m.postmanPath,
-		&m.promptInput, &m.scheduleInput, &m.clientCertHost, &m.clientCertFile,
-		&m.clientCertType, &m.clientCertKeyFile, &m.clientCertCAFile,
-		&m.clientCertPassword, &m.pairs.key, &m.pairs.value,
+		&m.editor.url, &m.editor.methodInput, &m.search.input, &m.viewer.find,
+		&m.viewer.filter.input, &m.curlImport.name,
+		&m.postman.path,
+		&m.prompt.input, &m.schedule.input, &m.certs.host, &m.certs.file,
+		&m.certs.kind, &m.certs.keyFile, &m.certs.caFile,
+		&m.certs.password, &m.pairs.key, &m.pairs.value,
 		&m.editor.auth.tokenInput, &m.editor.auth.usernameInput,
 		&m.editor.auth.passwordInput, &m.editor.auth.apiKeyNameInput,
 		&m.editor.auth.apiKeyValueInput, &m.editor.auth.authURLInput,
@@ -90,7 +90,7 @@ func (m *Model) styleInputs() {
 	for _, input := range inputs {
 		styleTextInput(input, m.theme)
 	}
-	styleTextarea(&m.importInput, m.theme)
+	styleTextarea(&m.curlImport.input, m.theme)
 	styleTextarea(&m.editor.body, m.theme)
 }
 

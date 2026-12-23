@@ -304,13 +304,13 @@ var routingCases = []routeCase{
 		value:   tui.Model.ViewerFilterValue,
 	},
 	{
-		name:    "searchInput",
+		name:    "search.input",
 		open:    openSearchByKey,
 		deliver: deliver,
 		value:   tui.Model.SearchInputValue,
 	},
 	{
-		name:    "importInput",
+		name:    "curlImport.input",
 		open:    func(*testing.T) tui.Model { return pasteFixture("").WithImportInputEdit("") },
 		deliver: deliver,
 		value:   tui.Model.ImportInputValue,
@@ -473,17 +473,17 @@ var routingCases = []routeCase{
 //
 //nolint:gosec // G101 matches widget names such as clientCertPassword; these are not credentials.
 var untestedWidgets = map[string]string{
-	"viewer.find":        "find bar in the response viewer; no test helper opens it",
-	"importName":         "name field shown after a curl import preview; no helper opens a preview",
-	"postmanPath":        "path field in the Postman import dialog; no helper opens it",
-	"promptInput":        "prompt modal input; no helper opens a prompt",
-	"scheduleInput":      "schedule entry field; no helper opens the scheduler",
-	"clientCertHost":     "client certificate dialog, host field; no helper opens it",
-	"clientCertFile":     "client certificate dialog, file field; no helper opens it",
-	"clientCertType":     "client certificate dialog, type field; no helper opens it",
-	"clientCertKeyFile":  "client certificate dialog, key file field; no helper opens it",
-	"clientCertCAFile":   "client certificate dialog, CA file field; no helper opens it",
-	"clientCertPassword": "client certificate dialog, password field; no helper opens it",
+	"viewer.find":     "find bar in the response viewer; no test helper opens it",
+	"curlImport.name": "name field shown after a curl import preview; no helper opens a preview",
+	"postman.path":    "path field in the Postman import dialog; no helper opens it",
+	"prompt.input":    "prompt modal input; no helper opens a prompt",
+	"schedule.input":  "schedule entry field; no helper opens the scheduler",
+	"certs.host":      "client certificate dialog, host field; no helper opens it",
+	"certs.file":      "client certificate dialog, file field; no helper opens it",
+	"certs.kind":      "client certificate dialog, type field; no helper opens it",
+	"certs.keyFile":   "client certificate dialog, key file field; no helper opens it",
+	"certs.caFile":    "client certificate dialog, CA file field; no helper opens it",
+	"certs.password":  "client certificate dialog, password field; no helper opens it",
 }
 
 // TestPasteRoutesToEachRoutedWidget checks that a tagged paste lands in the

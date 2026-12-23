@@ -1744,9 +1744,9 @@ func (m Model) searchVisibleRows() int {
 }
 
 func (m Model) ensureSearchCursorVisible() Model {
-	rows, selectedRow := m.buildSearchRows(m.searchResults, m.searchCursor)
-	m.searchScroll = adjustListViewport(listViewport{
-		Scroll:      m.searchScroll,
+	rows, selectedRow := m.buildSearchRows(m.search.results, m.search.cursor)
+	m.search.scroll = adjustListViewport(listViewport{
+		Scroll:      m.search.scroll,
 		SelectedRow: selectedRow,
 		TotalRows:   len(rows),
 		VisibleRows: m.searchVisibleRows(),
@@ -1755,9 +1755,9 @@ func (m Model) ensureSearchCursorVisible() Model {
 }
 
 func (m Model) ensureCommandCursorVisible() Model {
-	m.searchScroll = adjustListViewport(listViewport{
-		Scroll: m.searchScroll, SelectedRow: m.searchCursor,
-		TotalRows: len(m.commands), VisibleRows: m.searchVisibleRows(),
+	m.search.scroll = adjustListViewport(listViewport{
+		Scroll: m.search.scroll, SelectedRow: m.search.cursor,
+		TotalRows: len(m.search.commands), VisibleRows: m.searchVisibleRows(),
 	})
 	return m
 }
@@ -1789,33 +1789,33 @@ func (m Model) viewSearchModal() string {
 		sb.WriteString("\n\n")
 	}
 	// Render search input with selection support, but fall back to View() for proper styling
-	if m.searchSelection.Active() {
+	if m.search.selection.Active() {
 		sb.WriteString(textedit.RenderInput(
-			&m.searchInput, m.searchSelection, m.styles.selectionStyle,
+			&m.search.input, m.search.selection, m.styles.selectionStyle,
 		))
 	} else {
-		sb.WriteString(m.searchInput.View())
+		sb.WriteString(m.search.input.View())
 	}
 	sb.WriteString("\n\n")
-	query := strings.TrimSpace(m.searchInput.Value())
+	query := strings.TrimSpace(m.search.input.Value())
 
 	switch {
 	case m.isCommandPalette():
-		if len(m.commands) == 0 {
+		if len(m.search.commands) == 0 {
 			sb.WriteString(m.styles.mutedStyle.Render("  No commands."))
 		} else {
 			visible := m.searchVisibleRows()
-			start := min(m.searchScroll, max(0, len(m.commands)-visible))
-			end := min(len(m.commands), start+visible)
+			start := min(m.search.scroll, max(0, len(m.search.commands)-visible))
+			end := min(len(m.search.commands), start+visible)
 			if start > 0 {
 				sb.WriteString(m.styles.mutedStyle.Render("  ↑ more above"))
 				sb.WriteString("\n")
 			}
 			for i := start; i < end; i++ {
-				item := m.commands[i]
+				item := m.search.commands[i]
 				cursor := "  "
 				line := item.Title
-				if i == m.searchCursor {
+				if i == m.search.cursor {
 					cursor = "▸ "
 					line = lipgloss.NewStyle().Foreground(m.styles.accent).Bold(true).Render(line)
 				}
@@ -1824,22 +1824,22 @@ func (m Model) viewSearchModal() string {
 				sb.WriteString(m.styles.mutedStyle.Render("  " + item.Action))
 				sb.WriteString("\n")
 			}
-			if end < len(m.commands) {
+			if end < len(m.search.commands) {
 				sb.WriteString(m.styles.mutedStyle.Render("  ↓ more below"))
 				sb.WriteString("\n")
 			}
 		}
-	case len(m.searchResults) == 0:
+	case len(m.search.results) == 0:
 		// BUG-008: distinguish "not yet searched" from "searched and found nothing".
-		if !m.searched {
+		if !m.search.done {
 			sb.WriteString(m.styles.mutedStyle.Render("  Type to search requests…  > for commands"))
 		} else {
 			sb.WriteString(m.styles.mutedStyle.Render("  No requests found.  > for commands"))
 		}
 	default:
-		rows, selectedRow := m.buildSearchRows(m.searchResults, m.searchCursor)
+		rows, selectedRow := m.buildSearchRows(m.search.results, m.search.cursor)
 		visible := m.searchVisibleRows()
-		start := min(m.searchScroll, max(0, len(rows)-visible))
+		start := min(m.search.scroll, max(0, len(rows)-visible))
 		end := min(len(rows), start+visible)
 		contentWidth := max(1, m.searchModalWidth()-6)
 		if start > 0 {
@@ -1910,7 +1910,7 @@ func (m Model) viewScheduleModal() string {
 		sb.WriteString(m.styles.mutedStyle.Render(m.activeRequest.Name))
 		sb.WriteString("\n\n")
 	}
-	sb.WriteString(m.scheduleInput.View())
+	sb.WriteString(m.schedule.input.View())
 	sb.WriteString("\n\n")
 	sb.WriteString(m.styles.mutedStyle.Render("Examples: 10m, in 1h, 2026-06-25 18:30"))
 	sb.WriteString("\n\n")
@@ -1935,7 +1935,7 @@ func (m Model) viewPostmanImportModal() string {
 	sb.WriteString(m.styles.titleStyle.Render("Import Postman collection"))
 	sb.WriteString("\n\n")
 	sb.WriteString("Collection file or export directory:\n")
-	sb.WriteString(m.postmanPath.View())
+	sb.WriteString(m.postman.path.View())
 	sb.WriteString("\n\n")
 	sb.WriteString(
 		m.styles.mutedStyle.Render(
@@ -1943,14 +1943,14 @@ func (m Model) viewPostmanImportModal() string {
 		),
 	)
 	sb.WriteString("\n")
-	if m.postmanOutput != "" {
+	if m.postman.output != "" {
 		width := max(20, m.twoThirdsModalWidth()-8)
-		output := clipToRows(stripANSI(m.postmanOutput), width, 5)
+		output := clipToRows(stripANSI(m.postman.output), width, 5)
 		sb.WriteString("\n")
 		sb.WriteString(output)
 		sb.WriteString("\n")
 	}
-	if m.postmanBusy {
+	if m.postman.busy {
 		sb.WriteString("\n")
 		sb.WriteString(m.styles.mutedStyle.Render("Importing…"))
 	} else {
@@ -2064,10 +2064,10 @@ func highlightSearchMatch(text, query string, base, match lipgloss.Style) string
 
 func (m Model) viewHelp() string {
 	entries := keybindings.ListEntries(m.cfg.Keybindings)
-	if m.helpSearch {
-		entries = filterKeybindingEntries(entries, m.searchInput.Value())
+	if m.help.searching {
+		entries = filterKeybindingEntries(entries, m.search.input.Value())
 	}
-	rows, selectedRow := buildHelpRows(entries, m.helpCursor)
+	rows, selectedRow := buildHelpRows(entries, m.help.cursor)
 
 	// --- Height budget ---
 	//
@@ -2088,13 +2088,13 @@ func (m Model) viewHelp() string {
 	// Do not force a minimum taller than the terminal — Place would overflow.
 	// Everything except the entry-list content:
 	overhead := 2 /*title+blank*/ + 2 /*indicators*/ + 2 /*bottom hint*/ + 4 /*border+padding*/
-	if m.helpSearch {
+	if m.help.searching {
 		overhead += 2 /*search input*/
 	}
-	if m.helpEditState == helpRecording {
+	if m.help.edit == helpRecording {
 		overhead += 2
 	}
-	if m.helpEditState == helpError {
+	if m.help.edit == helpError {
 		overhead += 2
 	}
 	maxLines := boxHeight - overhead
@@ -2110,8 +2110,8 @@ func (m Model) viewHelp() string {
 			m.height,
 			boxHeight,
 			maxLines,
-			m.helpScrollOffset,
-			m.helpCursor,
+			m.help.scroll,
+			m.help.cursor,
 			selectedRow,
 			len(rows),
 			len(entries),
@@ -2121,14 +2121,14 @@ func (m Model) viewHelp() string {
 	var sb strings.Builder
 	sb.WriteString(m.styles.titleStyle.Render("Keyboard Reference"))
 	sb.WriteString("\n\n")
-	if m.helpSearch {
+	if m.help.searching {
 		sb.WriteString(textedit.RenderInput(
-			&m.searchInput, m.searchSelection, m.styles.selectionStyle,
+			&m.search.input, m.search.selection, m.styles.selectionStyle,
 		))
 		sb.WriteString("\n\n")
 	}
 
-	if m.helpEditState == helpConfirmResetAll {
+	if m.help.edit == helpConfirmResetAll {
 		diffs := helpResetAllDiffs(m.goos, m.cfg.Keybindings)
 		sb.WriteString(m.styles.warnStyle.Render("  Reset all keybindings to defaults?") + "\n\n")
 		sb.WriteString(
@@ -2163,11 +2163,11 @@ func (m Model) viewHelp() string {
 
 	// Top scroll indicator — placed right after the title so the user sees
 	// it before the entry list, not at the bottom.
-	if m.helpScrollOffset > 0 {
+	if m.help.scroll > 0 {
 		sb.WriteString(m.styles.mutedStyle.Render("  ↑ more above") + "\n")
 	}
 
-	start := min(m.helpScrollOffset, max(0, len(rows)-maxLines))
+	start := min(m.help.scroll, max(0, len(rows)-maxLines))
 	end := min(len(rows), start+maxLines)
 	if len(rows) == 0 {
 		sb.WriteString(m.styles.mutedStyle.Render("  No keybindings match.") + "\n")
@@ -2210,7 +2210,7 @@ func (m Model) viewHelp() string {
 	}
 
 	// Recording prompt.
-	if m.helpEditState == helpRecording {
+	if m.help.edit == helpRecording {
 		sb.WriteString(
 			"\n" + m.styles.warnStyle.Render("  Press key to bind, "+m.renderHints([]hintItem{
 				{Label: helpLabelCancel, Actions: []string{actionHelpClose}},
@@ -2220,19 +2220,19 @@ func (m Model) viewHelp() string {
 	}
 
 	// Error banner.
-	if m.helpEditState == helpError && m.helpEditErrMsg != "" {
-		sb.WriteString("\n" + m.styles.errorStyle.Render("  ✗ "+m.helpEditErrMsg) + "\n")
+	if m.help.edit == helpError && m.help.errMsg != "" {
+		sb.WriteString("\n" + m.styles.errorStyle.Render("  ✗ "+m.help.errMsg) + "\n")
 	}
 
 	// Bottom hint.
-	if m.helpEditState == helpViewing {
+	if m.help.edit == helpViewing {
 		hints := []hintItem{
 			{Label: "navigate", Actions: []string{"help_up", "help_down"}},
 			{Label: "edit", Actions: []string{"help_edit"}},
 			{Label: "reset one", Actions: []string{"help_reset"}},
 			{Label: "reset all", Actions: []string{"help_reset_all"}},
 		}
-		if m.helpSearch {
+		if m.help.searching {
 			hints = append(
 				hints,
 				hintItem{Label: helpLabelClose, Actions: []string{actionHelpClose}},
@@ -2262,24 +2262,26 @@ func (m Model) viewHelp() string {
 func (m Model) viewImportModal() string {
 	var sb strings.Builder
 	title := "Import curl command"
-	if m.importReplace {
+	if m.curlImport.replace {
 		title = "Replace request with curl command"
 	}
 	sb.WriteString(m.styles.titleStyle.Render(title) + "\n\n")
 	innerW := max(20, min(m.width-8, 96)-4)
-	if m.importPreview == nil {
+	if m.curlImport.preview == nil {
 		sb.WriteString(
 			m.styles.mutedStyle.Render(
 				"Paste the complete command below. Enter inserts a newline.",
 			))
 		sb.WriteString("\n\n")
 		sb.WriteString(textedit.RenderArea(
-			m.importInput.View(), &m.importInput, importTextareaGutter,
-			m.importInputSelection, m.styles.selectionStyle,
+			m.curlImport.input.View(), &m.curlImport.input, importTextareaGutter,
+			m.curlImport.selection, m.styles.selectionStyle,
 		))
 		sb.WriteString("\n")
-		if m.importError != "" {
-			sb.WriteString("\n" + m.styles.errorStyle.Render("✗ "+stripANSI(m.importError)) + "\n")
+		if m.curlImport.errMsg != "" {
+			sb.WriteString(
+				"\n" + m.styles.errorStyle.Render("✗ "+stripANSI(m.curlImport.errMsg)) + "\n",
+			)
 		}
 		sb.WriteString(
 			"\n" + m.styles.mutedStyle.Render(
@@ -2295,7 +2297,7 @@ func (m Model) viewImportModal() string {
 		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, box)
 	}
 
-	p := m.importPreview
+	p := m.curlImport.preview
 	secColor := m.styles.goodStyle
 	switch p.Security {
 	case 1: // Review
@@ -2349,24 +2351,24 @@ func (m Model) viewImportModal() string {
 		sb.WriteString(m.styles.warnStyle.Render("⚠ "+w) + "\n")
 	}
 	sb.WriteString("\n")
-	if m.importReplace {
+	if m.curlImport.replace {
 		warn := "This replaces the current request's method, URL, headers and body."
 		sb.WriteString(m.styles.warnStyle.Render(warn) + "\n\n")
 	} else {
-		sb.WriteString("Save as: " + m.importName.View() + "\n\n")
+		sb.WriteString("Save as: " + m.curlImport.name.View() + "\n\n")
 	}
-	if m.importError != "" {
-		sb.WriteString(m.styles.errorStyle.Render("✗ "+stripANSI(m.importError)) + "\n")
+	if m.curlImport.errMsg != "" {
+		sb.WriteString(m.styles.errorStyle.Render("✗ "+stripANSI(m.curlImport.errMsg)) + "\n")
 	}
 	confirmLabel := "import"
-	if m.importReplace {
+	if m.curlImport.replace {
 		confirmLabel = "replace"
 	}
 	sb.WriteString(m.styles.mutedStyle.Render(m.renderHints([]hintItem{
 		{Label: confirmLabel, Actions: []string{keybindings.ActionImportConfirm}},
 		{Label: helpLabelCancel, Actions: []string{keybindings.ActionImportCancel}},
 	})))
-	if !m.importReplace {
+	if !m.curlImport.replace {
 		sb.WriteString("   e: edit command")
 	}
 
@@ -2912,7 +2914,7 @@ func (m Model) viewCollectionPromptModal() string {
 	hint := "Enter name"
 	boxColor := m.styles.accent
 
-	switch m.promptMode {
+	switch m.prompt.mode {
 	case promptAddRequest:
 		title = "New Request"
 		hint = "Enter name"
@@ -2931,15 +2933,15 @@ func (m Model) viewCollectionPromptModal() string {
 		boxColor = m.styles.error
 	case promptDeleteTiny:
 		// Tiny confirmation: repeat the request-delete key without text input.
-		name := m.promptTargetID
-		if m.promptTargetCollectionID == "" {
+		name := m.prompt.targetID
+		if m.prompt.targetCollectionID == "" {
 			for _, col := range m.sidebar.collections {
-				if col != nil && col.ID == m.promptTargetID {
+				if col != nil && col.ID == m.prompt.targetID {
 					name = col.Name
 					break
 				}
 			}
-			if name == m.promptTargetID {
+			if name == m.prompt.targetID {
 				if col := m.sidebar.selectedCollection(); col != nil {
 					name = col.Name
 				}
@@ -2949,7 +2951,7 @@ func (m Model) viewCollectionPromptModal() string {
 		title := "Delete Collection"
 		confirmAction := "sidebar_delete"
 		confirmLabel := helpLabelConfirm
-		if m.promptTargetCollectionID != "" {
+		if m.prompt.targetCollectionID != "" {
 			title = "Delete Request"
 			confirmAction = "request_delete"
 			confirmLabel = "continue"
@@ -2977,12 +2979,12 @@ func (m Model) viewCollectionPromptModal() string {
 
 	var sb strings.Builder
 	sb.WriteString(m.styles.titleStyle.Render(title) + "\n\n")
-	if m.promptMode == promptDeleteConfirm {
+	if m.prompt.mode == promptDeleteConfirm {
 		sb.WriteString(
 			m.styles.errorStyle.Render("This deletion is permanent and irreversible.") + "\n\n",
 		)
 	}
-	sb.WriteString(m.promptInput.View() + "\n")
+	sb.WriteString(m.prompt.input.View() + "\n")
 	sb.WriteString(m.styles.mutedStyle.Render("["+hint+"]") + "\n")
 
 	if m.statusErr != "" {

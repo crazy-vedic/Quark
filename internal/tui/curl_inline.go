@@ -46,19 +46,19 @@ func (m Model) openCurlReplaceFrom(raw string, fromPaste bool) Model {
 	if err != nil {
 		if fromPaste {
 			m = m.openCurlImport()
-			m.importInput.SetValue(raw)
-			m.importError = "Could not parse curl: " + err.Error()
+			m.curlImport.input.SetValue(raw)
+			m.curlImport.errMsg = "Could not parse curl: " + err.Error()
 			return m
 		}
 		return m.status("error", "Could not parse curl: "+err.Error())
 	}
 
-	m.importPreview = result
-	m.importReplace = true
-	m.importError = ""
+	m.curlImport.preview = result
+	m.curlImport.replace = true
+	m.curlImport.errMsg = ""
 	m.mode = importMode
-	m.importName.Blur()
-	m.importInput.Blur()
+	m.curlImport.name.Blur()
+	m.curlImport.input.Blur()
 	m.editor = m.editor.cancelURL()
 	return m
 }
@@ -66,9 +66,9 @@ func (m Model) openCurlReplaceFrom(raw string, fromPaste bool) Model {
 // confirmCurlReplace writes the previewed command into the active request,
 // keeping its name and ID, and saves it.
 func (m Model) confirmCurlReplace() (Model, tea.Cmd) {
-	result := m.importPreview
+	result := m.curlImport.preview
 	if result.Certificate != nil {
-		m.importError = "A client certificate can't be applied to an existing request. " +
+		m.curlImport.errMsg = "A client certificate can't be applied to an existing request. " +
 			"Cancel and use the normal import to create a new one."
 		return m, nil
 	}
@@ -78,7 +78,7 @@ func (m Model) confirmCurlReplace() (Model, tea.Cmd) {
 	}
 	headersJSON, err := json.Marshal(result.Headers)
 	if err != nil {
-		m.importError = "Could not read curl headers: " + err.Error()
+		m.curlImport.errMsg = "Could not read curl headers: " + err.Error()
 		return m, nil
 	}
 

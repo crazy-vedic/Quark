@@ -15,22 +15,22 @@ import (
 
 func (m Model) openPostmanImportModal() Model {
 	m.mode = postmanImportMode
-	m.postmanPath.SetValue("")
-	m.postmanPath.Focus()
-	m.postmanBusy = false
-	m.postmanOutput = ""
+	m.postman.path.SetValue("")
+	m.postman.path.Focus()
+	m.postman.busy = false
+	m.postman.output = ""
 	return m
 }
 
 func (m Model) closePostmanImportModal() Model {
 	m.mode = normalMode
-	m.postmanPath.Blur()
-	m.postmanBusy = false
+	m.postman.path.Blur()
+	m.postman.busy = false
 	return m
 }
 
 func (m Model) handlePostmanImportKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if m.postmanBusy {
+	if m.postman.busy {
 		return m, nil
 	}
 	action, _ := m.resolver.Resolve(keybindings.ModeCollectionPrompt, keybindings.PaneSidebar, msg)
@@ -38,21 +38,21 @@ func (m Model) handlePostmanImportKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case keybindings.ActionCancel:
 		return m.closePostmanImportModal(), nil
 	case keybindings.ActionConfirm:
-		path := strings.TrimSpace(m.postmanPath.Value())
+		path := strings.TrimSpace(m.postman.path.Value())
 		if path == "" {
-			m.postmanOutput = "Enter the path to a Postman collection file or export directory."
+			m.postman.output = "Enter the path to a Postman collection file or export directory."
 			return m, nil
 		}
 		if m.postmanImporter == nil {
-			m.postmanOutput = "Postman importer is unavailable."
+			m.postman.output = "Postman importer is unavailable."
 			return m, nil
 		}
-		m.postmanBusy = true
-		m.postmanOutput = "Importing..."
+		m.postman.busy = true
+		m.postman.output = "Importing..."
 		return m, postmanImportCmd(m.ctx, m.postmanImporter, path)
 	}
 	var cmd tea.Cmd
-	m.postmanPath, cmd = m.postmanPath.Update(msg)
+	m.postman.path, cmd = m.postman.path.Update(msg)
 	return m, cmd
 }
 

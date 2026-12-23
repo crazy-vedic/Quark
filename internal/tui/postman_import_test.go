@@ -91,20 +91,20 @@ func TestPostmanSidebarKeyOpensImportModalAndRunsImporter(t *testing.T) {
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'I'}})
 	m = requireImportModel(t, updated)
 	require.Equal(t, postmanImportMode, m.mode)
-	require.True(t, m.postmanPath.Focused())
+	require.True(t, m.postman.path.Focused())
 	require.Contains(t, m.View(), "Import Postman collection")
 
-	m.postmanPath.SetValue("  collection.json  ")
+	m.postman.path.SetValue("  collection.json  ")
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m = requireImportModel(t, updated)
-	require.True(t, m.postmanBusy)
+	require.True(t, m.postman.busy)
 	require.NotNil(t, cmd)
 
 	updated, _ = m.Update(cmd())
 	m = requireImportModel(t, updated)
 	require.Equal(t, "collection.json", importer.path)
-	require.False(t, m.postmanBusy)
-	require.Contains(t, m.postmanOutput, `Imported 2/2 requests into "Example"`)
+	require.False(t, m.postman.busy)
+	require.Contains(t, m.postman.output, `Imported 2/2 requests into "Example"`)
 	require.Contains(t, m.View(), "Imported 2/2 requests")
 }
 
@@ -113,34 +113,34 @@ func TestPostmanImportModalHandlesEmptyUnavailableFailureBusyAndCancel(t *testin
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m = requireImportModel(t, updated)
 	require.Nil(t, cmd)
-	require.Contains(t, m.postmanOutput, "Enter the path")
+	require.Contains(t, m.postman.output, "Enter the path")
 
-	m.postmanPath.SetValue("collection.json")
+	m.postman.path.SetValue("collection.json")
 	updated, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m = requireImportModel(t, updated)
 	require.Nil(t, cmd)
-	require.Contains(t, m.postmanOutput, "unavailable")
+	require.Contains(t, m.postman.output, "unavailable")
 
 	importer := &postmanImporterStub{err: errors.New("invalid collection")}
 	m.postmanImporter = importer
 	updated, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m = requireImportModel(t, updated)
-	require.True(t, m.postmanBusy)
+	require.True(t, m.postman.busy)
 	require.NotNil(t, cmd)
 	updated, ignored := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
 	m = requireImportModel(t, updated)
 	require.Nil(t, ignored)
-	require.True(t, m.postmanBusy)
+	require.True(t, m.postman.busy)
 
 	updated, _ = m.Update(cmd())
 	m = requireImportModel(t, updated)
-	require.False(t, m.postmanBusy)
-	require.Equal(t, "Import failed: invalid collection", m.postmanOutput)
+	require.False(t, m.postman.busy)
+	require.Equal(t, "Import failed: invalid collection", m.postman.output)
 
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	m = requireImportModel(t, updated)
 	require.Equal(t, normalMode, m.mode)
-	require.False(t, m.postmanPath.Focused())
+	require.False(t, m.postman.path.Focused())
 }
 
 func TestPostmanKeyIsScopedToSidebarPane(t *testing.T) {
@@ -163,7 +163,7 @@ func TestPostmanImportFollowsCustomBindings(t *testing.T) {
 	assert.NotContains(t, view, "[Esc]")
 
 	updated, _ := m.handlePostmanImportKey(tea.KeyMsg{Type: tea.KeyCtrlG})
-	assert.Contains(t, requireModel(t, updated).postmanOutput, "Enter the path")
+	assert.Contains(t, requireModel(t, updated).postman.output, "Enter the path")
 
 	updated, _ = m.handlePostmanImportKey(tea.KeyMsg{Type: tea.KeyCtrlX})
 	assert.Equal(t, normalMode, requireModel(t, updated).mode)

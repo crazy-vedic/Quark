@@ -164,24 +164,23 @@ func (m Model) openOverdueRuns(runs []overdueRun) Model {
 	if len(runs) == 0 {
 		return m
 	}
-	m.overdueRuns = runs
+	m.schedule.overdue = runs
 	// Preselect the choice that sends nothing, so a stray Enter at startup
 	// cannot fire the runs.
-	m.overdueCursor = overdueChoiceLater
+	m.schedule.overdueCursor = overdueChoiceLater
 	m.mode = overdueRunsMode
 	return m
 }
 
 func (m Model) closeOverdueRuns() Model {
-	m.overdueRuns = nil
-	m.overdueCursor = 0
+	m.schedule = m.schedule.clearOverdue()
 	m.mode = normalMode
 	return m
 }
 
 func (m Model) overdueScheduledRuns() []*domain.ScheduledRun {
-	runs := make([]*domain.ScheduledRun, 0, len(m.overdueRuns))
-	for _, o := range m.overdueRuns {
+	runs := make([]*domain.ScheduledRun, 0, len(m.schedule.overdue))
+	for _, o := range m.schedule.overdue {
 		cloned := *o.run
 		runs = append(runs, &cloned)
 	}
@@ -201,17 +200,17 @@ func (m Model) handleOverdueRunsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		// The runs stay pending and are offered again on the next start.
 		return m, tea.Quit
 	case keybindings.ActionNavigateDown:
-		if m.overdueCursor < overdueChoiceCount-1 {
-			m.overdueCursor++
+		if m.schedule.overdueCursor < overdueChoiceCount-1 {
+			m.schedule.overdueCursor++
 		}
 		return m, nil
 	case keybindings.ActionNavigateUp:
-		if m.overdueCursor > 0 {
-			m.overdueCursor--
+		if m.schedule.overdueCursor > 0 {
+			m.schedule.overdueCursor--
 		}
 		return m, nil
 	case "select":
-		return m.applyOverdueChoice(m.overdueCursor)
+		return m.applyOverdueChoice(m.schedule.overdueCursor)
 	case keybindings.ActionCancel:
 		return m.applyOverdueChoice(overdueChoiceLater)
 	}
@@ -236,11 +235,11 @@ func (m Model) applyOverdueChoice(choice int) (tea.Model, tea.Cmd) {
 		m = m.closeOverdueRuns()
 		return m, cancelOverdueRunsCmd(m.ctx, m.scheduler, runs)
 	default:
-		deferred := cloneRunIDSet(m.deferredRuns)
+		deferred := cloneRunIDSet(m.schedule.deferred)
 		for _, run := range runs {
 			deferred[run.ID] = true
 		}
-		m.deferredRuns = deferred
+		m.schedule.deferred = deferred
 		m = m.closeOverdueRuns()
 		m = m.status("success", fmt.Sprintf(
 			"%s left pending; they will not run this session",
@@ -275,13 +274,13 @@ func (m Model) viewOverdueRunsModal() string {
 	sb.WriteString("\n\n")
 	fmt.Fprintf(&sb,
 		"%s became due while Quark was closed:\n\n",
-		pluralRuns(len(m.overdueRuns)),
+		pluralRuns(len(m.schedule.overdue)),
 	)
 	width := m.twoThirdsModalWidth() - 6
-	for i, o := range m.overdueRuns {
+	for i, o := range m.schedule.overdue {
 		if i == overdueListLimit {
 			sb.WriteString(m.styles.mutedStyle.Render(
-				fmt.Sprintf("  … and %d more", len(m.overdueRuns)-overdueListLimit),
+				fmt.Sprintf("  … and %d more", len(m.schedule.overdue)-overdueListLimit),
 			))
 			sb.WriteString("\n")
 			break
@@ -294,7 +293,7 @@ func (m Model) viewOverdueRunsModal() string {
 	sb.WriteString("\n")
 	for i, label := range overdueChoiceLabels {
 		line := truncate("  "+label, width)
-		if i == m.overdueCursor {
+		if i == m.schedule.overdueCursor {
 			line = m.styles.titleStyle.Render(truncate("> "+label, width))
 		}
 		sb.WriteString(line)
