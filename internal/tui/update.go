@@ -256,118 +256,16 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleMouse(msg)
 
 	case collectionsLoadedMsg:
-		// Collections (and their environments) may have changed underneath
-		// the cached status-bar env name, e.g. after an import.
-		m.envNameCache.invalidate()
-		// Remember the selection so a reload (add, rename, delete, import)
-		// does not throw the user back to the top of the sidebar.
-		previousID := m.activeCollectionID()
-		m.sidebar.collections = orderCollectionsTree(msg.collections)
-		m.sidebar.colCursor = 0
-		m.sidebar.reqCursor = -1
-		// If we're in import mode with no collection set, use the first collection.
-		if m.mode == importMode && m.importColID == "" && len(m.sidebar.collections) > 0 {
-			m.importColID = m.sidebar.collections[0].ID
-		}
-		if previousID != "" {
-			for idx, col := range m.sidebar.collections {
-				if col != nil && col.ID == previousID {
-					m.sidebar.colCursor = idx
-					if m.reader == nil {
-						return m, nil
-					}
-					// Refresh its requests; leave its expanded state as it was.
-					return m, loadRequestsCmd(m.ctx, m.reader, previousID)
-				}
-			}
-		}
-		if m.cfg.UI.LastRequestID != "" && m.reader != nil {
-			return m, loadLastRequestCmd(m.ctx, m.reader, m.cfg.UI.LastRequestID)
-		}
-		// Auto-load requests for the first collection.
-		if len(m.sidebar.collections) > 0 && m.reader != nil {
-			id := m.sidebar.collections[0].ID
-			m.sidebar.expanded[id] = true
-			return m, loadRequestsCmd(m.ctx, m.reader, id)
-		}
-		return m, nil
+		return m.handleCollectionsLoaded(msg)
 
 	case lastRequestLoadedMsg:
-		if msg.request != nil {
-			for idx, col := range m.sidebar.collections {
-				if col != nil && col.ID == msg.request.CollectionID {
-					m.sidebar.colCursor = idx
-					m.sidebar.reqCursor = -1
-					m.sidebar.expanded[col.ID] = true
-					return m, loadRequestsCmd(m.ctx, m.reader, col.ID)
-				}
-			}
-		}
-		// The remembered request may have been deleted. Start from the first
-		// visible collection and let requestsLoadedMsg choose its first request.
-		m.cfg.UI.LastRequestID = ""
-		if len(m.sidebar.collections) > 0 && m.reader != nil {
-			id := m.sidebar.collections[0].ID
-			m.sidebar.expanded[id] = true
-			return m, loadRequestsCmd(m.ctx, m.reader, id)
-		}
-		return m, nil
+		return m.handleLastRequestLoaded(msg)
 
 	case requestMovedMsg:
-		m.sidebar.collectionRequests[msg.from] = msg.fromRequests
-		m.sidebar.collectionRequests[msg.to] = msg.toRequests
-		if active := m.activeCollectionID(); active == msg.from || active == msg.to {
-			m.sidebar.requests = m.sidebar.collectionRequests[active]
-		}
-		m.sidebar.reqCursor = -1
-		if m.activeRequest != nil && m.activeRequest.ID == msg.requestID {
-			m.activeRequest.CollectionID = msg.to
-		}
-		return m.status("success", fmt.Sprintf("Moved %q to %s", msg.name, msg.toLabel)), nil
+		return m.handleRequestMoved(msg)
 
 	case requestsLoadedMsg:
-		m.sidebar.collectionRequests[msg.collectionID] = msg.requests
-		var historyCmd tea.Cmd
-		// If this is the currently selected collection, also set m.sidebar.requests
-		// for the Enter handler on a request.
-		if m.activeCollectionID() == msg.collectionID {
-			m.sidebar.requests = msg.requests
-			if m.sidebar.initialSelectionPending {
-				m.sidebar.initialSelectionPending = false
-				if len(msg.requests) > 0 {
-					m.sidebar.reqCursor = 0
-					if m.cfg.UI.LastRequestID != "" {
-						for idx, req := range msg.requests {
-							if req != nil && req.ID == m.cfg.UI.LastRequestID {
-								m.sidebar.reqCursor = idx
-								break
-							}
-						}
-					}
-					m, historyCmd = m.selectRequest(msg.requests[m.sidebar.reqCursor])
-				}
-			}
-			if m.activeRequest != nil {
-				found := false
-				for _, req := range msg.requests {
-					if req.ID == m.activeRequest.ID {
-						found = true
-						break
-					}
-				}
-				if !found {
-					m, _ = m.selectRequest(nil)
-				}
-			}
-		}
-		// Also try to load persisted active env for this collection.
-		if m.activeEnvStore != nil {
-			return m, tea.Batch(
-				historyCmd,
-				loadActiveEnvCmd(m.ctx, m.activeEnvStore, msg.collectionID),
-			)
-		}
-		return m, historyCmd
+		return m.handleRequestsLoaded(msg)
 
 	case errLoadMsg:
 		m.err = fmt.Errorf("load: %w", msg.err)
@@ -904,86 +802,6 @@ func (m Model) dispatchNormalAction(action string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleSidebarAction is the action-based version of handleSidebarKey.
-func (m Model) handleSidebarAction(action string) (tea.Model, tea.Cmd) {
-	switch action {
-	case keybindings.ActionDeleteRequest,
-		keybindings.ActionDuplicateRequest,
-		keybindings.ActionToggleRequest,
-		keybindings.ActionMoveRequest:
-		return m.handleRequestAction(action)
-	case "cursor_down":
-		return m.sidebarDown()
-	case "cursor_up":
-		return m.sidebarUp()
-	case "expand":
-		colID := m.activeCollectionID()
-		if colID == "" {
-			return m, nil
-		}
-		// If a request is selected, load it and shift focus.
-		if m.sidebar.expanded[colID] && m.sidebar.reqCursor >= 0 {
-			reqs := m.sidebar.collectionRequests[colID]
-			if m.sidebar.reqCursor < len(reqs) {
-				m.sidebar.requests = reqs
-				m.focus = requestPane
-				return m.selectRequest(reqs[m.sidebar.reqCursor])
-			}
-		}
-		// Otherwise toggle expand/collapse.
-		if m.sidebar.expanded[colID] {
-			m.sidebar.expanded[colID] = false
-			delete(m.sidebar.collectionRequests, colID)
-			m.sidebar.reqCursor = -1
-		} else {
-			m.sidebar.expanded[colID] = true
-			if m.reader != nil {
-				return m, loadRequestsCmd(m.ctx, m.reader, colID)
-			}
-		}
-		return m, nil
-	case "collapse":
-		colID := m.activeCollectionID()
-		if colID != "" {
-			m.sidebar.collapseSubtree(colID)
-			m.sidebar.reqCursor = -1
-			m, _ = m.selectRequest(nil)
-		}
-		return m, nil
-	case "add":
-		return m.enterCollectionPrompt(promptAdd, "")
-	case "add_request":
-		if len(m.sidebar.collections) > 0 && m.sidebar.colCursor == len(m.sidebar.collections) {
-			// The scratch section: the new request belongs to no collection.
-			// With no collections at all, 'a' keeps asking for a collection.
-			m.sidebar.expanded[""] = true
-			return m.enterCollectionPrompt(promptAddRequest, "")
-		}
-		colID := m.activeCollectionID()
-		if colID == "" {
-			return m.status("error", "Select a collection first"), nil
-		}
-		return m.enterCollectionPrompt(promptAddRequest, colID)
-	case deleteToken:
-		colID := m.activeCollectionID()
-		if colID == "" {
-			return m.status("error", "Select a collection first"), nil
-		}
-		return m.enterCollectionPrompt(promptDeleteConfirm, colID)
-	case actionRename:
-		colID := m.activeCollectionID()
-		if colID == "" {
-			return m.status("error", "Select a collection first"), nil
-		}
-		return m.enterCollectionPrompt(promptRename, colID)
-	case keybindings.ActionImportPostman:
-		return m.openPostmanImportModal(), textinput.Blink
-	case keybindings.ActionSidebarCollectionSettings:
-		return m.openCollectionSettings(), nil
-	}
-	return m, nil
-}
-
 // handleRequestAction is the action-based version of handleRequestKey.
 func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 	// Every request action except a history replay uses the saved request,
@@ -1076,12 +894,7 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 func (m Model) promptDeleteRequest() (tea.Model, tea.Cmd) {
 	var req *domain.Request
 	if m.focus == sidebarPane && m.sidebar.reqCursor >= 0 {
-		colID := m.activeCollectionID()
-		if requests := m.sidebar.collectionRequests[colID]; m.sidebar.reqCursor < len(
-			requests,
-		) {
-			req = requests[m.sidebar.reqCursor]
-		}
+		req, _ = m.sidebar.cursorRequest()
 	} else {
 		req = m.activePaneRequest()
 	}
@@ -1178,33 +991,6 @@ func (m Model) retryableRawRequest() (*domain.Request, error) {
 		return nil, fmt.Errorf("retry unavailable: no request to replay")
 	}
 	return req, nil
-}
-
-// --- Sidebar ---
-
-// sidebarDown moves cursor down through the full sidebar tree.
-// Navigation goes: collection → (if expanded) its requests → next collection.
-func (m Model) sidebarDown() (tea.Model, tea.Cmd) {
-	rows, selected := m.sidebar.buildRows()
-	if selected+1 >= len(rows) {
-		return m, nil
-	}
-	return m.selectSidebarRow(rows[selected+1]), nil
-}
-
-// sidebarUp moves cursor up through the full sidebar tree.
-// Navigation goes: request → previous request (or collection) → previous collection's last request.
-func (m Model) sidebarUp() (tea.Model, tea.Cmd) {
-	rows, selected := m.sidebar.buildRows()
-	if selected <= 0 || len(rows) == 0 {
-		return m, nil
-	}
-	return m.selectSidebarRow(rows[selected-1]), nil
-}
-
-func (m Model) selectSidebarRow(row sidebarRow) Model {
-	m.sidebar = m.sidebar.selectRow(row)
-	return m.ensureSidebarCollectionVisible()
 }
 
 // --- Request pane ---
@@ -1800,9 +1586,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 		return m.dispatchNormalAction(action)
 	case actionScratchAdd:
 		m.focus = sidebarPane
-		m.sidebar.colCursor = len(m.sidebar.collections)
-		m.sidebar.reqCursor = -1
-		m.sidebar.expanded[""] = true
+		m.sidebar = m.sidebar.openCollection(len(m.sidebar.collections))
 		return m.enterCollectionPrompt(promptAddRequest, "")
 	}
 	return m, nil
@@ -1887,17 +1671,6 @@ func (m Model) closeImport() Model {
 	m.importName.Blur()
 	m.activeField = noneField
 	m.urlInput.Blur()
-	return m
-}
-
-func (m Model) ensureSidebarCollectionVisible() Model {
-	rows, selectedRow := m.sidebar.buildRows()
-	m.sidebar.offset = adjustListViewport(listViewport{
-		Scroll:      m.sidebar.offset,
-		SelectedRow: selectedRow,
-		TotalRows:   len(rows),
-		VisibleRows: m.sidebarVisible(),
-	})
 	return m
 }
 

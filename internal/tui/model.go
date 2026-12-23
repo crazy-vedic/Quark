@@ -1571,10 +1571,7 @@ func (m Model) selectRequest(req *domain.Request) (Model, tea.Cmd) {
 
 // activeCollectionID returns the ID of the currently cursor-selected collection.
 func (m Model) activeCollectionID() string {
-	if len(m.sidebar.collections) == 0 || m.sidebar.colCursor >= len(m.sidebar.collections) {
-		return ""
-	}
-	return m.sidebar.collections[m.sidebar.colCursor].ID
+	return m.sidebar.activeCollectionID()
 }
 
 func (m Model) allCollectionIDs() []string {

@@ -252,10 +252,7 @@ func (m Model) finishAuthEdit() Model {
 func (m Model) toggleRequestEnabled() (Model, tea.Cmd) {
 	var req *domain.Request
 	if m.focus == sidebarPane && m.sidebar.reqCursor >= 0 {
-		colID := m.activeCollectionID()
-		if requests := m.sidebar.collectionRequests[colID]; m.sidebar.reqCursor < len(requests) {
-			req = requests[m.sidebar.reqCursor]
-		}
+		req, _ = m.sidebar.cursorRequest()
 	} else {
 		req = m.activeRequest
 	}
@@ -282,11 +279,8 @@ func (m Model) toggleRequestEnabled() (Model, tea.Cmd) {
 // sidebar selection when the sidebar has focus, otherwise the active request.
 func (m Model) selectedStoredRequest() *domain.Request {
 	if m.focus == sidebarPane && m.sidebar.reqCursor >= 0 {
-		colID := m.activeCollectionID()
-		if requests := m.sidebar.collectionRequests[colID]; m.sidebar.reqCursor < len(requests) {
-			return requests[m.sidebar.reqCursor]
-		}
-		return nil
+		req, _ := m.sidebar.cursorRequest()
+		return req
 	}
 	return m.activeRequest
 }
