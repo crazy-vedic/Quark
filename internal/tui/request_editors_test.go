@@ -443,7 +443,8 @@ func TestRequestEditors_DuplicateRequestCopiesFieldsWithUniqueNames(t *testing.T
 		Name: "List", Method: "PUT", URL: "https://example.com/items",
 		Headers:  `{"X-Trace":"1"}`,
 		AuthType: "bearer", AuthConfig: `{"bearer":{"token":"t"}}`,
-		Body: `{"a":1}`,
+		Body:   `{"a":1}`,
+		Params: `{"disabled_headers":[{"key":"X-Off","value":"1"}]}`,
 	}
 	tuitest.SeedRequests(t, st, col.ID, src)
 	ctx := context.Background()
@@ -470,6 +471,7 @@ func TestRequestEditors_DuplicateRequestCopiesFieldsWithUniqueNames(t *testing.T
 	assert.Equal(t, src.AuthType, got.AuthType)
 	assert.Equal(t, src.AuthConfig, got.AuthConfig)
 	assert.Equal(t, src.Body, got.Body)
+	assert.Equal(t, src.Params, got.Params)
 
 	// A second duplicate of the source takes the next free name.
 	m = m.WithActiveRequest(src)

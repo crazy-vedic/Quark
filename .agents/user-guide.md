@@ -16,6 +16,7 @@ or run `quark keybindings list` to see yours.
 - [Request history](#request-history)
 - [Edit a body in your own editor](#edit-a-body-in-your-own-editor)
 - [Cookies](#cookies)
+- [Headers](#headers)
 - [Query parameters](#query-parameters)
 - [Path parameters](#path-parameters)
 - [Request body types](#request-body-types)
@@ -190,6 +191,14 @@ A request's cookies are its `Cookie` header, edited as name/value rows. Press `K
 Cookies that a response sets are listed above its raw headers in the Headers tab, with their domain, path, expiry and flags.
 
 Set `cookie_jar = true` in the `[http]` table to keep cookies from responses and send them on later requests in the same TUI session. The jar lives only in memory: quitting Quark discards it, and nothing is written to disk. Press `X` in the request pane to clear it. The jar is off by default, so requests behave as before unless you enable it. `quark run` is a single process per invocation, so the jar only applies to the requests of one invocation.
+
+## Headers
+
+Press `h` in the request pane to edit the request's headers as name/value rows. Press `t` on a row to switch it off: it stays in the list, dimmed and marked `[ ]`, and is saved with the request, but it is not sent and is left out of Copy as curl. Each value of a repeated header has its own row, so one value can be switched off alone. Press `Enter` to save or `Esc` to discard the changes.
+
+A switched-off header counts as not set. If the collection has a default for the same header, the default is sent; an inherited auth applies again when the request's own `Authorization` header is off.
+
+Switched-off headers are kept when you duplicate a request, export it to files (`disabled_headers` in the request's YAML; older Quark versions refuse such a file) and export it to Postman. The key is the `param_toggle` keybinding, shared with the query parameter editor. The cookie editor (`K`) shows and changes only the `Cookie` header that is sent.
 
 ## Query parameters
 
@@ -438,7 +447,7 @@ quark import-postman ./postman-export/ --on-duplicate merge
 
 **Headers switched off in Postman**
 
-Quark has no per-header on/off switch, so headers that are disabled in Postman are left out of the import and listed as warnings (header name only). Add `--include-disabled` to import them as active headers instead; the import still warns for each one.
+Headers that are disabled in Postman are imported switched off: they are saved with the request but not sent (see [Headers](#headers)). Add `--include-disabled` to import them as active headers instead; the import then warns for each one (header name only).
 ```bash
 quark import-postman ./MyCollection.postman_collection.json --include-disabled
 ```

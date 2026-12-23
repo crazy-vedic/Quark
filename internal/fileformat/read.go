@@ -206,6 +206,11 @@ func readRequest(path string) (*domain.Request, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	req.Headers = headers
+	disabled, err := disabledHeaders(file.DisabledHeaders)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	req.Params = domain.RequestParams{DisabledHeaders: disabled}.String()
 	if file.Auth != nil {
 		req.AuthType = domain.NormalizeAuthType(file.Auth.Type)
 		if file.Auth.ConfigJSON != "" {
@@ -242,20 +247,14 @@ func headersJSON(file requestFile) (string, error) {
 	}
 	headers := make(map[string]any, len(file.Headers))
 	for key, node := range file.Headers {
-		switch node.Kind {
-		case yaml.ScalarNode:
-			headers[key] = node.Value
-		case yaml.SequenceNode:
-			values := make([]string, 0, len(node.Content))
-			for _, item := range node.Content {
-				if item.Kind != yaml.ScalarNode {
-					return "", fmt.Errorf("header %q: list items must be strings", key)
-				}
-				values = append(values, item.Value)
-			}
+		values, err := headerNodeValues(key, node)
+		if err != nil {
+			return "", err
+		}
+		if node.Kind == yaml.ScalarNode {
+			headers[key] = values[0]
+		} else {
 			headers[key] = values
-		default:
-			return "", fmt.Errorf("header %q: value must be a string or a list of strings", key)
 		}
 	}
 	data, err := json.Marshal(headers)
@@ -263,6 +262,45 @@ func headersJSON(file requestFile) (string, error) {
 		return "", err
 	}
 	return string(data), nil
+}
+
+// headerNodeValues returns the values of one header, written as a string or a
+// list of strings.
+func headerNodeValues(key string, node yaml.Node) ([]string, error) {
+	switch node.Kind {
+	case yaml.ScalarNode:
+		return []string{node.Value}, nil
+	case yaml.SequenceNode:
+		values := make([]string, 0, len(node.Content))
+		for _, item := range node.Content {
+			if item.Kind != yaml.ScalarNode {
+				return nil, fmt.Errorf("header %q: list items must be strings", key)
+			}
+			values = append(values, item.Value)
+		}
+		return values, nil
+	}
+	return nil, fmt.Errorf("header %q: value must be a string or a list of strings", key)
+}
+
+// disabledHeaders lists the disabled headers of a request file by name.
+func disabledHeaders(nodes map[string]yaml.Node) ([]domain.DisabledHeader, error) {
+	keys := make([]string, 0, len(nodes))
+	for key := range nodes {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	var out []domain.DisabledHeader
+	for _, key := range keys {
+		values, err := headerNodeValues(key, nodes[key])
+		if err != nil {
+			return nil, fmt.Errorf("disabled_headers: %w", err)
+		}
+		for _, value := range values {
+			out = append(out, domain.DisabledHeader{Key: key, Value: value})
+		}
+	}
+	return out, nil
 }
 
 // readEnvironments reads the environment files in dir. A file that is not

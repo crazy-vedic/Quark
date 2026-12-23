@@ -3,6 +3,7 @@ package postman
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -207,4 +208,34 @@ func TestExportCollectionRejectsBadHeaders(t *testing.T) {
 	}}}
 	_, err := ExportCollection("API", "", root, nil)
 	require.ErrorContains(t, err, `request "Bad": headers`)
+}
+
+func TestExportCollectionKeepsDisabledHeaders(t *testing.T) {
+	req := &domain.Request{
+		Name: "Tagged", Method: "GET", URL: "http://x", Headers: `{"X-Tag":["two"]}`,
+		Params: domain.RequestParams{DisabledHeaders: []domain.DisabledHeader{
+			{Key: "X-Tag", Value: "one"}, {Key: "X-At", Value: "@@literal"},
+		}}.String(),
+	}
+	root := &ExportFolder{Name: "API", Requests: []*domain.Request{req}}
+	data, err := ExportCollection("API", "", root, nil)
+	require.NoError(t, err)
+	var doc exportDoc
+	require.NoError(t, json.Unmarshal(data, &doc))
+	assert.Equal(t, []exportHeader{
+		{Key: "X-Tag", Value: "two"},
+		{Key: "X-Tag", Value: "one", Disabled: true},
+		{Key: "X-At", Value: "@literal", Disabled: true},
+	}, doc.Item[0].Request.Header)
+	assert.False(t, HasFileRef(req))
+
+	res, err := NewImporter().Parse(strings.NewReader(string(data)))
+	require.NoError(t, err)
+	assert.JSONEq(t, req.Params, res.Requests[0].Params, "they survive a round trip")
+
+	req.Params = `{"disabled_headers":[{"key":"X-File","value":"@secret.txt"}]}`
+	assert.True(t, HasFileRef(req))
+	req.Params = "not json"
+	_, err = ExportCollection("API", "", root, nil)
+	require.ErrorContains(t, err, `request "Tagged": params`)
 }

@@ -66,6 +66,10 @@ func TestReadRejectsBadFiles(t *testing.T) {
 			"collection.yaml": "name: C\n",
 			"r.yaml":          "name: R\nheaders:\n  A:\n    - [x]\n",
 		},
+		"nested disabled header": {
+			"collection.yaml": "name: C\n",
+			"r.yaml":          "name: R\nurl: http://r\ndisabled_headers:\n  A: {b: c}\n",
+		},
 		"header map": {
 			"collection.yaml": "name: C\n",
 			"r.yaml":          "name: R\nheaders:\n  A: {b: c}\n",
