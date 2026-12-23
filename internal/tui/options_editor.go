@@ -156,9 +156,9 @@ func (e optionsEditor) options() (domain.RequestOptions, error) {
 	}
 	switch e.follow {
 	case followOn:
-		opts.FollowRedirects = boolPtr(true)
+		opts.FollowRedirects = new(true)
 	case followOff:
-		opts.FollowRedirects = boolPtr(false)
+		opts.FollowRedirects = new(false)
 	}
 	if raw := strings.TrimSpace(e.maxRedirectsInput.Value()); raw != "" {
 		limit, err := strconv.Atoi(raw)
@@ -181,8 +181,6 @@ func (e optionsEditor) options() (domain.RequestOptions, error) {
 	}
 	return opts, nil
 }
-
-func boolPtr(v bool) *bool { return &v }
 
 func optionRowLabel(row optionRowID) string {
 	switch row {

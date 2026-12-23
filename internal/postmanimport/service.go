@@ -169,8 +169,6 @@ func (r *run) importFile(ctx context.Context, path string) CollectionResult {
 }
 
 // writeCollectionFile imports one Postman collection file in one transaction.
-//
-//nolint:gocyclo // Coordinates one atomic import across hierarchy, variables, and requests.
 func (r *run) writeCollectionFile(ctx context.Context, path string) (CollectionResult, error) {
 	logger := r.logger
 	logger.Logf("parsing file=%s", path)
@@ -242,20 +240,11 @@ func (r *run) writeCollectionFile(ctx context.Context, path string) (CollectionR
 	if err != nil {
 		return failed, fmt.Errorf("list collections: %w", err)
 	}
-	existingRequestNamesByCollection := make(map[string]map[string]bool)
+	existing := existingCollections{}
 	if outcome == OutcomeMerged {
-		for _, existingCollection := range allCollections {
-			existingRequests, listErr := r.st.ListRequests(ctx, existingCollection.ID)
-			if listErr != nil {
-				return failed, fmt.Errorf(
-					"list requests of %q: %w", existingCollection.Name, listErr,
-				)
-			}
-			names := make(map[string]bool, len(existingRequests))
-			for _, existingRequest := range existingRequests {
-				names[existingRequest.Name] = true
-			}
-			existingRequestNamesByCollection[existingCollection.ID] = names
+		existing, err = r.readExisting(ctx, allCollections)
+		if err != nil {
+			return failed, err
 		}
 	}
 
@@ -267,8 +256,6 @@ func (r *run) writeCollectionFile(ctx context.Context, path string) (CollectionR
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var col *domain.Collection
-
 	if outcome == OutcomeReplaced {
 		logger.Logf("deleting existing collection id=%s", existingID)
 		if err := tx.DeleteCollection(ctx, existingID); err != nil {
@@ -276,82 +263,21 @@ func (r *run) writeCollectionFile(ctx context.Context, path string) (CollectionR
 			return failed, fmt.Errorf("delete existing collection: %w", err)
 		}
 	}
-
+	mergeID := ""
 	if outcome == OutcomeMerged {
-		col = findRootCollection(allCollections, func(c *domain.Collection) bool {
-			return c.ID == existingID
-		})
-		if col == nil {
-			logger.Logf(
-				"merge failed: existing collection not found name=%s id=%s",
-				name,
-				existingID,
-			)
-			return failed, errors.New("merge: existing collection not found")
-		}
-		logger.Logf("merge target found id=%s name=%s", col.ID, col.Name)
-	} else {
-		col = &domain.Collection{
-			Name:       name,
-			AuthType:   parsed.AuthType,
-			AuthConfig: parsed.AuthConfig,
-		}
-		if err := tx.SaveCollection(ctx, col); err != nil {
-			logger.Logf("save collection failed name=%s err=%v", name, err)
-			return failed, fmt.Errorf("save collection: %w", err)
-		}
-		logger.Logf("collection created id=%s name=%s", col.ID, col.Name)
+		mergeID = existingID
+	}
+	col, err := r.rootCollection(ctx, tx, name, parsed, existing, mergeID)
+	if err != nil {
+		return failed, err
 	}
 	groups := parsed.Groups
 	if len(groups) == 0 && len(parsed.Requests) > 0 {
 		groups = []postman.RequestGroup{{Requests: parsed.Requests}}
 	}
-	collectionsByPath := map[string]*domain.Collection{"": col}
-	folderAuth := make(map[string]postman.RequestGroup, len(groups))
-	for _, group := range groups {
-		folderAuth[group.Path] = group
-	}
-	for _, group := range groups {
-		if group.Path == "" {
-			continue
-		}
-		parent := col
-		pathParts := strings.Split(group.Path, "/")
-		pathSoFar := ""
-		for _, part := range pathParts {
-			if pathSoFar == "" {
-				pathSoFar = part
-			} else {
-				pathSoFar += "/" + part
-			}
-			if existing, ok := collectionsByPath[pathSoFar]; ok {
-				parent = existing
-				continue
-			}
-			var child *domain.Collection
-			if outcome == OutcomeMerged {
-				for _, candidate := range allCollections {
-					if candidate.ParentID == parent.ID && candidate.Name == part {
-						child = candidate
-						break
-					}
-				}
-			}
-			if child == nil {
-				folder := folderAuth[pathSoFar]
-				child = &domain.Collection{
-					Name:       part,
-					ParentID:   parent.ID,
-					AuthType:   folder.AuthType,
-					AuthConfig: folder.AuthConfig,
-				}
-				if err := tx.SaveCollection(ctx, child); err != nil {
-					return failed, fmt.Errorf("save nested collection %q: %w", pathSoFar, err)
-				}
-			}
-			collectionsByPath[pathSoFar] = child
-			parent = child
-		}
+	collectionsByPath, err := saveFolders(ctx, tx, col, groups, existing)
+	if err != nil {
+		return failed, err
 	}
 
 	variableWarnings, err := mergeCollectionVariablesIntoRootDefault(
@@ -363,37 +289,9 @@ func (r *run) writeCollectionFile(ctx context.Context, path string) (CollectionR
 	warnings := slices.Concat(parsed.Warnings, variableWarnings)
 	sort.Strings(warnings)
 
-	imported := 0
-	for _, group := range groups {
-		target := collectionsByPath[group.Path]
-		if target == nil {
-			continue
-		}
-		existingNames := make(map[string]bool)
-		if outcome == OutcomeMerged {
-			for existingName := range existingRequestNamesByCollection[target.ID] {
-				existingNames[existingName] = true
-			}
-		}
-		requestsToSave := append([]*domain.Request(nil), group.Requests...)
-		if outcome == OutcomeMerged {
-			filtered := make([]*domain.Request, 0, len(requestsToSave))
-			for _, req := range requestsToSave {
-				if !existingNames[req.Name] {
-					filtered = append(filtered, req)
-				}
-			}
-			requestsToSave = filtered
-		}
-		deduplicateImportedRequestNames(requestsToSave, existingNames)
-		for _, req := range requestsToSave {
-			req.CollectionID = target.ID
-			if err := tx.SaveRequest(ctx, req); err != nil {
-				logger.Logf("save request failed name=%s err=%v", req.Name, err)
-				return failed, fmt.Errorf("save request %q: %w", req.Name, err)
-			}
-			imported++
-		}
+	imported, err := r.saveRequests(ctx, tx, groups, collectionsByPath, existing)
+	if err != nil {
+		return failed, err
 	}
 	logger.Logf("saved requests count=%d", imported)
 
@@ -413,6 +311,156 @@ func (r *run) writeCollectionFile(ctx context.Context, path string) (CollectionR
 		Warnings: warnings,
 		Security: parsed.Security,
 	}, nil
+}
+
+// existingCollections is what a merge must keep. It is empty for other imports.
+type existingCollections struct {
+	all          []*domain.Collection
+	requestNames map[string]map[string]bool // by collection ID
+}
+
+func (e existingCollections) child(parentID, name string) *domain.Collection {
+	for _, c := range e.all {
+		if c.ParentID == parentID && c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+func (r *run) readExisting(
+	ctx context.Context,
+	all []*domain.Collection,
+) (existingCollections, error) {
+	existing := existingCollections{all: all, requestNames: make(map[string]map[string]bool)}
+	for _, col := range all {
+		requests, err := r.st.ListRequests(ctx, col.ID)
+		if err != nil {
+			return existing, fmt.Errorf("list requests of %q: %w", col.Name, err)
+		}
+		names := make(map[string]bool, len(requests))
+		for _, req := range requests {
+			names[req.Name] = true
+		}
+		existing.requestNames[col.ID] = names
+	}
+	return existing, nil
+}
+
+// rootCollection returns the collection to import into: the one with mergeID,
+// or a new one when mergeID is empty.
+func (r *run) rootCollection(
+	ctx context.Context,
+	tx store.TransactionalWriter,
+	name string,
+	parsed *postman.ImportResult,
+	existing existingCollections,
+	mergeID string,
+) (*domain.Collection, error) {
+	if mergeID != "" {
+		col := findRootCollection(existing.all, func(c *domain.Collection) bool {
+			return c.ID == mergeID
+		})
+		if col == nil {
+			r.logger.Logf(
+				"merge failed: existing collection not found name=%s id=%s",
+				name,
+				mergeID,
+			)
+			return nil, errors.New("merge: existing collection not found")
+		}
+		r.logger.Logf("merge target found id=%s name=%s", col.ID, col.Name)
+		return col, nil
+	}
+	col := &domain.Collection{
+		Name:       name,
+		AuthType:   parsed.AuthType,
+		AuthConfig: parsed.AuthConfig,
+	}
+	if err := tx.SaveCollection(ctx, col); err != nil {
+		r.logger.Logf("save collection failed name=%s err=%v", name, err)
+		return nil, fmt.Errorf("save collection: %w", err)
+	}
+	r.logger.Logf("collection created id=%s name=%s", col.ID, col.Name)
+	return col, nil
+}
+
+// saveFolders creates the nested collections that groups need under root and
+// returns every collection by its slash-separated path. Root has path "".
+func saveFolders(
+	ctx context.Context,
+	tx store.TransactionalWriter,
+	root *domain.Collection,
+	groups []postman.RequestGroup,
+	existing existingCollections,
+) (map[string]*domain.Collection, error) {
+	byPath := map[string]*domain.Collection{"": root}
+	folders := make(map[string]postman.RequestGroup, len(groups))
+	for _, group := range groups {
+		folders[group.Path] = group
+	}
+	for _, group := range groups {
+		if group.Path == "" {
+			continue
+		}
+		parent, path := root, ""
+		for _, part := range strings.Split(group.Path, "/") {
+			path = strings.TrimPrefix(path+"/"+part, "/")
+			child := byPath[path]
+			if child == nil {
+				child = existing.child(parent.ID, part)
+			}
+			if child == nil {
+				child = &domain.Collection{
+					Name:       part,
+					ParentID:   parent.ID,
+					AuthType:   folders[path].AuthType,
+					AuthConfig: folders[path].AuthConfig,
+				}
+				if err := tx.SaveCollection(ctx, child); err != nil {
+					return nil, fmt.Errorf("save nested collection %q: %w", path, err)
+				}
+			}
+			byPath[path] = child
+			parent = child
+		}
+	}
+	return byPath, nil
+}
+
+// saveRequests saves the requests of each group, skipping names that a merge
+// target already has, and returns how many it saved.
+func (r *run) saveRequests(
+	ctx context.Context,
+	tx store.TransactionalWriter,
+	groups []postman.RequestGroup,
+	collectionsByPath map[string]*domain.Collection,
+	existing existingCollections,
+) (int, error) {
+	imported := 0
+	for _, group := range groups {
+		target := collectionsByPath[group.Path]
+		if target == nil {
+			continue
+		}
+		names := existing.requestNames[target.ID]
+		requests := make([]*domain.Request, 0, len(group.Requests))
+		for _, req := range group.Requests {
+			if !names[req.Name] {
+				requests = append(requests, req)
+			}
+		}
+		deduplicateImportedRequestNames(requests, names)
+		for _, req := range requests {
+			req.CollectionID = target.ID
+			if err := tx.SaveRequest(ctx, req); err != nil {
+				r.logger.Logf("save request failed name=%s err=%v", req.Name, err)
+				return imported, fmt.Errorf("save request %q: %w", req.Name, err)
+			}
+			imported++
+		}
+	}
+	return imported, nil
 }
 
 // resolveConflict returns the action for name and the ID of the existing root

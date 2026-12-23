@@ -96,13 +96,26 @@ func (s *Store) ListRequests(ctx context.Context, collectionID string) ([]*domai
 // existing request moves it.
 // Returns ErrCollectionNotFound if a non-empty CollectionID does not exist.
 func (s *Store) SaveRequest(ctx context.Context, req *domain.Request) error {
+	if err := saveRequest(ctx, s.db, req); err != nil {
+		return err
+	}
+	if s.backupPath != "" {
+		if berr := s.backup(); berr != nil {
+			s.logger.Warn("store: backup failed", "err", berr)
+		}
+	}
+	return nil
+}
+
+// saveRequest is SaveRequest on db, which is the store or a transaction.
+func saveRequest(ctx context.Context, db environmentSQL, req *domain.Request) error {
 	if err := domain.ValidMethod(req.Method); err != nil {
 		return fmt.Errorf("store: save request %q: %w", req.Name, err)
 	}
 	if req.CollectionID != "" {
 		// Verify collection exists
 		var exists int
-		row := s.db.QueryRowContext(ctx,
+		row := db.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM collections WHERE id = ?`, req.CollectionID)
 		if err := row.Scan(&exists); err != nil {
 			return fmt.Errorf("store: save request %q: check collection: %w", req.ID, err)
@@ -136,7 +149,7 @@ func (s *Store) SaveRequest(ctx context.Context, req *domain.Request) error {
 	if err != nil {
 		return fmt.Errorf("store: save request %q: encode options: %w", req.ID, err)
 	}
-	_, err = s.db.ExecContext(
+	_, err = db.ExecContext(
 		ctx,
 		`INSERT INTO requests (id, collection_id, name, method, url, headers, auth_type, auth_config, body, body_type, params, sort_order, enabled, extractions, assertions,
 		 pre_script, post_script, options)
@@ -187,12 +200,6 @@ func (s *Store) SaveRequest(ctx context.Context, req *domain.Request) error {
 			)
 		}
 		return fmt.Errorf("store: save request %q: %w", req.ID, err)
-	}
-
-	if s.backupPath != "" {
-		if berr := s.backup(); berr != nil {
-			s.logger.Warn("store: backup failed", "err", berr)
-		}
 	}
 	return nil
 }

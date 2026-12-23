@@ -25,3 +25,12 @@ func TestParseHeaders(t *testing.T) {
 	_, err = domain.ParseHeaders(`not json`)
 	require.Error(t, err)
 }
+
+func TestIsCredentialHeader(t *testing.T) {
+	for _, name := range []string{
+		"Authorization", "Proxy-Authorization", "cookie", "X-API-Key", "X-Auth-Token", "api-key",
+	} {
+		require.True(t, domain.IsCredentialHeader(name), name)
+	}
+	require.False(t, domain.IsCredentialHeader("Content-Type"))
+}

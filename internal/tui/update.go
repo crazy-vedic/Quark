@@ -144,7 +144,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m.update(msg)
 }
 
-//nolint:gocyclo // Bubble Tea keeps the top-level message dispatcher centralized.
+//nolint:gocyclo // One case per message type; the work is in the handlers.
 func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case textedit.PasteResultMsg:
@@ -157,37 +157,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case clipboardErrorMsg:
 		return m.status("error", "Clipboard: "+msg.err.Error()), nil
 	case themeWatchTickMsg:
-		if m.configDir == "" || m.ctx.Err() != nil {
-			return m, nil
-		}
-		if theme.IsBuiltin(m.theme.Name) {
-			if m.search.themeBefore != nil && !theme.IsBuiltin(m.search.themeBefore.Name) {
-				return m, themeWatchTick()
-			}
-			return m, nil
-		}
-		hash, err := theme.FileHash(m.configDir, m.theme.Name)
-		if err != nil {
-			if m.themeWatchError != err.Error() {
-				m.themeWatchError = err.Error()
-				m = m.status("error", "Theme reload: "+err.Error())
-			}
-			return m, themeWatchTick()
-		}
-		if hash != m.themeFileHash || m.themeWatchError != "" {
-			m.themeFileHash = hash
-			selected, err := theme.Resolve(m.configDir, m.theme.Name, m.terminalDark)
-			if err != nil {
-				if m.themeWatchError != err.Error() {
-					m.themeWatchError = err.Error()
-					m = m.status("error", "Theme reload: "+err.Error())
-				}
-			} else {
-				m = m.useTheme(selected)
-				m = m.status("success", "Theme reloaded: "+selected.Name)
-			}
-		}
-		return m, themeWatchTick()
+		return m.handleThemeWatchTick()
 
 	case updateCheckMsg:
 		if msg.available && msg.latest != "" {
@@ -214,43 +184,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.WindowSizeMsg:
-		m.width = msg.Width
-		m.height = msg.Height
-		m = m.applyDimSticky()
-		if m.mode == jumpMode {
-			// The labels were placed for the old size.
-			m = m.closeJumpMode()
-		}
-		if m.editor.field == bodyField {
-			m = m.resizeBodyTextarea()
-		}
-		if m.mode == importMode && m.curlImport.preview == nil {
-			m.curlImport.input.SetWidth(max(20, min(m.width-12, 100)))
-			m.curlImport.input.SetHeight(max(6, min(m.height/3, 14)))
-		}
-		if m.mode == postmanImportMode {
-			m.postman.path.Width = max(20, min(m.width-12, 100))
-		}
-		return m, nil
+		return m.resize(msg.Width, msg.Height), nil
 
 	case softWindowSizeMsg:
-		m.width = msg.Width
-		m.height = msg.Height
-		m = m.applyDimSticky()
-		if m.mode == jumpMode {
-			m = m.closeJumpMode()
-		}
-		if m.editor.field == bodyField {
-			m = m.resizeBodyTextarea()
-		}
-		if m.mode == importMode && m.curlImport.preview == nil {
-			m.curlImport.input.SetWidth(max(20, min(m.width-12, 100)))
-			m.curlImport.input.SetHeight(max(6, min(m.height/3, 14)))
-		}
-		if m.mode == postmanImportMode {
-			m.postman.path.Width = max(20, min(m.width-12, 100))
-		}
-		return m, nil
+		return m.resize(msg.Width, msg.Height), nil
 
 	case tea.MouseMsg:
 		return m.handleMouse(msg)
@@ -328,92 +265,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
-		// A terminal paste in normal mode has no field to receive it. Its text
-		// must not be read as shortcuts such as q, so it is dropped here.
-		if msg.Paste && m.editor.field == noneField && m.mode == normalMode {
-			if isCurlCommand(string(msg.Runes)) {
-				return m.openCurlReplaceFromPaste(string(msg.Runes)), nil
-			}
-			return m.status("warn", "Paste ignored: no field is focused"), nil
-		}
-		if m.debugLog != nil {
-			if m.mode == importMode || m.mode == postmanImportMode {
-				// The import textarea can contain credentials, request bodies, and
-				// literal certificate passwords. Log only structural key metadata.
-				fmt.Fprintf(
-					m.debugLog,
-					"[%s] key=[REDACTED] type=%d type_name=%q rune_count=%d alt=%v paste=%v focus=%d mode=%d colCursor=%d reqCursor=%d requests=%d expanded=%v\n",
-					time.Now().Format("15:04:05.000"),
-					msg.Type,
-					msg.Type.String(),
-					len(msg.Runes),
-					msg.Alt,
-					msg.Paste,
-					m.focus,
-					m.mode,
-					m.sidebar.colCursor,
-					m.sidebar.reqCursor,
-					len(m.sidebar.requests),
-					m.sidebar.expanded,
-				)
-			} else {
-				fmt.Fprintf(
-					m.debugLog,
-					"[%s] key=%q type=%d type_name=%q runes=%q rune_codes=%s alt=%v paste=%v focus=%d mode=%d colCursor=%d reqCursor=%d requests=%d expanded=%v\n",
-					time.Now().Format("15:04:05.000"),
-					msg.String(),
-					msg.Type,
-					msg.Type.String(),
-					string(msg.Runes),
-					debugRuneCodes(msg.Runes),
-					msg.Alt,
-					msg.Paste,
-					m.focus,
-					m.mode,
-					m.sidebar.colCursor,
-					m.sidebar.reqCursor,
-					len(m.sidebar.requests),
-					m.sidebar.expanded,
-				)
-			}
-		}
-		// Global shortcuts that work in all modes.
-		if msg.Type == tea.KeyEsc && m.mode == normalMode {
-			m = m.handleEsc()
-			return m, nil
-		}
-
-		// Mode-specific routing.
-		switch m.mode {
-		case searchMode:
-			return m.handleSearchKey(msg)
-		case viewerMode:
-			return m.handleViewerKey(msg)
-		case helpMode:
-			return m.handleHelpKey(msg)
-		case envMode:
-			return m.handleEnvKey(msg)
-		case importMode:
-			return m.handleImportKey(msg)
-		case collectionPromptMode:
-			return m.handleCollectionPromptKey(msg)
-		case scheduleMode:
-			return m.handleScheduleKey(msg)
-		case clientCertMode:
-			return m.handleClientCertKey(msg)
-		case postmanImportMode:
-			return m.handlePostmanImportKey(msg)
-		case collectionSettingsMode:
-			return m.handleCollectionSettingsKey(msg)
-		case wsMode:
-			return m.handleWSKey(msg)
-		case overdueRunsMode:
-			return m.handleOverdueRunsKey(msg)
-		case jumpMode:
-			return m.handleJumpKey(msg)
-		default:
-			return m.handleNormalKey(msg)
-		}
+		return m.handleKey(msg)
 
 	case httpResponseMsg:
 		return m.handleHTTPResponse(msg)
@@ -526,7 +378,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(historyCmd, timerCmd)
 
 	}
-	// Delegate to active inline fields for non-key messages (cursor blink, etc.).
+	return m.updateFocusedInput(msg)
+}
+
+// updateFocusedInput passes a non-key message (cursor blink, etc.) to the input
+// being edited.
+func (m Model) updateFocusedInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.editor.field == urlField {
 		var cmd tea.Cmd
 		m.editor.url, cmd = m.editor.url.Update(msg)
@@ -553,27 +410,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		var cmd tea.Cmd
-		switch m.editor.auth.currentRow() {
-		case authRowToken:
-			m.editor.auth.tokenInput, cmd = m.editor.auth.tokenInput.Update(msg)
-		case authRowUsername:
-			m.editor.auth.usernameInput, cmd = m.editor.auth.usernameInput.Update(msg)
-		case authRowPassword:
-			m.editor.auth.passwordInput, cmd = m.editor.auth.passwordInput.Update(msg)
-		case authRowAPIKeyName:
-			m.editor.auth.apiKeyNameInput, cmd = m.editor.auth.apiKeyNameInput.Update(msg)
-		case authRowAPIKeyValue:
-			m.editor.auth.apiKeyValueInput, cmd = m.editor.auth.apiKeyValueInput.Update(msg)
-		case authRowAuthURL:
-			m.editor.auth.authURLInput, cmd = m.editor.auth.authURLInput.Update(msg)
-		case authRowTokenURL:
-			m.editor.auth.tokenURLInput, cmd = m.editor.auth.tokenURLInput.Update(msg)
-		case authRowClientID:
-			m.editor.auth.clientIDInput, cmd = m.editor.auth.clientIDInput.Update(msg)
-		case authRowClientSecret:
-			m.editor.auth.clientSecretInput, cmd = m.editor.auth.clientSecretInput.Update(msg)
-		case authRowScope:
-			m.editor.auth.scopeInput, cmd = m.editor.auth.scopeInput.Update(msg)
+		if _, in := m.editor.auth.activeInput(m.editor.auth.currentRow()); in != nil {
+			*in, cmd = in.Update(msg)
 		}
 		return m, cmd
 	}
@@ -602,6 +440,159 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, nil
+}
+
+// resize applies a new terminal size.
+func (m Model) resize(width, height int) Model {
+	m.width = width
+	m.height = height
+	m = m.applyDimSticky()
+	if m.mode == jumpMode {
+		// The labels were placed for the old size.
+		m = m.closeJumpMode()
+	}
+	if m.editor.field == bodyField {
+		m = m.resizeBodyTextarea()
+	}
+	if m.mode == importMode && m.curlImport.preview == nil {
+		m.curlImport.input.SetWidth(max(20, min(m.width-12, 100)))
+		m.curlImport.input.SetHeight(max(6, min(m.height/3, 14)))
+	}
+	if m.mode == postmanImportMode {
+		m.postman.path.Width = max(20, min(m.width-12, 100))
+	}
+	return m
+}
+
+// handleThemeWatchTick reloads a custom theme when its file has changed.
+func (m Model) handleThemeWatchTick() (tea.Model, tea.Cmd) {
+	if m.configDir == "" || m.ctx.Err() != nil {
+		return m, nil
+	}
+	if theme.IsBuiltin(m.theme.Name) {
+		if m.search.themeBefore != nil && !theme.IsBuiltin(m.search.themeBefore.Name) {
+			return m, themeWatchTick()
+		}
+		return m, nil
+	}
+	hash, err := theme.FileHash(m.configDir, m.theme.Name)
+	if err != nil {
+		if m.themeWatchError != err.Error() {
+			m.themeWatchError = err.Error()
+			m = m.status("error", "Theme reload: "+err.Error())
+		}
+		return m, themeWatchTick()
+	}
+	if hash != m.themeFileHash || m.themeWatchError != "" {
+		m.themeFileHash = hash
+		selected, err := theme.Resolve(m.configDir, m.theme.Name, m.terminalDark)
+		if err != nil {
+			if m.themeWatchError != err.Error() {
+				m.themeWatchError = err.Error()
+				m = m.status("error", "Theme reload: "+err.Error())
+			}
+		} else {
+			m = m.useTheme(selected)
+			m = m.status("success", "Theme reloaded: "+selected.Name)
+		}
+	}
+	return m, themeWatchTick()
+}
+
+// handleKey routes a key press to the handler of the current mode.
+func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	// A terminal paste in normal mode has no field to receive it. Its text
+	// must not be read as shortcuts such as q, so it is dropped here.
+	if msg.Paste && m.editor.field == noneField && m.mode == normalMode {
+		if isCurlCommand(string(msg.Runes)) {
+			return m.openCurlReplaceFromPaste(string(msg.Runes)), nil
+		}
+		return m.status("warn", "Paste ignored: no field is focused"), nil
+	}
+	m.logKey(msg)
+	// Global shortcuts that work in all modes.
+	if msg.Type == tea.KeyEsc && m.mode == normalMode {
+		m = m.handleEsc()
+		return m, nil
+	}
+
+	// Mode-specific routing.
+	switch m.mode {
+	case searchMode:
+		return m.handleSearchKey(msg)
+	case viewerMode:
+		return m.handleViewerKey(msg)
+	case helpMode:
+		return m.handleHelpKey(msg)
+	case envMode:
+		return m.handleEnvKey(msg)
+	case importMode:
+		return m.handleImportKey(msg)
+	case collectionPromptMode:
+		return m.handleCollectionPromptKey(msg)
+	case scheduleMode:
+		return m.handleScheduleKey(msg)
+	case clientCertMode:
+		return m.handleClientCertKey(msg)
+	case postmanImportMode:
+		return m.handlePostmanImportKey(msg)
+	case collectionSettingsMode:
+		return m.handleCollectionSettingsKey(msg)
+	case wsMode:
+		return m.handleWSKey(msg)
+	case overdueRunsMode:
+		return m.handleOverdueRunsKey(msg)
+	case jumpMode:
+		return m.handleJumpKey(msg)
+	default:
+		return m.handleNormalKey(msg)
+	}
+}
+
+// logKey writes a key press to the debug log, if there is one.
+func (m Model) logKey(msg tea.KeyMsg) {
+	if m.debugLog == nil {
+		return
+	}
+	if m.mode == importMode || m.mode == postmanImportMode {
+		// The import textarea can contain credentials, request bodies, and
+		// literal certificate passwords. Log only structural key metadata.
+		fmt.Fprintf(
+			m.debugLog,
+			"[%s] key=[REDACTED] type=%d type_name=%q rune_count=%d alt=%v paste=%v focus=%d mode=%d colCursor=%d reqCursor=%d requests=%d expanded=%v\n",
+			time.Now().Format("15:04:05.000"),
+			msg.Type,
+			msg.Type.String(),
+			len(msg.Runes),
+			msg.Alt,
+			msg.Paste,
+			m.focus,
+			m.mode,
+			m.sidebar.colCursor,
+			m.sidebar.reqCursor,
+			len(m.sidebar.requests),
+			m.sidebar.expanded,
+		)
+	} else {
+		fmt.Fprintf(
+			m.debugLog,
+			"[%s] key=%q type=%d type_name=%q runes=%q rune_codes=%s alt=%v paste=%v focus=%d mode=%d colCursor=%d reqCursor=%d requests=%d expanded=%v\n",
+			time.Now().Format("15:04:05.000"),
+			msg.String(),
+			msg.Type,
+			msg.Type.String(),
+			string(msg.Runes),
+			debugRuneCodes(msg.Runes),
+			msg.Alt,
+			msg.Paste,
+			m.focus,
+			m.mode,
+			m.sidebar.colCursor,
+			m.sidebar.reqCursor,
+			len(m.sidebar.requests),
+			m.sidebar.expanded,
+		)
+	}
 }
 
 // --- Global handlers ---

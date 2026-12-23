@@ -249,3 +249,32 @@ func TestTransaction_EnvRollback(t *testing.T) {
 	_, err = st.GetEnvironment(ctx, env.ID)
 	assert.ErrorIs(t, err, ErrNotFound)
 }
+
+// Saving through a transaction follows the same rules as saving directly.
+func TestTransaction_SaveRequestMovesAndChecksTheCollection(t *testing.T) {
+	ctx := context.Background()
+	s, err := New(t.TempDir() + "/test.db")
+	require.NoError(t, err)
+	defer s.Close()
+	from, to := &domain.Collection{Name: "from"}, &domain.Collection{Name: "to"}
+	require.NoError(t, s.SaveCollection(ctx, from))
+	require.NoError(t, s.SaveCollection(ctx, to))
+	req := &domain.Request{
+		CollectionID: from.ID, Name: "ping", Method: "GET", URL: "https://example.test",
+	}
+	require.NoError(t, s.SaveRequest(ctx, req))
+
+	tx, err := s.BeginTransaction(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	orphan := *req
+	orphan.ID, orphan.CollectionID = "", "missing"
+	require.ErrorIs(t, tx.SaveRequest(ctx, &orphan), ErrCollectionNotFound)
+	req.CollectionID = to.ID
+	require.NoError(t, tx.SaveRequest(ctx, req))
+	require.NoError(t, tx.Commit())
+
+	saved, err := s.GetRequest(ctx, req.ID)
+	require.NoError(t, err)
+	assert.Equal(t, to.ID, saved.CollectionID)
+}

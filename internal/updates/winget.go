@@ -51,27 +51,6 @@ func (s *WingetSource) LatestVersion(ctx context.Context) (string, error) {
 	return version, nil
 }
 
-// IsUpdateAvailable checks if a newer version is available via Winget.
-func (s *WingetSource) IsUpdateAvailable(
-	ctx context.Context,
-	current string,
-) (bool, string, error) {
-	latest, err := s.LatestVersion(ctx)
-	if err != nil {
-		return false, "", err
-	}
-
-	cmp, err := CompareVersions(latest, current)
-	if err != nil {
-		return false, "", err
-	}
-
-	if cmp > 0 {
-		return true, latest, nil
-	}
-	return false, latest, nil
-}
-
 // UpgradeCommand returns the Winget upgrade command.
 func (s *WingetSource) UpgradeCommand() string {
 	return fmt.Sprintf("winget upgrade %s", s.packageID)

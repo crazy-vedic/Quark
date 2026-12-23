@@ -129,7 +129,7 @@ func scoreRequestSecurity(req *domain.Request) SecurityLevel {
 	for key, val := range headers {
 		lowerKey := strings.ToLower(key)
 		lowerVal := strings.ToLower(val)
-		if isCredentialHeader(lowerKey) {
+		if domain.IsCredentialHeader(lowerKey) {
 			if lowerVal == "" || strings.Contains(lowerVal, "{{") {
 				// Variable placeholder or empty: Review (might be resolved at runtime)
 				return Review
@@ -169,14 +169,6 @@ func urlHasUserinfo(rawURL string) bool {
 		authority = authority[:i]
 	}
 	return strings.Contains(authority, "@")
-}
-
-func isCredentialHeader(key string) bool {
-	switch key {
-	case "authorization", "cookie", "x-api-key", "x-auth-token", "api-key":
-		return true
-	}
-	return false
 }
 
 func deduplicateAndSort(warnings []string) []string {

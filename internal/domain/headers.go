@@ -33,3 +33,14 @@ func ParseHeaders(raw string) (map[string][]string, error) {
 	}
 	return headers, nil
 }
+
+// IsCredentialHeader reports whether a header, in any case, usually carries a
+// secret. Imports flag these headers and previews hide their values.
+func IsCredentialHeader(name string) bool {
+	switch strings.ToLower(name) {
+	case "authorization", "proxy-authorization", "cookie",
+		"x-api-key", "x-auth-token", "api-key":
+		return true
+	}
+	return false
+}

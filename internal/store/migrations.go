@@ -655,7 +655,11 @@ func (s *Store) applyNestedCollectionsMigration(m migration) error {
 	if err = tx.Commit(); err != nil {
 		return err
 	}
-	_, _ = s.db.Exec(`PRAGMA legacy_alter_table = OFF; PRAGMA foreign_keys = ON`)
+	if _, err := s.db.Exec(
+		`PRAGMA legacy_alter_table = OFF; PRAGMA foreign_keys = ON`,
+	); err != nil {
+		return fmt.Errorf("enable foreign keys: %w", err)
+	}
 	return nil
 }
 

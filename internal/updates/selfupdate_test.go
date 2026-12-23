@@ -23,7 +23,7 @@ func TestNewSelfUpdater(t *testing.T) {
 	exe := filepath.Join(tmpDir, "quark")
 	require.NoError(t, os.WriteFile(exe, []byte("fake"), 0o600))
 
-	updater := updates.NewSelfUpdater("owner/repo", exe, "1.0.0")
+	updater := updates.NewSelfUpdater(exe, "1.0.0")
 	assert.NotNil(t, updater)
 }
 
@@ -32,7 +32,7 @@ func TestSelfUpdater_CheckUpdate(t *testing.T) {
 	exe := filepath.Join(tmpDir, "quark")
 	require.NoError(t, os.WriteFile(exe, []byte("fake"), 0o600))
 
-	updater := updates.NewSelfUpdater("owner/repo", exe, "1.0.0")
+	updater := updates.NewSelfUpdater(exe, "1.0.0")
 	ctx := context.Background()
 
 	// CheckUpdate will try to contact GitHub, which may fail in test env
@@ -51,7 +51,7 @@ func TestSelfUpdater_CreatedWithValidPath(t *testing.T) {
 	require.NoError(t, err)
 	f.Close()
 
-	updater := updates.NewSelfUpdater("test/repo", exe, "2.0.0")
+	updater := updates.NewSelfUpdater(exe, "2.0.0")
 	assert.NotNil(t, updater)
 }
 
@@ -63,7 +63,7 @@ func TestSelfUpdater_WithSymlink(t *testing.T) {
 	require.NoError(t, os.WriteFile(actualBinary, []byte("binary"), 0o600))
 	require.NoError(t, os.Symlink(actualBinary, symlinkPath))
 
-	updater := updates.NewSelfUpdater("owner/repo", symlinkPath, "1.0.0")
+	updater := updates.NewSelfUpdater(symlinkPath, "1.0.0")
 	assert.NotNil(t, updater)
 }
 
@@ -72,7 +72,7 @@ func TestSelfUpdater_Update_HungDownloadTimesOut(t *testing.T) {
 	exe := filepath.Join(t.TempDir(), "quark")
 	require.NoError(t, os.WriteFile(exe, []byte("fake"), 0o600))
 
-	updater := updates.NewSelfUpdater("owner/repo", exe, "1.0.0")
+	updater := updates.NewSelfUpdater(exe, "1.0.0")
 	updater.SetBaseURL(server.URL)
 	updater.SetHTTPTimeout(100 * time.Millisecond)
 
@@ -91,7 +91,7 @@ func TestSelfUpdater_UpdateInstallsExecutableBinary(t *testing.T) {
 		t.Skip("uses a POSIX shell script as the fake binary")
 	}
 
-	const repo = "owner/repo"
+	const repo = "crazy-vedic/quark"
 	const version = "v2.0.0"
 	binaryName := fmt.Sprintf("quark-%s-%s", runtime.GOOS, runtime.GOARCH)
 	newBinary := []byte("#!/bin/sh\necho quark v2.0.0\n")
@@ -113,7 +113,7 @@ func TestSelfUpdater_UpdateInstallsExecutableBinary(t *testing.T) {
 	oldBinary := []byte("#!/bin/sh\necho quark v1.0.0\n")
 	require.NoError(t, os.WriteFile(exe, oldBinary, 0o755)) //nolint:gosec // fake executable
 
-	updater := updates.NewSelfUpdater(repo, exe, "v1.0.0")
+	updater := updates.NewSelfUpdater(exe, "v1.0.0")
 	updater.SetBaseURL(srv.URL)
 
 	got, err := updater.Update(context.Background(), version)
@@ -135,10 +135,10 @@ func TestSelfUpdater_UpdateInstallsExecutableBinary(t *testing.T) {
 const oldBinaryScript = "#!/bin/sh\necho quark v1.0.0\n"
 
 // releaseServer serves binary and sums as the assets of release v2.0.0 of
-// owner/repo. An empty sums means the release has no SHA256SUMS.
+// the quark repo. An empty sums means the release has no SHA256SUMS.
 func releaseServer(t *testing.T, binary, sums string) *httptest.Server {
 	t.Helper()
-	base := "/owner/repo/releases/download/v2.0.0/"
+	base := "/crazy-vedic/quark/releases/download/v2.0.0/"
 	mux := http.NewServeMux()
 	mux.HandleFunc(base+platformBinary(), func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(binary))
@@ -207,7 +207,7 @@ func TestSelfUpdater_FailedUpdateKeepsOldBinary(t *testing.T) {
 			//nolint:gosec // fake executable
 			require.NoError(t, os.WriteFile(exe, []byte(oldBinaryScript), 0o755))
 
-			updater := updates.NewSelfUpdater("owner/repo", exe, "v1.0.0")
+			updater := updates.NewSelfUpdater(exe, "v1.0.0")
 			updater.SetBaseURL(srv.URL)
 
 			got, err := updater.Update(context.Background(), tt.version)

@@ -101,13 +101,17 @@ func TestPackageManagerSources_IsUpdateAvailable(t *testing.T) {
 				"v1.2.3": false,
 				"v2.0.0": false,
 			} {
-				available, latest, err := pm.source.IsUpdateAvailable(context.Background(), current)
+				available, latest, err := updates.IsUpdateAvailable(
+					context.Background(),
+					pm.source,
+					current,
+				)
 				require.NoError(t, err, current)
 				assert.Equal(t, want, available, current)
 				assert.Equal(t, "v1.2.3", latest, current)
 			}
 
-			_, _, err := pm.source.IsUpdateAvailable(context.Background(), "not-a-version")
+			_, _, err := updates.IsUpdateAvailable(context.Background(), pm.source, "not-a-version")
 			require.Error(t, err)
 		})
 	}
@@ -121,7 +125,11 @@ func TestPackageManagerSources_CommandFails(t *testing.T) {
 
 			_, err := pm.source.LatestVersion(context.Background())
 			require.Error(t, err)
-			available, _, err := pm.source.IsUpdateAvailable(context.Background(), "v1.0.0")
+			available, _, err := updates.IsUpdateAvailable(
+				context.Background(),
+				pm.source,
+				"v1.0.0",
+			)
 			require.Error(t, err)
 			assert.False(t, available)
 		})
@@ -164,5 +172,18 @@ func TestPackageManagerSources_UnusableOutput(t *testing.T) {
 			_, err := pm.source.LatestVersion(context.Background())
 			require.ErrorContains(t, err, tt.wantErr)
 		})
+	}
+}
+
+// Every channel must give its own upgrade advice.
+func TestSourceFor(t *testing.T) {
+	for channel, want := range map[updates.Channel]string{
+		updates.ChannelBrew:   "brew upgrade",
+		updates.ChannelApt:    "apt upgrade",
+		updates.ChannelWinget: "winget upgrade",
+		updates.ChannelNpm:    "npm i -g",
+		updates.ChannelBinary: "quark update",
+	} {
+		assert.Contains(t, updates.SourceFor(channel).UpgradeCommand(), want, channel)
 	}
 }

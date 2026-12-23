@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -21,28 +23,11 @@ func newVersionCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
 
-			// Detect installation channel
 			channel := updates.DetectChannel()
-
-			// Create appropriate source based on channel
-			var source updates.Source
-			switch channel {
-			case updates.ChannelBrew:
-				source = updates.NewBrewSource("crazy-vedic/quark", "quark")
-			case updates.ChannelApt:
-				source = updates.NewAptSource("quark")
-			case updates.ChannelWinget:
-				source = updates.NewWingetSource("Quark.Quark")
-			case updates.ChannelNpm:
-				source = updates.NewNpmSource("@quark-client/quark")
-			case updates.ChannelBinary:
-				source = updates.NewGitHubSource("crazy-vedic/quark")
-			default:
-				source = updates.NewGitHubSource("crazy-vedic/quark")
-			}
+			source := updates.SourceFor(channel)
 
 			// Check for updates
-			available, latest, err := source.IsUpdateAvailable(ctx, Version)
+			available, latest, err := updates.IsUpdateAvailable(ctx, source, Version)
 
 			// Build result
 			result := versionResult{
@@ -120,106 +105,18 @@ func newUpdateCmd() *cobra.Command {
 				return err
 			}
 
-			// Detect installation channel
 			channel := updates.DetectChannel()
-
 			if checkOnly {
-				// Dry-run mode: show what would happen
-				switch channel {
-				case updates.ChannelBrew:
-					source := updates.NewBrewSource("crazy-vedic/quark", "quark")
-					available, latest, err := source.IsUpdateAvailable(ctx, Version)
-					switch {
-					case err != nil:
-						fmt.Fprintf(cmd.OutOrStderr(), "Could not check for updates: %v\n", err)
-					case available:
-						fmt.Fprintf(cmd.OutOrStderr(), "Update available: %s\n", latest)
-						fmt.Fprintf(cmd.OutOrStderr(), "Command: %s\n", source.UpgradeCommand())
-					default:
-						fmt.Fprintf(cmd.OutOrStderr(), "Already up to date\n")
-					}
-					return nil
-
-				case updates.ChannelApt:
-					source := updates.NewAptSource("quark")
-					available, latest, err := source.IsUpdateAvailable(ctx, Version)
-					switch {
-					case err != nil:
-						fmt.Fprintf(cmd.OutOrStderr(), "Could not check for updates: %v\n", err)
-					case available:
-						fmt.Fprintf(cmd.OutOrStderr(), "Update available: %s\n", latest)
-						fmt.Fprintf(cmd.OutOrStderr(), "Command: %s\n", source.UpgradeCommand())
-					default:
-						fmt.Fprintf(cmd.OutOrStderr(), "Already up to date\n")
-					}
-					return nil
-
-				case updates.ChannelWinget:
-					source := updates.NewWingetSource("Quark.Quark")
-					available, latest, err := source.IsUpdateAvailable(ctx, Version)
-					switch {
-					case err != nil:
-						fmt.Fprintf(cmd.OutOrStderr(), "Could not check for updates: %v\n", err)
-					case available:
-						fmt.Fprintf(cmd.OutOrStderr(), "Update available: %s\n", latest)
-						fmt.Fprintf(cmd.OutOrStderr(), "Command: %s\n", source.UpgradeCommand())
-					default:
-						fmt.Fprintf(cmd.OutOrStderr(), "Already up to date\n")
-					}
-					return nil
-
-				case updates.ChannelNpm:
-					source := updates.NewNpmSource("@quark-client/quark")
-					available, latest, err := source.IsUpdateAvailable(ctx, Version)
-					switch {
-					case err != nil:
-						fmt.Fprintf(cmd.OutOrStderr(), "Could not check for updates: %v\n", err)
-					case available:
-						fmt.Fprintf(cmd.OutOrStderr(), "Update available: %s\n", latest)
-						fmt.Fprintf(cmd.OutOrStderr(), "Command: %s\n", source.UpgradeCommand())
-					default:
-						fmt.Fprintf(cmd.OutOrStderr(), "Already up to date\n")
-					}
-					return nil
-
-				case updates.ChannelBinary:
-					// For binary, show what self-update would do
-					source := updates.NewGitHubSource("crazy-vedic/quark")
-					available, latest, err := source.IsUpdateAvailable(ctx, Version)
-					switch {
-					case err != nil:
-						fmt.Fprintf(cmd.OutOrStderr(), "Could not check for updates: %v\n", err)
-					case available:
-						fmt.Fprintf(cmd.OutOrStderr(), "Update available: %s\n", latest)
-						fmt.Fprintf(cmd.OutOrStderr(), "Run: quark update (without --check)\n")
-					default:
-						fmt.Fprintf(cmd.OutOrStderr(), "Already up to date\n")
-					}
-					return nil
-				}
+				printUpdateCheck(ctx, cmd.OutOrStderr(), channel)
+				return nil
 			}
 
 			// Only allow self-update for binary channel
 			if channel != updates.ChannelBinary {
 				fmt.Fprintf(cmd.OutOrStderr(), "Self-update only works for binary installations\n")
 				fmt.Fprintf(cmd.OutOrStderr(), "You are using the %s channel\n", channel)
-
-				switch channel {
-				case updates.ChannelBrew:
-					brewSource := updates.NewBrewSource("crazy-vedic/quark", "quark")
-					fmt.Fprintf(cmd.OutOrStderr(), "To upgrade: %s\n", brewSource.UpgradeCommand())
-				case updates.ChannelApt:
-					aptSource := updates.NewAptSource("quark")
-					fmt.Fprintf(cmd.OutOrStderr(), "To upgrade: %s\n", aptSource.UpgradeCommand())
-				case updates.ChannelWinget:
-					wingetSource := updates.NewWingetSource("Quark.Quark")
-					upgrade := wingetSource.UpgradeCommand()
-					fmt.Fprintf(cmd.OutOrStderr(), "To upgrade: %s\n", upgrade)
-				case updates.ChannelNpm:
-					npmSource := updates.NewNpmSource("@quark-client/quark")
-					fmt.Fprintf(cmd.OutOrStderr(), "To upgrade: %s\n", npmSource.UpgradeCommand())
-				}
-
+				fmt.Fprintf(cmd.OutOrStderr(), "To upgrade: %s\n",
+					updates.SourceFor(channel).UpgradeCommand())
 				return nil
 			}
 
@@ -232,7 +129,7 @@ func newUpdateCmd() *cobra.Command {
 			}
 
 			// Perform self-update
-			updater := updates.NewSelfUpdater("crazy-vedic/quark", exePath, Version)
+			updater := updates.NewSelfUpdater(exePath, Version)
 
 			var updateToVersion string
 			if targetVersion != "" {
@@ -285,6 +182,22 @@ func newUpdateCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&yes, "yes", false, "Skip confirmation prompt and proceed with update")
 
 	return cmd
+}
+
+// printUpdateCheck reports whether an update exists and how to install it.
+func printUpdateCheck(ctx context.Context, w io.Writer, channel updates.Channel) {
+	source := updates.SourceFor(channel)
+	available, latest, err := updates.IsUpdateAvailable(ctx, source, Version)
+	switch {
+	case err != nil:
+		fmt.Fprintf(w, "Could not check for updates: %v\n", err)
+	case !available:
+		fmt.Fprintln(w, "Already up to date")
+	case channel == updates.ChannelBinary:
+		fmt.Fprintf(w, "Update available: %s\nRun: quark update (without --check)\n", latest)
+	default:
+		fmt.Fprintf(w, "Update available: %s\nCommand: %s\n", latest, source.UpgradeCommand())
+	}
 }
 
 // versionResult is the JSON output structure for the version command.

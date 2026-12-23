@@ -415,13 +415,13 @@ type Deps struct {
 	// config.toml keys Quark does not recognise.
 	ConfigWarnings []string
 	Resolver       *keybindings.Resolver
-	// GOOS is the platform whose key labels, default bindings and example
-	// paths the TUI shows (a runtime.GOOS value). Empty means the host
-	// platform. Tests set it to exercise other platforms.
 	// CollectionDefaults saves a collection's inherited auth and headers from
 	// the collection settings modal.
 	CollectionDefaults store.CollectionDefaultsWriter
-	GOOS               string
+	// GOOS is the platform whose key labels, default bindings and example
+	// paths the TUI shows (a runtime.GOOS value). Empty means the host
+	// platform. Tests set it to exercise other platforms.
+	GOOS string
 	// Ctx is the root context for all background operations. If nil,
 	// context.Background() is used. Pass main.go's signal-aware context
 	// so TUI goroutines are cancelled when the process receives SIGINT/SIGTERM.
@@ -704,26 +704,7 @@ func (m Model) checkUpdatesCmd(ctx context.Context, cfg config.Config) tea.Cmd {
 			}
 		}
 
-		// Detect installation channel
-		channel := updates.DetectChannel()
-
-		// Create appropriate source based on channel
-		var source updates.Source
-		switch channel {
-		case updates.ChannelBrew:
-			source = updates.NewBrewSource("crazy-vedic/quark", "quark")
-		case updates.ChannelApt:
-			source = updates.NewAptSource("quark")
-		case updates.ChannelWinget:
-			source = updates.NewWingetSource("Quark.Quark")
-		case updates.ChannelBinary:
-			// For binary channel installs, check against the GitHub releases source
-			source = updates.NewGitHubSource("crazy-vedic/quark")
-		case updates.ChannelNpm:
-			source = updates.NewNpmSource("@quark-client/quark")
-		default:
-			return updateCheckMsg{available: false, latest: "", err: nil}
-		}
+		source := updates.SourceFor(updates.DetectChannel())
 
 		if useCached {
 			// No network check is due: compare with the version seen last time,
@@ -741,7 +722,7 @@ func (m Model) checkUpdatesCmd(ctx context.Context, cfg config.Config) tea.Cmd {
 		defer cancel()
 
 		// Check for updates
-		available, latest, err := source.IsUpdateAvailable(checkCtx, m.version)
+		available, latest, err := updates.IsUpdateAvailable(checkCtx, source, m.version)
 		if err != nil {
 			// Save failed check state
 			failedState := state.WithFailedCheck(

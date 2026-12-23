@@ -330,7 +330,29 @@ type formField struct {
 	contentType string
 }
 
-//nolint:gocyclo // curl's option grammar is intentionally handled in one pass.
+// commandParser holds what a curl command has set so far. Some options depend
+// on others that may come later, so finish applies those at the end.
+type commandParser struct {
+	result            *ImportResult
+	options           domain.RequestOptions
+	suppressedHeaders map[string]bool
+	explicitMethod    bool
+	useGet            bool
+
+	queryParts []string
+	bodyParts  []string
+	bodyMode   string
+	fields     []formField
+	// Set when the body, not the user, chose the header.
+	autoContentType bool
+	autoAccept      bool
+
+	userValue      string
+	digest         bool
+	cert           CertificateSpec
+	hasCertOptions bool
+}
+
 func parseCommand(command string) (*ImportResult, error) {
 	tokens, err := shellWords(command)
 	if err != nil {
@@ -340,273 +362,305 @@ func parseCommand(command string) (*ImportResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	p := &commandParser{
+		result:            &ImportResult{Method: http.MethodGet, Headers: make(http.Header)},
+		suppressedHeaders: make(map[string]bool),
+	}
+	if err := p.parseTokens(tokens); err != nil {
+		return nil, err
+	}
+	if err := p.finish(); err != nil {
+		return nil, err
+	}
+	return p.result, nil
+}
 
-	result := &ImportResult{Method: http.MethodGet, Headers: make(http.Header)}
-	var bodyParts []string
-	var queryParts []string
-	var fields []formField
-	bodyMode := ""
-	explicitMethod := false
-	useGet := false
-	suppressedHeaders := make(map[string]bool)
-	userValue, digest := "", false
-	cert := CertificateSpec{}
-	hasCertOptions := false
-	var options domain.RequestOptions
-
+func (p *commandParser) parseTokens(tokens []string) error {
 	for i := 0; i < len(tokens); i++ {
 		token := tokens[i]
 		if token == "--" {
-			if i+1 >= len(tokens) || result.URL != "" || i+2 != len(tokens) {
-				return nil, errors.New("curl: -- must be followed by the only URL")
+			if i+1 >= len(tokens) || p.result.URL != "" || i+2 != len(tokens) {
+				return errors.New("curl: -- must be followed by the only URL")
 			}
-			result.URL = tokens[i+1]
+			p.result.URL = tokens[i+1]
 			break
 		}
 		if !strings.HasPrefix(token, "-") || token == "-" {
-			if result.URL != "" {
-				return nil, fmt.Errorf(
+			if p.result.URL != "" {
+				return fmt.Errorf(
 					"curl: multiple URLs or unexpected positional argument %q",
 					token,
 				)
 			}
-			result.URL = token
+			p.result.URL = token
 			continue
 		}
 
 		name, value, attached := splitLongOption(token)
 		definition, found := supportedOptions[name]
 		if !found {
-			return nil, fmt.Errorf("curl: unsupported option %q", name)
+			return fmt.Errorf("curl: unsupported option %q", name)
 		}
 		if definition.hasValue && !attached {
 			if i+1 >= len(tokens) {
-				return nil, fmt.Errorf("curl: option %s requires a value", name)
+				return fmt.Errorf("curl: option %s requires a value", name)
 			}
 			i++
 			value = tokens[i]
 		}
 		if !definition.hasValue && attached {
-			return nil, fmt.Errorf("curl: option %s does not accept a value", name)
+			return fmt.Errorf("curl: option %s does not accept a value", name)
 		}
 
-		switch definition.kind {
-		case optionHeader:
-			if err := applyHeader(result, suppressedHeaders, value); err != nil {
-				return nil, err
-			}
-		case optionMethod:
-			result.Method = strings.ToUpper(strings.TrimSpace(value))
-			explicitMethod = true
-		case optionData, optionDataRaw, optionDataBinary:
-			if len(fields) != 0 {
-				return nil, errors.New("curl: multipart form and data options cannot be mixed")
-			}
-			if strings.HasPrefix(value, "@") && definition.kind != optionDataRaw {
-				body, readErr := readBodyFile(strings.TrimPrefix(value, "@"))
-				if readErr != nil {
-					return nil, readErr
-				}
-				value = body
-				markDangerous(result)
-			}
-			bodyMode = "data"
-			bodyParts = append(bodyParts, value)
-			upgradeSecurityTo(result)
-		case optionDataURLEncode:
-			if len(fields) != 0 {
-				return nil, errors.New("curl: multipart form and data options cannot be mixed")
-			}
-			encoded, encodeErr := encodeData(value)
+		if err := p.applyOption(definition, value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// applyOption records one option. Body options are handled by applyBodyOption.
+func (p *commandParser) applyOption(definition optionDefinition, value string) error {
+	switch definition.kind {
+	case optionHeader:
+		if err := applyHeader(p.result, p.suppressedHeaders, value); err != nil {
+			return err
+		}
+	case optionMethod:
+		p.result.Method = strings.ToUpper(strings.TrimSpace(value))
+		p.explicitMethod = true
+	case optionUser:
+		p.userValue = value
+		p.result.Headers.Set(
+			"Authorization",
+			"Basic "+base64.StdEncoding.EncodeToString([]byte(value)),
+		)
+		upgradeSecurityTo(p.result)
+	case optionCookie:
+		if strings.HasPrefix(value, "@") {
+			return errors.New("curl: file-backed cookies are not imported")
+		}
+		p.result.Headers.Add("Cookie", value)
+		upgradeSecurityTo(p.result)
+	case optionURL:
+		if p.result.URL != "" {
+			return errors.New("curl: multiple URLs are not imported")
+		}
+		p.result.URL = value
+	case optionURLQuery:
+		encoded := ""
+		if strings.HasPrefix(value, "+") {
+			encoded = strings.TrimPrefix(value, "+")
+		} else {
+			var encodeErr error
+			encoded, encodeErr = encodeData(value)
 			if encodeErr != nil {
-				return nil, encodeErr
+				return fmt.Errorf("curl: --url-query: %w", encodeErr)
 			}
-			bodyMode = "data"
-			bodyParts = append(bodyParts, encoded)
-			upgradeSecurityTo(result)
-		case optionJSON:
-			if len(fields) != 0 || strings.HasPrefix(value, "@") {
-				return nil, errors.New(
-					"curl: file-backed JSON and mixed multipart bodies are not imported",
-				)
-			}
-			bodyMode = "json"
-			bodyParts = append(bodyParts, value)
-			upgradeSecurityTo(result)
-		case optionForm, optionFormString:
-			if len(bodyParts) != 0 {
-				return nil, errors.New("curl: multipart form and data options cannot be mixed")
-			}
-			field, fieldErr := parseFormField(value, definition.kind == optionFormString)
-			if fieldErr != nil {
-				return nil, fieldErr
-			}
-			fields = append(fields, field)
-			upgradeSecurityTo(result)
-		case optionUser:
-			userValue = value
-			result.Headers.Set(
-				"Authorization",
-				"Basic "+base64.StdEncoding.EncodeToString([]byte(value)),
-			)
-			upgradeSecurityTo(result)
-		case optionCookie:
-			if strings.HasPrefix(value, "@") {
-				return nil, errors.New("curl: file-backed cookies are not imported")
-			}
-			result.Headers.Add("Cookie", value)
-			upgradeSecurityTo(result)
-		case optionURL:
-			if result.URL != "" {
-				return nil, errors.New("curl: multiple URLs are not imported")
-			}
-			result.URL = value
-		case optionURLQuery:
-			encoded := ""
-			if strings.HasPrefix(value, "+") {
-				encoded = strings.TrimPrefix(value, "+")
-			} else {
-				var encodeErr error
-				encoded, encodeErr = encodeData(value)
-				if encodeErr != nil {
-					return nil, fmt.Errorf("curl: --url-query: %w", encodeErr)
-				}
-			}
-			queryParts = append(queryParts, encoded)
-		case optionCert:
-			cert.File = value
-			hasCertOptions = true
-			upgradeSecurityTo(result)
-		case optionCertType:
-			cert.Type = strings.ToUpper(strings.TrimSpace(value))
-			hasCertOptions = true
-		case optionKey:
-			cert.KeyFile = value
-			hasCertOptions = true
-		case optionCACert:
-			cert.CAFile = value
-			hasCertOptions = true
-		case optionHead:
-			result.Method = http.MethodHead
-			explicitMethod = true
-		case optionGet:
-			useGet = true
-		case optionUserAgent:
-			result.Headers.Set("User-Agent", value)
-		case optionReferer:
-			result.Headers.Set("Referer", value)
-		case optionDigest:
-			digest = true
-		case optionFollowRedirects:
-			options.FollowRedirects = boolPtr(true)
-		case optionMaxRedirects:
-			limit, convErr := strconv.Atoi(strings.TrimSpace(value))
-			if convErr != nil || limit < -1 {
-				return nil, fmt.Errorf("curl: --max-redirs needs a number, got %q", value)
-			}
-			if limit < 0 {
-				addWarning(result, "unlimited redirects (--max-redirs -1) is not imported; "+
-					"Quark's configured redirect limit applies")
-			} else {
-				options.MaxRedirects = &limit
-			}
-		case optionInsecure:
-			options.SkipTLSVerify = true
-			upgradeSecurityTo(result)
-		case optionProxy:
-			proxy, proxyErr := domain.NormalizeProxyURL(value)
-			if proxyErr != nil {
-				return nil, fmt.Errorf("curl: --proxy: %w", proxyErr)
-			}
-			options.Proxy = proxy
-			upgradeSecurityTo(result)
-		case optionMaxTime:
-			timeoutMS, timeErr := parseMaxTime(value)
-			if timeErr != nil {
-				return nil, timeErr
-			}
-			options.TimeoutMS = timeoutMS
-		case optionIgnore:
-			addWarning(result, definition.warning)
 		}
+		p.queryParts = append(p.queryParts, encoded)
+	case optionCert:
+		p.cert.File = value
+		p.hasCertOptions = true
+		upgradeSecurityTo(p.result)
+	case optionCertType:
+		p.cert.Type = strings.ToUpper(strings.TrimSpace(value))
+		p.hasCertOptions = true
+	case optionKey:
+		p.cert.KeyFile = value
+		p.hasCertOptions = true
+	case optionCACert:
+		p.cert.CAFile = value
+		p.hasCertOptions = true
+	case optionHead:
+		p.result.Method = http.MethodHead
+		p.explicitMethod = true
+	case optionGet:
+		p.useGet = true
+	case optionUserAgent:
+		p.result.Headers.Set("User-Agent", value)
+	case optionReferer:
+		p.result.Headers.Set("Referer", value)
+	case optionDigest:
+		p.digest = true
+	case optionFollowRedirects:
+		p.options.FollowRedirects = new(true)
+	case optionMaxRedirects:
+		limit, convErr := strconv.Atoi(strings.TrimSpace(value))
+		if convErr != nil || limit < -1 {
+			return fmt.Errorf("curl: --max-redirs needs a number, got %q", value)
+		}
+		if limit < 0 {
+			addWarning(p.result, "unlimited redirects (--max-redirs -1) is not imported; "+
+				"Quark's configured redirect limit applies")
+		} else {
+			p.options.MaxRedirects = &limit
+		}
+	case optionInsecure:
+		p.options.SkipTLSVerify = true
+		upgradeSecurityTo(p.result)
+	case optionProxy:
+		proxy, proxyErr := domain.NormalizeProxyURL(value)
+		if proxyErr != nil {
+			return fmt.Errorf("curl: --proxy: %w", proxyErr)
+		}
+		p.options.Proxy = proxy
+		upgradeSecurityTo(p.result)
+	case optionMaxTime:
+		timeoutMS, timeErr := parseMaxTime(value)
+		if timeErr != nil {
+			return timeErr
+		}
+		p.options.TimeoutMS = timeoutMS
+	case optionIgnore:
+		addWarning(p.result, definition.warning)
+	default:
+		return p.applyBodyOption(definition.kind, value)
 	}
+	return nil
+}
 
-	if result.URL == "" {
-		return nil, errors.New("curl: no URL found in command")
+func (p *commandParser) applyBodyOption(kind optionKind, value string) error {
+	switch kind {
+	case optionData, optionDataRaw, optionDataBinary:
+		if len(p.fields) != 0 {
+			return errors.New("curl: multipart form and data options cannot be mixed")
+		}
+		if strings.HasPrefix(value, "@") && kind != optionDataRaw {
+			body, readErr := readBodyFile(strings.TrimPrefix(value, "@"))
+			if readErr != nil {
+				return readErr
+			}
+			value = body
+			markDangerous(p.result)
+		}
+		p.bodyMode = "data"
+		p.bodyParts = append(p.bodyParts, value)
+		upgradeSecurityTo(p.result)
+	case optionDataURLEncode:
+		if len(p.fields) != 0 {
+			return errors.New("curl: multipart form and data options cannot be mixed")
+		}
+		encoded, encodeErr := encodeData(value)
+		if encodeErr != nil {
+			return encodeErr
+		}
+		p.bodyMode = "data"
+		p.bodyParts = append(p.bodyParts, encoded)
+		upgradeSecurityTo(p.result)
+	case optionJSON:
+		if len(p.fields) != 0 || strings.HasPrefix(value, "@") {
+			return errors.New(
+				"curl: file-backed JSON and mixed multipart bodies are not imported",
+			)
+		}
+		p.bodyMode = "json"
+		p.bodyParts = append(p.bodyParts, value)
+		upgradeSecurityTo(p.result)
+	case optionForm, optionFormString:
+		if len(p.bodyParts) != 0 {
+			return errors.New("curl: multipart form and data options cannot be mixed")
+		}
+		field, fieldErr := parseFormField(value, kind == optionFormString)
+		if fieldErr != nil {
+			return fieldErr
+		}
+		p.fields = append(p.fields, field)
+		upgradeSecurityTo(p.result)
 	}
-	autoContentType := false
-	autoAccept := false
-	if len(fields) != 0 {
-		if useGet {
-			return nil, errors.New("curl: --get cannot be combined with multipart form data")
+	return nil
+}
+
+// finish builds the request from the collected options.
+func (p *commandParser) finish() error {
+	if p.result.URL == "" {
+		return errors.New("curl: no URL found in command")
+	}
+	if err := p.finishBody(); err != nil {
+		return err
+	}
+	p.finishMethodAndQuery()
+
+	if p.digest && p.userValue != "" {
+		applyDigestUser(p.result, p.userValue)
+	}
+	if p.hasCertOptions {
+		upgradeSecurityTo(p.result)
+		finalizeCertificate(&p.cert, p.result)
+		p.result.Certificate = &p.cert
+	}
+	p.result.Options = p.options
+	if err := validateRequest(p.result); err != nil {
+		return err
+	}
+	if p.result.BodyType == "" && p.result.Body != "" &&
+		isURLEncodedContentType(p.result.Headers.Get("Content-Type")) {
+		p.result.BodyType = domain.BodyTypeFormURLEncoded
+	}
+	return nil
+}
+
+// finishBody sets the body and the headers that curl derives from it.
+func (p *commandParser) finishBody() error {
+	if len(p.fields) != 0 {
+		if p.useGet {
+			return errors.New("curl: --get cannot be combined with multipart form data")
 		}
-		body, formErr := multipartBody(fields)
+		body, formErr := multipartBody(p.fields)
 		if formErr != nil {
-			return nil, formErr
+			return formErr
 		}
-		result.Body = body
-		result.BodyType = domain.BodyTypeMultipart
+		p.result.Body = body
+		p.result.BodyType = domain.BodyTypeMultipart
 	} else {
 		// A stored "@..." body is a file reference; curl sends it as literal text.
-		result.Body = domain.EscapeFileRef(strings.Join(bodyParts, "&"))
-		if result.Body != "" {
+		p.result.Body = domain.EscapeFileRef(strings.Join(p.bodyParts, "&"))
+		if p.result.Body != "" {
 			contentType := "application/x-www-form-urlencoded"
-			if bodyMode == "json" {
+			if p.bodyMode == "json" {
 				contentType = "application/json"
-				autoAccept = setDefaultHeader(
-					result.Headers,
-					suppressedHeaders,
+				p.autoAccept = setDefaultHeader(
+					p.result.Headers,
+					p.suppressedHeaders,
 					"Accept",
 					"application/json",
 				)
 			}
-			autoContentType = setDefaultHeader(
-				result.Headers,
-				suppressedHeaders,
+			p.autoContentType = setDefaultHeader(
+				p.result.Headers,
+				p.suppressedHeaders,
 				"Content-Type",
 				contentType,
 			)
 		}
 	}
 
-	if useGet {
-		if result.Body != "" {
-			queryParts = append(queryParts, result.Body)
-			result.Body = ""
-			if autoContentType {
-				result.Headers.Del("Content-Type")
-			}
-			if autoAccept {
-				result.Headers.Del("Accept")
-			}
-		}
-		if !explicitMethod {
-			result.Method = http.MethodGet
-		}
-	} else if result.Body != "" && !explicitMethod {
-		result.Method = http.MethodPost
-	}
-	if len(queryParts) != 0 {
-		result.URL = appendQuery(result.URL, strings.Join(queryParts, "&"))
-	}
+	return nil
+}
 
-	if digest && userValue != "" {
-		applyDigestUser(result, userValue)
+// finishMethodAndQuery moves the body to the query for --get and picks the
+// method when the command did not name one.
+func (p *commandParser) finishMethodAndQuery() {
+	if p.useGet {
+		if p.result.Body != "" {
+			p.queryParts = append(p.queryParts, p.result.Body)
+			p.result.Body = ""
+			if p.autoContentType {
+				p.result.Headers.Del("Content-Type")
+			}
+			if p.autoAccept {
+				p.result.Headers.Del("Accept")
+			}
+		}
+		if !p.explicitMethod {
+			p.result.Method = http.MethodGet
+		}
+	} else if p.result.Body != "" && !p.explicitMethod {
+		p.result.Method = http.MethodPost
 	}
-	if hasCertOptions {
-		upgradeSecurityTo(result)
-		finalizeCertificate(&cert, result)
-		result.Certificate = &cert
+	if len(p.queryParts) != 0 {
+		p.result.URL = appendQuery(p.result.URL, strings.Join(p.queryParts, "&"))
 	}
-	result.Options = options
-	if err := validateRequest(result); err != nil {
-		return nil, err
-	}
-	if result.BodyType == "" && result.Body != "" &&
-		isURLEncodedContentType(result.Headers.Get("Content-Type")) {
-		result.BodyType = domain.BodyTypeFormURLEncoded
-	}
-	return result, nil
 }
 
 // parseMaxTime converts curl's --max-time seconds (decimals allowed) to
@@ -621,8 +675,6 @@ func parseMaxTime(value string) (int, error) {
 	}
 	return max(1, int(math.Round(seconds*1000))), nil
 }
-
-func boolPtr(v bool) *bool { return &v }
 
 func isURLEncodedContentType(contentType string) bool {
 	mediaType, _, _ := strings.Cut(contentType, ";")
@@ -970,8 +1022,7 @@ func validateRequest(result *ImportResult) error {
 }
 
 func classifyHeader(key string, result *ImportResult) {
-	switch strings.ToLower(key) {
-	case "authorization", "cookie", "proxy-authorization", "x-api-key":
+	if domain.IsCredentialHeader(key) {
 		upgradeSecurityTo(result)
 	}
 }
