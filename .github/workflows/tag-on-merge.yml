@@ -47,8 +47,11 @@ jobs:
             PULLS=$(gh api "repos/$REPO/commits/$SHA/pulls")
             # merge_commit_sha is the pushed head for merge, squash and rebase
             # merges alike; any other associated PR merely contains this commit.
+            # A PR merged as part of a stack keeps the branch below it as its
+            # base, so accept it when the stack itself lands on this branch.
             PR=$(jq -c --arg sha "$SHA" --arg base "$BRANCH" '
-              [.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == $base)]
+              [.[] | select(.merged_at != null and .merge_commit_sha == $sha
+                and (.base.ref == $base or .stack.base.ref == $base))]
               | first // empty' <<<"$PULLS")
             [ -n "$PR" ] && break
             echo "No merged PR associated with $SHA yet (attempt $attempt); retrying..."
