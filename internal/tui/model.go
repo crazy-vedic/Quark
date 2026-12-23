@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"runtime"
 	"strings"
@@ -695,18 +696,14 @@ func (m Model) checkUpdatesCmd(ctx context.Context, cfg config.Config) tea.Cmd {
 		}
 
 		// Load saved state to check if we should skip this check
+		useCached := false
 		state, err := updates.LoadReleaseState(m.configDir)
 		if err == nil && !state.ShouldCheck() {
-			// Use cached latest version if available
-			if state.LatestVersion != "" {
-				return updateCheckMsg{available: false, latest: state.LatestVersion, err: nil}
+			useCached = true
+			if state.LatestVersion == "" {
+				return updateCheckMsg{}
 			}
-			return updateCheckMsg{available: false, latest: "", err: nil}
 		}
-
-		// Create a short timeout for update check (don't block startup)
-		checkCtx, cancel := context.WithTimeout(ctx, cfg.Updates.Timeout.Duration)
-		defer cancel()
 
 		// Detect installation channel
 		channel := updates.DetectChannel()
@@ -728,6 +725,21 @@ func (m Model) checkUpdatesCmd(ctx context.Context, cfg config.Config) tea.Cmd {
 		default:
 			return updateCheckMsg{available: false, latest: "", err: nil}
 		}
+
+		if useCached {
+			// No network check is due: compare with the version seen last time,
+			// so the notice stays until the user updates.
+			cmp, err := updates.CompareVersions(state.LatestVersion, m.version)
+			return updateCheckMsg{
+				available:      err == nil && cmp > 0,
+				latest:         state.LatestVersion,
+				upgradeCommand: source.UpgradeCommand(),
+			}
+		}
+
+		// Create a short timeout for update check (don't block startup)
+		checkCtx, cancel := context.WithTimeout(ctx, cfg.Updates.Timeout.Duration)
+		defer cancel()
 
 		// Check for updates
 		available, latest, err := source.IsUpdateAvailable(checkCtx, m.version)
@@ -1233,17 +1245,7 @@ func (r scheduledRunner) execute(
 	result := scheduledRunBackgroundResultMsg{}
 	for _, run := range runs {
 		name := scheduledRunName(ctx, r.reader, run)
-		req, err := r.reader.GetRequest(ctx, run.RequestID)
-		if err == nil {
-			err = req.CheckEnabled()
-		}
-		if err != nil {
-			if saveErr := markScheduledRunFailed(ctx, r.scheduler, run, err); saveErr != nil {
-				err = errors.Join(err, saveErr)
-			}
-			result.failed = append(result.failed, scheduledRunFailure{name: name, err: err})
-			continue
-		}
+		// Claim first: only the process that owns a run may change its status.
 		claimed, err := r.scheduler.ClaimScheduledRun(ctx, run.ID)
 		if err != nil {
 			result.failed = append(result.failed, scheduledRunFailure{name: name, err: err})
@@ -1255,17 +1257,7 @@ func (r scheduledRunner) execute(
 		}
 		run.Status = domain.ScheduledRunRunning
 		run.LastError = ""
-		execReq, err := interpolateScheduledRequest(
-			ctx,
-			r.envReader,
-			r.activeEnvStore,
-			r.activeEnv,
-			req,
-		)
-		var execResult *exec.ExecuteResult
-		if err == nil {
-			execResult, err = r.executor.Execute(ctx, execReq)
-		}
+		req, execResult, err := r.send(ctx, run.RequestID)
 		if err != nil {
 			if saveErr := markScheduledRunFailed(ctx, r.scheduler, run, err); saveErr != nil {
 				err = errors.Join(err, saveErr)
@@ -1287,6 +1279,39 @@ func (r scheduledRunner) execute(
 		})
 	}
 	return result
+}
+
+// send resolves and sends the request of a claimed run. An HTTP 5xx is an
+// error, as in `quark schedule run-due`.
+func (r scheduledRunner) send(
+	ctx context.Context,
+	requestID string,
+) (*domain.Request, *exec.ExecuteResult, error) {
+	req, err := r.reader.GetRequest(ctx, requestID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := req.CheckEnabled(); err != nil {
+		return nil, nil, err
+	}
+	execReq, err := interpolateScheduledRequest(
+		ctx,
+		r.envReader,
+		r.activeEnvStore,
+		r.activeEnv,
+		req,
+	)
+	if err != nil {
+		return nil, nil, err
+	}
+	result, err := r.executor.Execute(ctx, execReq)
+	if err != nil {
+		return nil, nil, err
+	}
+	if result != nil && result.StatusCode >= http.StatusInternalServerError {
+		return nil, nil, errors.Join(fmt.Errorf("HTTP %d", result.StatusCode), result.Cleanup())
+	}
+	return req, result, nil
 }
 
 func interpolateScheduledRequest(

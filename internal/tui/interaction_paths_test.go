@@ -630,7 +630,6 @@ func TestViewPaneStates(t *testing.T) {
 		require.NotEmpty(t, m.viewCollectionPromptModal())
 	}
 	m.prompt.mode = promptDeleteTiny
-	m.prompt.targetCollectionID = "c"
 	require.Contains(t, m.viewCollectionPromptModal(), "Delete Request")
 }
 

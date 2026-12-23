@@ -222,6 +222,33 @@ func TestScratchRequests_MoveRejectsUnknownCollection(t *testing.T) {
 	assert.Equal(t, `No collection named "Nope"`, m.StatusErr())
 }
 
+// A scratch request has no collection ID. Deleting it must still delete the
+// request, not look for a collection with the request's ID.
+func TestScratchRequests_Delete(t *testing.T) {
+	st := tuitest.SetupStore(t)
+	req := &domain.Request{Name: "loose", Method: "GET", URL: "https://example.com"}
+	tuitest.SeedRequests(t, st, "", req)
+
+	m := tuitest.NewModel(t, st, &tuitest.MockExecutor{})
+	m = callUpdate(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	m = callUpdate(t, m, tui.RequestsLoadedMsg("", []*domain.Request{req}))
+	m = m.WithActiveRequest(req).WithFocus(tui.RequestPane)
+
+	deleteKey := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("d")}
+	m = callUpdate(t, m, deleteKey)
+	require.Equal(t, tui.PromptDeleteTiny, m.PromptMode())
+	assert.Contains(t, m.View(), "Delete Request")
+	m, cmd := callUpdateWithCmd(t, m, deleteKey)
+	require.NotNil(t, cmd)
+	m = callUpdate(t, m, cmd())
+
+	list, err := st.ListRequests(context.Background(), "")
+	require.NoError(t, err)
+	assert.Empty(t, list, "the scratch request is deleted")
+	assert.Empty(t, m.StatusErr())
+	assert.Equal(t, tui.NormalMode, m.Mode(), "the prompt closes after the delete")
+}
+
 func TestScratchRequests_SendUsesGlobalOnly(t *testing.T) {
 	st := tuitest.SetupStore(t)
 	ctx := context.Background()
