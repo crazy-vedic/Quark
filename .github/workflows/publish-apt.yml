@@ -229,7 +229,8 @@ jobs:
           for attempt in $(seq 1 20); do
             sudo apt-get update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/quark.list \
               -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 >/dev/null
-            if apt-cache madison quark | grep -qF "| $VERSION |"; then break; fi
+            # madison right-aligns the version column, so match one leading space only.
+            if apt-cache madison quark | grep -qF " $VERSION |"; then break; fi
             if [ "$attempt" -eq 20 ]; then
               echo "::error::quark $VERSION never appeared in the apt repository"
               apt-cache madison quark || true
