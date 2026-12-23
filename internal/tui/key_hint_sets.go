@@ -26,6 +26,7 @@ const (
 	ctxResponse = "response"
 	ctxHeaders  = "headers"
 	ctxCookies  = "cookies"
+	ctxOptions  = "options"
 
 	hintAdd    = "add"
 	hintEdit   = "edit"
@@ -62,6 +63,7 @@ var modeHintContexts = map[modeID]string{
 	wsMode:                 "websocket",
 	overdueRunsMode:        "overdue",
 	collectionSettingsMode: "collection_settings",
+	openAPIImportMode:      "openapi",
 }
 
 // fieldHintContexts names the field editors. The status bar shows the name.
@@ -74,7 +76,7 @@ var fieldHintContexts = map[requestField]string{
 	pathField:     "path",
 	bodyFormField: "form",
 	authField:     "auth",
-	optionsField:  "options",
+	optionsField:  ctxOptions,
 	extractField:  "extract",
 	assertField:   "assert",
 	scriptField:   "script",
@@ -93,6 +95,9 @@ var (
 	pairDel  = hintItem{
 		Label: deleteToken, Actions: []string{"header_delete"}, When: Model.hasPairs,
 	}
+	pairToggle = hintItem{
+		Label: "toggle", Actions: []string{"param_toggle"}, When: Model.hasPairs,
+	}
 	pairMove = hintItem{
 		Label: hintMove, Actions: []string{"header_up", "header_down"}, When: Model.hasManyPairs,
 	}
@@ -105,6 +110,10 @@ var (
 	}
 
 	pairList = []hintItem{pairSave, escCancel, pairAdd, pairEdit, pairDel, pairMove}
+	// Only headers and query params can keep a disabled row.
+	pairToggleList = []hintItem{
+		pairSave, escCancel, pairToggle, pairAdd, pairEdit, pairDel, pairMove,
+	}
 	pairRow  = []hintItem{pairRowDone, escCancel, pairRowNext}
 	textLine = []hintItem{
 		{
@@ -144,6 +153,20 @@ var hintSets = map[string][]hintItem{
 		{Label: "jump", Actions: []string{keybindings.ActionJumpMode}, Rank: 1},
 		{Label: "import curl", Actions: []string{keybindings.ActionImportCurl}, Rank: 1},
 		{Label: "certs", Actions: []string{keybindings.ActionClientCerts}, Rank: 1},
+		{
+			Label:   "width",
+			Actions: []string{keybindings.ActionPaneNarrower, keybindings.ActionPaneWider},
+			Rank:    1, When: Model.canResizeWidth,
+		},
+		{
+			Label:   "height",
+			Actions: []string{keybindings.ActionPaneShorter, keybindings.ActionPaneTaller},
+			Rank:    1, When: Model.canResizeHeight,
+		},
+		{
+			Label: "reset sizes", Actions: []string{keybindings.ActionPaneReset}, Rank: 1,
+			When: Model.hasPaneSizes,
+		},
 	},
 	ctxSidebar: {
 		{
@@ -188,6 +211,7 @@ var hintSets = map[string][]hintItem{
 			Rank: 2, When: Model.hasSidebarCollection,
 		},
 		{Label: "import Postman", Actions: []string{keybindings.ActionImportPostman}, Rank: 2},
+		{Label: "import OpenAPI", Actions: []string{keybindings.ActionImportOpenAPI}, Rank: 2},
 	},
 	ctxRequest: {
 		{
@@ -197,7 +221,7 @@ var hintSets = map[string][]hintItem{
 		{Label: "url", Actions: []string{keybindings.ActionEditURL}},
 		{Label: "body", Actions: []string{keybindings.ActionEditBody}, When: Model.hasRequest},
 		{
-			Label:   "headers",
+			Label:   ctxHeaders,
 			Actions: []string{keybindings.ActionEditHeaders},
 			When:    Model.hasRequest,
 		},
@@ -220,7 +244,7 @@ var hintSets = map[string][]hintItem{
 			When:    Model.hasRequest,
 		},
 		{
-			Label:   "options",
+			Label:   ctxOptions,
 			Actions: []string{keybindings.ActionEditOptions},
 			When:    Model.hasRequest,
 		},
@@ -373,7 +397,18 @@ var hintSets = map[string][]hintItem{
 			When: func(m Model) bool { return !m.curlImport.replace },
 		},
 	},
-	"postman":  confirmHints("import", helpLabelCancel),
+	"postman": confirmHints("import", helpLabelCancel),
+	"openapi": confirmHints("import", helpLabelCancel),
+	"openapi.result": {
+		{
+			Label: helpLabelClose, Actions: []string{keybindings.ActionImportCancel},
+			Required: true,
+		},
+		{
+			Label: "scroll", Actions: []string{"help_up", "help_down"},
+			When: func(m Model) bool { return m.openAPIResultLayout().scrolls() },
+		},
+	},
 	"prompt":   confirmHints(helpLabelConfirm, helpLabelCancel),
 	"schedule": confirmHints(hintSave, helpLabelClose),
 	"prompt.delete": {
@@ -482,19 +517,16 @@ var hintSets = map[string][]hintItem{
 		{Label: "newline", Actions: []string{"body_newline"}},
 		{Label: "open in editor", Actions: []string{keybindings.ActionBodyExternalEditor}},
 	},
-	ctxHeaders:           pairList,
+	ctxHeaders:           pairToggleList,
 	ctxHeaders + ".edit": pairRow,
 	ctxCookies:           pairList,
 	ctxCookies + ".edit": pairRow,
 	"form":               pairList,
 	"form.edit":          pairRow,
-	"params": append(pairList[:2:2],
-		append([]hintItem{
-			{Label: "toggle", Actions: []string{"param_toggle"}, When: Model.hasPairs},
-		}, pairList[2:]...)...),
-	"params.edit": pairRow,
-	"path":        {pairSave, escCancel, pairEdit, pairMove},
-	"path.edit":   {pairRowDone, escCancel},
+	"params":             pairToggleList,
+	"params.edit":        pairRow,
+	"path":               {pairSave, escCancel, pairEdit, pairMove},
+	"path.edit":          {pairRowDone, escCancel},
 	"auth": {
 		{Label: hintSave, Actions: []string{"auth_save"}, Required: true},
 		escCancel,
@@ -509,7 +541,7 @@ var hintSets = map[string][]hintItem{
 		{Label: hintMove, Actions: []string{"auth_up", "auth_down"}, When: Model.hasAuthRows},
 	},
 	"auth.edit": {pairRowDone, escCancel},
-	"options": {
+	ctxOptions: {
 		{Label: hintSave, Actions: []string{"options_save"}, Required: true},
 		{Label: helpLabelCancel, Actions: []string{"options_cancel"}, Required: true},
 		{

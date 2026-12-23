@@ -111,7 +111,11 @@ func TestHintOrder_ModalStaysFrozenThroughItsSubStates(t *testing.T) {
 	assert.Equal(t, before, m.requestPaneHints(100))
 
 	m, _ = pressHints(t, m, "esc", "h")
-	assert.Contains(t, m.requestPaneHints(100), "[Enter] save  [Esc] cancel  [e] edit  [a] add")
+	assert.Contains(
+		t,
+		m.requestPaneHints(100),
+		"[Enter] save  [Esc] cancel  [e] edit  [t] toggle  [a] add",
+	)
 }
 
 func TestKeyUsage_SavesAtMostOncePerInterval(t *testing.T) {

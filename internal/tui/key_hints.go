@@ -96,6 +96,13 @@ func (m Model) hintSubState() string {
 		if m.postman.busy {
 			return "busy"
 		}
+	case openAPIImportMode:
+		switch {
+		case m.openAPI.busy:
+			return "busy"
+		case m.openAPI.done:
+			return "result"
+		}
 	case collectionPromptMode:
 		if m.prompt.mode == promptDeleteTiny {
 			return deleteToken

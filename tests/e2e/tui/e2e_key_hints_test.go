@@ -165,3 +165,22 @@ func TestE2E_KeyHints_ModalsShowOnlyUsableKeys(t *testing.T) {
 	curl := pressAll(t, m, "i")
 	assertViewContains(t, curl, "[Ctrl+S] parse  [Esc] cancel")
 }
+
+func TestE2E_KeyHints_ResizeToggleAndOpenAPI(t *testing.T) {
+	m := openHintsE2E(t, "", config.Default(""), 200, 40)
+	assertViewContains(t, m, "[</>] width")
+	assertViewNotContains(t, m, "] height") // the sidebar has full height here
+	m = pressAll(t, m, "2")
+	assertViewContains(t, m, "[-/+] height")
+	assertViewNotContains(t, m, "] reset sizes")
+	m = pressAll(t, m, "+")
+	assertViewContains(t, m, "[=] reset sizes")
+
+	headers := pressAll(t, m, "h")
+	assertViewContains(t, headers, "[t] toggle")
+	assert.Equal(t, 1, strings.Count(headers.View(), "] save"), "the hints are drawn once")
+	assertViewContains(t, pressAll(t, headers, "t"), "[ ] Accept")
+
+	openapi := pressAll(t, m, "1O")
+	assertViewContains(t, openapi, "[Enter] import  [Esc] cancel")
+}
