@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"github.com/crazy-vedic/quark/internal/domain"
 	"github.com/crazy-vedic/quark/internal/exec"
 	"github.com/crazy-vedic/quark/internal/store"
+	"github.com/crazy-vedic/quark/internal/updates"
 )
 
 // historyReader serves history entries without bodies from the list and with
@@ -238,6 +240,125 @@ func TestExecuteDueScheduledRuns_RefusesDisabledRequest(t *testing.T) {
 	run, err := st.GetScheduledRun(ctx, "run")
 	require.NoError(t, err)
 	assert.Equal(t, domain.ScheduledRunFailed, run.Status)
+}
+
+// resultExecutor answers every request with the same result.
+type resultExecutor struct{ result *exec.ExecuteResult }
+
+func (e resultExecutor) Execute(context.Context, *domain.Request) (*exec.ExecuteResult, error) {
+	return e.result, nil
+}
+
+// scheduledRunFixture stores one request and one run of it with the given status.
+func scheduledRunFixture(
+	t *testing.T,
+	disabled bool,
+	status string,
+) (*store.Store, *domain.ScheduledRun) {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.New(filepath.Join(t.TempDir(), "quark.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = st.Close() })
+	require.NoError(t, st.SaveRequest(ctx, &domain.Request{
+		ID: "req", Name: "ping", Method: http.MethodGet,
+		URL: "https://example.test/ping", Disabled: disabled,
+	}))
+	run := &domain.ScheduledRun{
+		ID: "run", RequestID: "req", Status: status,
+		RunAt: time.Date(2026, 6, 25, 15, 0, 0, 0, time.UTC),
+	}
+	require.NoError(t, st.SaveScheduledRun(ctx, run))
+	return st, run
+}
+
+// The in-app scheduler records an HTTP 5xx as a failed run, as run-due does.
+func TestScheduledRunner_ServerErrorIsAFailedRun(t *testing.T) {
+	ctx := context.Background()
+	st, run := scheduledRunFixture(t, false, domain.ScheduledRunPending)
+	runner := scheduledRunner{
+		scheduler: st, lister: st, reader: st, envReader: st,
+		executor: resultExecutor{&exec.ExecuteResult{StatusCode: 500, Status: "500 Oops"}},
+	}
+
+	msg := runner.execute(ctx, []*domain.ScheduledRun{run})
+
+	assert.Len(t, msg.failed, 1)
+	assert.Empty(t, msg.sent)
+	saved, err := st.GetScheduledRun(ctx, "run")
+	require.NoError(t, err)
+	assert.Equal(t, domain.ScheduledRunFailed, saved.Status)
+}
+
+// A run that another process claimed belongs to that process, even when this
+// one could not have sent it.
+func TestScheduledRunner_LeavesARunClaimedElsewhere(t *testing.T) {
+	ctx := context.Background()
+	st, stored := scheduledRunFixture(t, true, domain.ScheduledRunRunning)
+	listed := *stored
+	listed.Status = domain.ScheduledRunPending // as read before the other claim
+	runner := scheduledRunner{
+		scheduler: st, lister: st, reader: st, envReader: st, executor: resultExecutor{},
+	}
+
+	msg := runner.execute(ctx, []*domain.ScheduledRun{&listed})
+
+	assert.Empty(t, msg.failed)
+	saved, err := st.GetScheduledRun(ctx, "run")
+	require.NoError(t, err)
+	assert.Equal(t, domain.ScheduledRunRunning, saved.Status)
+}
+
+// A large response is streamed to a temp file. When its request is not open,
+// nothing shows the result, so the file must be removed.
+func TestScheduledRunResult_RemovesTempFileThatIsNotShown(t *testing.T) {
+	for name, active := range map[string]*domain.Request{
+		"no open request":      nil,
+		"another request open": {ID: "other"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "body")
+			require.NoError(t, os.WriteFile(path, []byte("big"), 0o600))
+			m := New(Deps{Config: config.Default(t.TempDir())})
+			m.activeRequest = active
+
+			m.applyScheduledRunBackgroundResult(scheduledRunBackgroundResultMsg{
+				sent: []scheduledRunSuccess{{
+					requestID: "req", result: &exec.ExecuteResult{TempPath: path},
+				}},
+			})
+
+			assert.NoFileExists(t, path)
+		})
+	}
+}
+
+// Between network checks the notice comes from the saved state, so it stays
+// visible until the user updates.
+func TestCheckUpdates_ShowsTheCachedNewerVersion(t *testing.T) {
+	for name, tc := range map[string]struct {
+		current string
+		shown   bool
+	}{
+		"older than cached": {current: "v1.0.0", shown: true},
+		"already updated":   {current: "v1.1.0", shown: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			state := updates.ReleaseState{}.WithSuccessfulCheck("v1.1.0", time.Hour)
+			require.NoError(t, updates.SaveReleaseState(dir, state))
+			cfg := config.Default(dir)
+			m := New(Deps{Config: cfg, ConfigDir: dir, Version: tc.current})
+
+			updated, _ := m.Update(m.checkUpdatesCmd(context.Background(), cfg)())
+
+			if tc.shown {
+				assert.Contains(t, asModel(t, updated).updateStatus, "v1.1.0")
+			} else {
+				assert.Empty(t, asModel(t, updated).updateStatus)
+			}
+		})
+	}
 }
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
