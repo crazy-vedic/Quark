@@ -59,7 +59,7 @@ func NewImportPostmanCmd(st ImportPostmanStore, logger *DebugLogger) *cobra.Comm
 		StringVarP(&collectionName, "collection-name", "n", "", "Override the imported collection name")
 	cmd.Flags().
 		BoolVar(&includeDisabled, "include-disabled", false,
-			"Import headers that are switched off in Postman as active headers (by default they are left out and listed as warnings)")
+			"Import headers that are switched off in Postman as active headers (by default they are imported switched off)")
 	cmd.Flags().
 		StringVar(&onDuplicate, "on-duplicate", "duplicate", "Action when collection name already exists: replace, duplicate, merge, skip")
 
