@@ -605,9 +605,11 @@ credentials.
 
 `quark test <collection>` runs every request in a collection, in order: the
 collection's own requests by sort order, then each child collection depth
-first. Extraction rules and assertions apply, so a login request can feed a
-token to the requests after it. A request fails when an assertion fails or when
-it gets no response. The command exits non-zero if any request fails.
+first. Disabled requests are skipped. Extraction rules, assertions, scripts and
+inherited collection auth and headers apply, so a login request can feed a token
+to the requests after it. A request fails when an assertion or script check
+fails or when it gets no response. The command exits non-zero if any request
+fails.
 
 ```
 quark test API                          # text report

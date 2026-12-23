@@ -297,16 +297,14 @@ func executeRun(
 	if writeErr != nil {
 		return fmt.Errorf("run: write event: %w", writeErr)
 	}
+	printScriptLogs(errOut, logs.Lines())
 	fmt.Fprintf(errOut, "Size:   %d bytes\nTime:   %v\n",
 		result.Size, result.Duration.Round(time.Millisecond))
-	if fail && result.StatusCode >= 400 {
-		return fmt.Errorf("run: HTTP %s", result.Status)
-	}
-	return nil
+	printOutcomes(errOut, result)
+	return outcomeError(result, fail)
 }
 
-// finishRun prints the result and, with --fail, turns an HTTP error status into
-// a command error so scripts and CI can detect it.
+// finishRun prints the result and returns its outcomeError.
 func finishRun(
 	cmd *cobra.Command,
 	req *domain.Request,
@@ -319,6 +317,12 @@ func finishRun(
 	if err := printRunOutput(cmd, req, result, verbose, out); err != nil {
 		return err
 	}
+	return outcomeError(result, fail)
+}
+
+// outcomeError turns a failed assertion or script check and, with --fail, an
+// HTTP error status into a command error so scripts and CI can detect it.
+func outcomeError(result *exec.ExecuteResult, fail bool) error {
 	if err := assertionsError(result.Assertions); err != nil {
 		return err
 	}

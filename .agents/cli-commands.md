@@ -92,7 +92,7 @@ Without an execution ID, lists the request's recorded runs newest first (ID, com
 quark test <collection> [--format text|junit|tap] [--bail]
 ```
 
-Runs every enabled request of a collection in order (own requests by sort order, then child collections depth first) through `runner.Run`, so extraction and assertions apply. Environments are re-read for each request. `--format junit` writes JUnit XML with one testsuite per collection; `tap` writes TAP version 13. `--bail` stops after the first failure. The command exits non-zero when any request fails. The request `enabled` flag is not consulted yet.
+Runs every enabled request of a collection in order (own requests by sort order, then child collections depth first) through `runner.Run`, so extraction, assertions, scripts and collection auth/header defaults apply; a failed assertion or script check fails the request. Environments are re-read for each request. `--format junit` writes JUnit XML with one testsuite per collection; `tap` writes TAP version 13. `--bail` stops after the first failure. The command exits non-zero when any request fails.
 
 ### `quark request export-curl`
 

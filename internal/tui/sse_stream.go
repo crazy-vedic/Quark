@@ -43,20 +43,23 @@ type streamBatchMsg struct {
 
 // executeRequest runs req and returns its result message. With a streaming
 // executor the request runs in a goroutine and the first batch of stream
-// items is returned; the handler keeps reading until the final item.
+// items is returned; the handler keeps reading until the final item. Either
+// way the final httpResponseMsg carries the console output of the scripts.
 func executeRequest(
 	ctx context.Context,
 	executor RequestExecutor,
 	req *domain.Request,
 	seq int,
 ) tea.Msg {
+	logs := exec.NewScriptLog()
+	ctx = exec.WithScriptLog(ctx, logs)
 	streamer, ok := executor.(StreamingRequestExecutor)
 	if !ok {
 		result, err := executor.Execute(ctx, req)
 		if err != nil {
 			return httpErrMsg{requestID: req.ID, err: err}
 		}
-		return httpResponseMsg{requestID: req.ID, result: result}
+		return httpResponseMsg{requestID: req.ID, result: result, logs: logs.Lines()}
 	}
 	// The handler drains the channel until it is closed, so sends never
 	// block for long; the buffer only smooths bursts.
@@ -71,7 +74,9 @@ func executeRequest(
 			ch <- streamItem{done: httpErrMsg{requestID: req.ID, err: err}}
 			return
 		}
-		ch <- streamItem{done: httpResponseMsg{requestID: req.ID, result: result}}
+		ch <- streamItem{done: httpResponseMsg{
+			requestID: req.ID, result: result, logs: logs.Lines(),
+		}}
 	}()
 	return waitStreamCmd(ch, seq, req.ID)()
 }

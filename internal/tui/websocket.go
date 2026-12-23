@@ -105,15 +105,7 @@ func dispatchRequest(
 		}
 		return wsOpenedMsg{ctx: ctx, requestID: req.ID, url: req.URL, session: session}
 	}
-	// The script log is private to this send, so a WebSocket session keeps the
-	// context its handshake is matched against.
-	logs := exec.NewScriptLog()
-	msg := executeRequest(exec.WithScriptLog(ctx, logs), executor, req, seq)
-	if resp, ok := msg.(httpResponseMsg); ok {
-		resp.logs = logs.Lines()
-		return resp
-	}
-	return msg
+	return executeRequest(ctx, executor, req, seq)
 }
 
 func waitWSCmd(session *exec.WSSession) tea.Cmd {
