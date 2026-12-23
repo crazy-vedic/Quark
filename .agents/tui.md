@@ -22,6 +22,7 @@ The interactive terminal UI is built with bubbletea (Elm architecture: Model / U
 | `test_api.go` | Test-only helpers exported for harness; behind the `quarktest` build tag so release builds omit it |
 | `mouse.go` | Normal-mode mouse hit-testing and handlers |
 | `layout.go` | Shared pane geometry for view + mouse |
+| `pane_resize.go` | User pane sizes: clamping, size keys, border drag, saving |
 | `overflow_debug.go` | Visual overflow detection + `--debug` logging |
 
 ## Mouse Support
@@ -32,6 +33,7 @@ Enabled via `tea.WithMouseCellMotion()` in `launchTUI`. Mouse is active only in
 | Area | Mouse behavior |
 |---|---|
 | Sidebar | Click select/expand; wheel scroll |
+| Border between panes | Drag to resize; a click without moving focuses the pane |
 | Request pane | Method badge, URL, send, editors, body wheel |
 | Response pane | Tab bar clicks (Body/Headers/Raw); wheel cycles execution history; history popup row clicks when viewing older runs |
 
@@ -198,6 +200,15 @@ Layout notes: density tiers auto-select from terminal size (or `--dim`):
 - **narrow**: vertical stack of sidebar → request → response
 - **tiny**: single focused pane (`1`/`2`/`3` switch); status shows `[tiny]`
 - **absurd** (&lt;24×8): “Terminal too small” screen
+
+User pane sizes (`Model.panes.sizes`, `[ui]` in config.toml) are applied in
+`currentLayout` by `applyPaneSizes`. It clamps to minimum sizes on every call and
+never stores the clamped value, so growing the terminal restores the preference.
+Always read geometry from `currentLayout`, not `layoutFor`. A border drag
+(`Model.panes.drag`) owns all mouse events until it ends: on release, a key, a
+terminal resize, a new press, motion without the button, or when a modal is
+open. config.toml is written when a drag ends or `paneSaveDelay` after the last
+size key; `FlushPaneSizes` covers quitting before that.
 
 `truncate` uses display columns (`lipgloss.Width`), not byte length. Force a tier
 with `quark --dim wide|narrow|tiny|absurd` (ignores size for mode selection).
