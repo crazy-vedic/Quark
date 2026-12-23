@@ -1,11 +1,14 @@
 package tui
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -99,4 +102,52 @@ func TestSuggestedBodyFileName(t *testing.T) {
 	assert.Equal(t, "Get-user-1.txt", name(""))
 	m.activeRequest = &domain.Request{Name: "///"}
 	assert.Equal(t, "response.html", name("text/html"))
+}
+
+// expiredViewerModel has the viewer open on a large response whose temp file a
+// newer response has already given up, so that only the viewer keeps it.
+func expiredViewerModel(t *testing.T, body []byte) (m Model, temp string) {
+	t.Helper()
+	temp = filepath.Join(t.TempDir(), "temp")
+	require.NoError(t, os.WriteFile(temp, body, 0o600))
+	m = saveModel(t, &exec.ExecuteResult{TempPath: temp}).openViewerForResponse()
+	m, _ = sendMsg(t, m, httpResponseMsg{result: &exec.ExecuteResult{Body: []byte("next")}})
+	require.Equal(t, viewerMode, m.mode)
+	require.FileExists(t, temp)
+	return m, temp
+}
+
+func TestSaveStartedOnExpiredTempFileSurvivesClosingViewer(t *testing.T) {
+	want := bytes.Repeat([]byte("large\x00"), 10_000)
+	m, temp := expiredViewerModel(t, want)
+	path := filepath.Join(t.TempDir(), "out.bin")
+	m = typeSavePath(t, m, path)
+	m, save := sendKey(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	require.NotNil(t, save)
+	require.Equal(t, viewerMode, m.mode)
+	m, _ = sendKey(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	require.Equal(t, normalMode, m.mode)
+
+	sendMsg(t, m, save())
+	got, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.True(t, bytes.Equal(want, got), "saved %d of %d bytes", len(got), len(want))
+	assert.NoFileExists(t, temp)
+}
+
+func TestPagerStartedOnExpiredTempFileSurvivesClosingViewer(t *testing.T) {
+	want := strings.Repeat("large body\n", 10_000)
+	m, temp := expiredViewerModel(t, []byte(want))
+	command, seen, _ := fakePager(t)
+	m.cfg.UI.Pager = command
+	m, prepare := sendKey(t, m.WithSyncExecProcess(), runeKey('o'))
+	require.NotNil(t, prepare)
+	m, _ = sendKey(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	require.Equal(t, normalMode, m.mode)
+
+	m, run := sendMsg(t, m, prepare())
+	assert.NoFileExists(t, temp)
+	require.NotNil(t, run, m.statusErr)
+	sendMsg(t, m, run())
+	assert.Equal(t, want, readFile(t, seen))
 }

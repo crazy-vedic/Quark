@@ -13,11 +13,11 @@ var tempHolds = struct {
 	expired map[string]bool // cleaned up while held; removed on last release
 }{readers: map[string]int{}, expired: map[string]bool{}}
 
-// HoldTempFile keeps the result's temp file on disk until release is called,
-// even if Cleanup runs first. release may be called more than once. For a
-// result without a temp file it does nothing.
-func (r *ExecuteResult) HoldTempFile() (release func()) {
-	path := r.TempPath
+// HoldTempFile keeps the temp file of a result on disk until release is called,
+// even if Cleanup runs first. It takes the path, not the result, because
+// Cleanup clears TempPath while another hold may still keep the file. release
+// may be called more than once. For an empty path it does nothing.
+func HoldTempFile(path string) (release func()) {
 	if path == "" {
 		return func() {}
 	}

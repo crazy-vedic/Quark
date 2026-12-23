@@ -38,7 +38,7 @@ Do not add features that log or transmit credentials. Do not weaken directory pe
 
 Large HTTP response bodies stream to `/tmp/quark_*` temp files for in-process
 display/memory offload. Must call `ExecuteResult.Cleanup()` when finished rendering.
-TUI cleans up on new response (BUG-007); `HoldTempFile()` delays that while a reader needs
+TUI cleans up on new response (BUG-007); `exec.HoldTempFile(path)` delays that while a reader needs
 the file. Orphan temp files after crashes are harmless.
 
 **SQLite persistence is independent of temp files.** For saved requests (`req.ID != ""`),

@@ -131,7 +131,7 @@ caches are invalidated while preserving scroll position on theme changes.
    `ExecuteResult.Timing.Compact()` (DNS/connect/TLS/TTFB/download) only when
    it fits the pane's inner width, so it never wraps and steals a body row.
 5. Old temp file cleaned up on new response (BUG-007). A reader that outlives the
-   response (open viewer, running save) takes `ExecuteResult.HoldTempFile()`, and
+   response (open viewer, running save) takes `exec.HoldTempFile(path)`, and
    `Cleanup` then deletes the file on the last release
 
 `Model.shownResponseBody()` (`response_body.go`) returns the received bytes of the run on

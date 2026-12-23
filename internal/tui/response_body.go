@@ -9,6 +9,8 @@ import (
 	"os"
 	"strings"
 	"unicode"
+
+	"github.com/crazy-vedic/quark/internal/exec"
 )
 
 // responseBody is one response body as it was received, for saving it or
@@ -19,7 +21,6 @@ type responseBody struct {
 	stored      int64  // bytes available here
 	full        int64  // bytes the server sent
 	contentType string
-	hold        func() (release func())
 }
 
 // truncated reports that only a prefix of the received body is available.
@@ -35,10 +36,10 @@ func (b *responseBody) open() (io.ReadCloser, error) {
 
 // acquire keeps the body readable until release is called.
 func (b *responseBody) acquire() (release func()) {
-	if b == nil || b.hold == nil {
+	if b == nil {
 		return func() {}
 	}
-	return b.hold()
+	return exec.HoldTempFile(b.path)
 }
 
 // shownResponseBody returns the body of the run the response pane shows. The
@@ -75,7 +76,6 @@ func (m Model) shownResponseBody() (*responseBody, error) {
 		data:        result.Body,
 		path:        result.TempPath,
 		contentType: http.Header(result.Headers).Get(headerContentType),
-		hold:        result.HoldTempFile,
 	}
 	if body.path != "" {
 		info, err := os.Stat(body.path)
