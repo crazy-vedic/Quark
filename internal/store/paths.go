@@ -52,6 +52,11 @@ func (s *Store) ResolveRequestPath(ctx context.Context, reference string) (*doma
 		if err != nil {
 			return nil, err
 		}
+		if r.CollectionID == "" {
+			// Scratch requests have no collection path, so they cannot be named
+			// on the command line.
+			continue
+		}
 		p, ok := pathCache[r.CollectionID]
 		if !ok {
 			return nil, fmt.Errorf("store: request collection %q: %w", r.CollectionID, ErrNotFound)

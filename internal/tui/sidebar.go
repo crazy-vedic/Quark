@@ -137,7 +137,41 @@ func (s sidebarState) buildRows() ([]sidebarRow, int) {
 			appendCollection(colIdx, 0, make(map[int]bool))
 		}
 	}
+
+	// The scratch section lists requests that belong to no collection. It sits
+	// after the tree, at the index just past the last collection, and its
+	// requests are cached under the empty collection ID.
+	scratchIdx := len(s.collections)
+	rows = append(rows, sidebarRow{kind: sidebarCollectionRow, colIndex: scratchIdx, reqIndex: -1})
+	if s.colCursor == scratchIdx && s.reqCursor == -1 {
+		selectedRow = len(rows) - 1
+	}
+	if s.expanded[""] {
+		for reqIdx := range s.collectionRequests[""] {
+			rows = append(rows, sidebarRow{
+				kind:     sidebarRequestRow,
+				colIndex: scratchIdx,
+				reqIndex: reqIdx,
+				depth:    1,
+			})
+			if s.colCursor == scratchIdx && s.reqCursor == reqIdx {
+				selectedRow = len(rows) - 1
+			}
+		}
+	}
 	return rows, selectedRow
+}
+
+// scratchSectionName labels the sidebar section of scratch requests.
+const scratchSectionName = "Scratch"
+
+// collection returns the ID and display name behind a sidebar collection row.
+// The scratch section, at index len(s.collections), has the empty ID.
+func (s sidebarState) collection(colIndex int) (id, name string) {
+	if colIndex >= 0 && colIndex < len(s.collections) && s.collections[colIndex] != nil {
+		return s.collections[colIndex].ID, s.collections[colIndex].Name
+	}
+	return "", scratchSectionName
 }
 
 // collapseSubtree closes a collection and all of its descendants.
@@ -174,8 +208,9 @@ func (s sidebarState) selectRow(row sidebarRow) sidebarState {
 	if row.kind == sidebarRequestRow {
 		s.reqCursor = row.reqIndex
 	}
-	if row.colIndex >= 0 && row.colIndex < len(s.collections) {
-		s.requests = s.collectionRequests[s.collections[row.colIndex].ID]
+	if row.colIndex >= 0 && row.colIndex <= len(s.collections) {
+		colID, _ := s.collection(row.colIndex)
+		s.requests = s.collectionRequests[colID]
 	}
 	return s
 }

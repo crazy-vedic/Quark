@@ -26,6 +26,7 @@ const (
 	ActionEditCookies        = "edit_cookies"
 	ActionClearCookies       = "clear_cookies"
 	ActionDeleteRequest      = "delete_request"
+	ActionMoveRequest        = "move_request"
 	ActionDuplicateRequest   = "duplicate_request"
 	ActionScheduleRun        = "schedule_run"
 	ActionToggleRequest      = "toggle_request"

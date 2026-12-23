@@ -42,6 +42,7 @@ type Keybindings struct {
 	EditParams       string `toml:"edit_params"`
 	EditPath         string `toml:"edit_path"`
 	RequestDelete    string `toml:"request_delete"`
+	MoveRequest      string `toml:"move_request"`
 	DuplicateRequest string `toml:"duplicate_request"`
 	ExportCurl       string `toml:"export_curl"`
 	EditAuth         string `toml:"edit_auth"`
@@ -283,6 +284,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.SidebarImportPostman:      ActionImportPostman,
 		binds.SidebarCollectionSettings: ActionSidebarCollectionSettings,
 		binds.RequestDelete:             ActionDeleteRequest,
+		binds.MoveRequest:               ActionMoveRequest,
 		binds.DuplicateRequest:          ActionDuplicateRequest,
 		binds.ToggleRequest:             ActionToggleRequest,
 	}
@@ -306,6 +308,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.EditParams:       ActionEditParams,
 		binds.EditPath:         ActionEditPath,
 		binds.RequestDelete:    ActionDeleteRequest,
+		binds.MoveRequest:      ActionMoveRequest,
 		binds.ExportCurl:       ActionExportCurl,
 		binds.EditAuth:         ActionEditAuth,
 		binds.EditExtract:      ActionEditExtract,
@@ -679,6 +682,7 @@ func Validate(binds Keybindings) map[string][]string {
 			{binds.BodyTypeNext, ActionBodyTypeNext},
 			{binds.EditParams, ActionEditParams}, {binds.EditPath, ActionEditPath},
 			{binds.RequestDelete, ActionDeleteRequest},
+			{binds.MoveRequest, ActionMoveRequest},
 			{binds.EditAuth, ActionEditAuth}, {binds.ScheduleRun, ActionScheduleRun},
 			{binds.EditExtract, ActionEditExtract}, {binds.EditAssert, ActionEditAssert},
 			{binds.EditScripts, ActionEditScripts}, {binds.EditOptions, ActionEditOptions},

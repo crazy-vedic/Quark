@@ -318,3 +318,13 @@ func (m Model) duplicateRequest(src *domain.Request) (Model, tea.Cmd) {
 	return m.status("success", fmt.Sprintf("Duplicated as %q", copied.Name)),
 		saveRequestCmd(m.ctx, m.writer, m.reader, &saved)
 }
+
+// collectionNamed returns the collection with exactly this name, or nil.
+func (m Model) collectionNamed(name string) *domain.Collection {
+	for _, col := range m.sidebar.collections {
+		if col != nil && col.Name == name {
+			return col
+		}
+	}
+	return nil
+}

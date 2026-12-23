@@ -108,7 +108,7 @@ func (t *Transaction) SaveRequest(ctx context.Context, req *domain.Request) erro
 		   options=excluded.options,
 		   updated_at=CURRENT_TIMESTAMP`,
 		req.ID,
-		req.CollectionID,
+		collectionArg(req.CollectionID),
 		req.Name,
 		req.Method,
 		req.URL,

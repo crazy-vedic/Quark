@@ -276,6 +276,13 @@ ALTER TABLE collections ADD COLUMN headers TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE requests ADD COLUMN options TEXT NOT NULL DEFAULT '{}';
 `,
 	},
+	{
+		// A request with no collection is a scratch request. Its collection_id
+		// is NULL, the same way Global environments have no collection. The
+		// table is rebuilt because SQLite cannot drop NOT NULL in place.
+		version: 20,
+		name:    "scratch_requests",
+	},
 }
 
 // migrate runs all pending migrations in order.
@@ -395,6 +402,9 @@ func (s *Store) applyMigration(m migration) error {
 	}
 	if m.version == 10 {
 		return s.applyDropRequestMethodCheckMigration(m)
+	}
+	if m.version == 20 {
+		return s.applyScratchRequestsMigration(m)
 	}
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -794,6 +804,78 @@ func (s *Store) ensureEnvSetup(ctx context.Context) error {
 	}
 	if err := s.initDefaultEnvironments(ctx); err != nil {
 		return err
+	}
+	return nil
+}
+
+// applyScratchRequestsMigration rebuilds requests so collection_id may be NULL.
+// Every existing row keeps its ID, so executions and scheduled runs that refer
+// to it still match. Foreign keys are off during the rebuild, so dropping the
+// old table does not cascade into those child tables. The column list is the
+// table as migrations 1 to 19 leave it; a later column needs its own migration.
+func (s *Store) applyScratchRequestsMigration(m migration) (err error) {
+	if _, err := s.db.Exec(`PRAGMA foreign_keys = OFF`); err != nil {
+		return fmt.Errorf("disable foreign keys: %w", err)
+	}
+	defer func() {
+		if _, fkErr := s.db.Exec(`PRAGMA foreign_keys = ON`); fkErr != nil && err == nil {
+			err = fmt.Errorf("enable foreign keys: %w", fkErr)
+		}
+	}()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	const columns = `id, collection_id, name, method, url, headers, body, sort_order,
+    enabled, created_at, updated_at, auth_type, auth_config, params, extractions,
+    assertions, pre_script, post_script, body_type, options`
+	statements := []string{
+		`CREATE TABLE requests_new (
+    id            TEXT PRIMARY KEY,
+    collection_id TEXT REFERENCES collections(id) ON DELETE CASCADE,
+    name          TEXT NOT NULL,
+    method        TEXT NOT NULL,
+    url           TEXT NOT NULL,
+    headers       TEXT DEFAULT '{}',
+    body          TEXT,
+    sort_order    INTEGER DEFAULT 0,
+    enabled       BOOLEAN DEFAULT 1,
+    created_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
+    auth_type     TEXT NOT NULL DEFAULT '',
+    auth_config   TEXT NOT NULL DEFAULT '{}',
+    params        TEXT NOT NULL DEFAULT '{}',
+    extractions   TEXT NOT NULL DEFAULT '[]',
+    assertions    TEXT NOT NULL DEFAULT '[]',
+    pre_script    TEXT NOT NULL DEFAULT '',
+    post_script   TEXT NOT NULL DEFAULT '',
+    body_type     TEXT NOT NULL DEFAULT 'raw',
+    options       TEXT NOT NULL DEFAULT '{}',
+    UNIQUE(collection_id, name)
+)`,
+		`INSERT INTO requests_new (` + columns + `) SELECT ` + columns + ` FROM requests`,
+		`DROP TABLE requests`,
+		`ALTER TABLE requests_new RENAME TO requests`,
+		`CREATE INDEX IF NOT EXISTS idx_requests_collection ON requests(collection_id, sort_order)`,
+		// NULL never equals NULL in UNIQUE(collection_id, name), so scratch names
+		// need their own index.
+		`CREATE UNIQUE INDEX idx_requests_scratch_name ON requests(name) WHERE collection_id IS NULL`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(stmt); err != nil {
+			return fmt.Errorf("rebuild requests: %w", err)
+		}
+	}
+	if _, err := tx.Exec(
+		`INSERT INTO schema_versions (version) VALUES (?)`,
+		m.version,
+	); err != nil {
+		return fmt.Errorf("record version: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit: %w", err)
 	}
 	return nil
 }

@@ -183,6 +183,8 @@ blank lines and key order are kept.
 - **Local SQLite** — `~/.quark/quark.db`, WAL mode, no network
 - **Collections & requests** — Organise and sort; press `T` on a request to enable or disable it. A disabled request stays in its collection, shows dimmed as `(off)` in the sidebar, and is refused by `quark run` and scheduled runs. Press `c` on a request to duplicate it as "<name> copy" (then "<name> copy 2", ...), keeping its method, URL, headers, auth and body
 - **OAuth 2.0** — Client credentials, and authorization code with PKCE (browser sign-in on a loopback redirect). Access tokens are cached in memory and refreshed when a refresh token is available; they are not saved to disk
+- **Collections & requests** — Organise, sort, enable/disable
+- **Scratch requests** — A request outside any collection. Select the Scratch section at the bottom of the sidebar (or run "New request outside any collection" from the command palette) and press `a` to add one. A scratch request sends with the Global environment only. Press `v` on a request to move it into a collection by name, or leave the name blank to take it out of one. `quark run` cannot address scratch requests, because they have no collection path
 - **Import** — cURL and Postman Collection v2.1 from the CLI or TUI
 - **WebSocket** — `ws://` and `wss://` requests open a session in the TUI: message log, send a text message, close. Headers and client certificates apply to the handshake
 - **Response preview** — Syntax-highlighted JSON, streaming for large bodies and `text/event-stream` (Server-Sent Events) shown event by event; press `|` in the response viewer to filter a JSON body with a jq expression (e.g. `.items[].id`) and see the result as you type

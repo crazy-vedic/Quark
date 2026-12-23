@@ -70,6 +70,7 @@ var helpActionLabels = map[string]string{
 	keybindings.ActionEditCookies:        "edit cookies",
 	keybindings.ActionClearCookies:       "clear session cookies",
 	keybindings.ActionScheduleRun:        "schedule request",
+	keybindings.ActionMoveRequest:        "move to collection",
 	keybindings.ActionDuplicateRequest:   "duplicate request",
 	keybindings.ActionToggleRequest:      "enable/disable request",
 	keybindings.ActionExportCurl:         "copy as curl",
@@ -351,7 +352,7 @@ func (m Model) viewSidebar(w, h int) string {
 		row := rows[i]
 		switch row.kind {
 		case sidebarCollectionRow:
-			col := m.sidebar.collections[row.colIndex]
+			colID, colName := m.sidebar.collection(row.colIndex)
 			indent := strings.Repeat("  ", row.depth)
 			branch := ""
 			if row.depth > 0 {
@@ -362,13 +363,13 @@ func (m Model) viewSidebar(w, h int) string {
 				m.focus == sidebarPane {
 				cursor = indent + "▸ "
 			}
-			expanded := m.sidebar.expanded[col.ID]
+			expanded := m.sidebar.expanded[colID]
 			icon := "▶ "
 			if expanded {
 				icon = "▼ "
 			}
 			innerW := max(1, w-2)
-			name := truncate(col.Name, innerW-4)
+			name := truncate(colName, innerW-4)
 			line := cursor + branch + icon + name
 			if row.colIndex == m.sidebar.colCursor && m.sidebar.reqCursor == -1 {
 				line = lipgloss.NewStyle().Foreground(m.styles.accent).Bold(true).Render(line)
@@ -378,8 +379,8 @@ func (m Model) viewSidebar(w, h int) string {
 			sb.WriteString(line)
 			sb.WriteString("\n")
 		case sidebarRequestRow:
-			col := m.sidebar.collections[row.colIndex]
-			req := m.sidebar.collectionRequests[col.ID][row.reqIndex]
+			colID, _ := m.sidebar.collection(row.colIndex)
+			req := m.sidebar.collectionRequests[colID][row.reqIndex]
 			isSelected := row.colIndex == m.sidebar.colCursor && row.reqIndex == m.sidebar.reqCursor
 			cursor := strings.Repeat("  ", row.depth) + "  "
 			if isSelected {
@@ -3051,6 +3052,9 @@ func (m Model) viewCollectionPromptModal() string {
 	case promptAddRequest:
 		title = "New Request"
 		hint = "Enter name"
+	case promptMoveRequest:
+		title = "Move Request"
+		hint = "Collection name, blank for none"
 	case promptAddEnv:
 		title = "New Environment"
 		hint = "Enter name"

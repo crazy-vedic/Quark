@@ -78,7 +78,7 @@ func newStreamingModel(t *testing.T, timeout time.Duration, handler http.Handler
 	m = callUpdate(t, m, tui.RequestsLoadedMsg(col.ID, []*domain.Request{req}))
 
 	// Select the request from the sidebar and move focus to its pane.
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+	// Loading the collection selects its first request, so Enter opens it.
 	var cmd tea.Cmd
 	m, cmd = callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 	if msg := runCmd(t, cmd); msg != nil {

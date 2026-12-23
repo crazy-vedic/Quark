@@ -313,6 +313,18 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case requestMovedMsg:
+		m.sidebar.collectionRequests[msg.from] = msg.fromRequests
+		m.sidebar.collectionRequests[msg.to] = msg.toRequests
+		if active := m.activeCollectionID(); active == msg.from || active == msg.to {
+			m.sidebar.requests = m.sidebar.collectionRequests[active]
+		}
+		m.sidebar.reqCursor = -1
+		if m.activeRequest != nil && m.activeRequest.ID == msg.requestID {
+			m.activeRequest.CollectionID = msg.to
+		}
+		return m.status("success", fmt.Sprintf("Moved %q to %s", msg.name, msg.toLabel)), nil
+
 	case requestsLoadedMsg:
 		m.sidebar.collectionRequests[msg.collectionID] = msg.requests
 		var historyCmd tea.Cmd
@@ -897,7 +909,8 @@ func (m Model) handleSidebarAction(action string) (tea.Model, tea.Cmd) {
 	switch action {
 	case keybindings.ActionDeleteRequest,
 		keybindings.ActionDuplicateRequest,
-		keybindings.ActionToggleRequest:
+		keybindings.ActionToggleRequest,
+		keybindings.ActionMoveRequest:
 		return m.handleRequestAction(action)
 	case "cursor_down":
 		return m.sidebarDown()
@@ -940,6 +953,12 @@ func (m Model) handleSidebarAction(action string) (tea.Model, tea.Cmd) {
 	case "add":
 		return m.enterCollectionPrompt(promptAdd, "")
 	case "add_request":
+		if len(m.sidebar.collections) > 0 && m.sidebar.colCursor == len(m.sidebar.collections) {
+			// The scratch section: the new request belongs to no collection.
+			// With no collections at all, 'a' keeps asking for a collection.
+			m.sidebar.expanded[""] = true
+			return m.enterCollectionPrompt(promptAddRequest, "")
+		}
 		colID := m.activeCollectionID()
 		if colID == "" {
 			return m.status("error", "Select a collection first"), nil
@@ -974,23 +993,7 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 	}
 	switch action {
 	case keybindings.ActionDeleteRequest:
-		var req *domain.Request
-		if m.focus == sidebarPane && m.sidebar.reqCursor >= 0 {
-			colID := m.activeCollectionID()
-			if requests := m.sidebar.collectionRequests[colID]; m.sidebar.reqCursor < len(
-				requests,
-			) {
-				req = requests[m.sidebar.reqCursor]
-			}
-		} else {
-			req = m.activePaneRequest()
-		}
-		if req == nil || req.ID == "" {
-			return m.status("error", "Select a request first"), nil
-		}
-		m, cmd := m.enterCollectionPrompt(promptDeleteTiny, req.ID)
-		m.promptTargetCollectionID = req.CollectionID
-		return m, cmd
+		return m.promptDeleteRequest()
 	case keybindings.ActionDuplicateRequest:
 		req := m.selectedStoredRequest()
 		if req == nil || req.ID == "" {
@@ -999,6 +1002,12 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 		return m.duplicateRequest(req)
 	case keybindings.ActionToggleRequest:
 		return m.toggleRequestEnabled()
+	case keybindings.ActionMoveRequest:
+		req := m.selectedStoredRequest()
+		if req == nil || req.ID == "" {
+			return m.status("error", "Select a saved request first"), nil
+		}
+		return m.enterCollectionPrompt(promptMoveRequest, req.ID)
 	case keybindings.ActionEditURL:
 		return m.beginURLEdit()
 	case keybindings.ActionMethodNext:
@@ -1061,6 +1070,27 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 		return m.beginOptionsEdit(), nil
 	}
 	return m, nil
+}
+
+// promptDeleteRequest asks to confirm deleting the selected request.
+func (m Model) promptDeleteRequest() (tea.Model, tea.Cmd) {
+	var req *domain.Request
+	if m.focus == sidebarPane && m.sidebar.reqCursor >= 0 {
+		colID := m.activeCollectionID()
+		if requests := m.sidebar.collectionRequests[colID]; m.sidebar.reqCursor < len(
+			requests,
+		) {
+			req = requests[m.sidebar.reqCursor]
+		}
+	} else {
+		req = m.activePaneRequest()
+	}
+	if req == nil || req.ID == "" {
+		return m.status("error", "Select a request first"), nil
+	}
+	m, cmd := m.enterCollectionPrompt(promptDeleteTiny, req.ID)
+	m.promptTargetCollectionID = req.CollectionID
+	return m, cmd
 }
 
 // handleResponseAction routes resolver actions for the response pane.
@@ -1628,6 +1658,8 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Type an HTTP method", Action: keybindings.ActionEditMethod},
 	{Title: "Delete selected request", Action: keybindings.ActionDeleteRequest},
 	{Title: "Duplicate selected request", Action: keybindings.ActionDuplicateRequest},
+	{Title: "Move request to collection", Action: keybindings.ActionMoveRequest},
+	{Title: "New request outside any collection", Action: actionScratchAdd},
 	{Title: "Schedule request", Action: keybindings.ActionScheduleRun},
 	{Title: "Enable or disable request", Action: keybindings.ActionToggleRequest},
 	{Title: "Copy request as curl", Action: keybindings.ActionExportCurl},
@@ -1761,9 +1793,17 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 	case "add", "add_request", actionRename, deleteToken:
 		m.focus = sidebarPane
 		return m.dispatchNormalAction(action)
-	case keybindings.ActionDeleteRequest, keybindings.ActionDuplicateRequest:
+	case keybindings.ActionDeleteRequest,
+		keybindings.ActionDuplicateRequest,
+		keybindings.ActionMoveRequest:
 		m.focus = requestPane
 		return m.dispatchNormalAction(action)
+	case actionScratchAdd:
+		m.focus = sidebarPane
+		m.sidebar.colCursor = len(m.sidebar.collections)
+		m.sidebar.reqCursor = -1
+		m.sidebar.expanded[""] = true
+		return m.enterCollectionPrompt(promptAddRequest, "")
 	}
 	return m, nil
 }
@@ -2826,6 +2866,8 @@ func (m Model) enterCollectionPrompt(pt promptType, targetID string) (Model, tea
 		m.promptInput.Placeholder = "Collection name"
 	case promptAddRequest:
 		m.promptInput.Placeholder = "Request name"
+	case promptMoveRequest:
+		m.promptInput.Placeholder = "Collection name, blank for none"
 	case promptRename:
 		m.promptInput.Placeholder = "New name"
 	case promptDeleteConfirm:
@@ -2857,7 +2899,7 @@ func wrapPromptSuccess(cmd tea.Cmd) tea.Cmd {
 		}
 		msg := cmd()
 		switch msg.(type) {
-		case collectionSavedMsg, envCreatedMsg, requestsLoadedMsg:
+		case collectionSavedMsg, envCreatedMsg, requestsLoadedMsg, requestMovedMsg:
 			return promptCompletedMsg{inner: msg}
 		default:
 			return msg
@@ -2968,6 +3010,24 @@ func (m Model) handleCollectionPromptKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					m.promptTargetID,
 					m.promptTargetCollectionID,
 					m.reader,
+				))
+
+			case promptMoveRequest:
+				targetID, targetLabel := "", "no collection"
+				if val != "" {
+					col := m.collectionNamed(val)
+					if col == nil {
+						m = m.status("error", fmt.Sprintf("No collection named %q", val))
+						return m, nil
+					}
+					targetID, targetLabel = col.ID, fmt.Sprintf("%q", col.Name)
+				}
+				if m.writer == nil {
+					m = m.status("error", "Request writer not available")
+					return m, nil
+				}
+				return m, wrapPromptSuccess(moveRequestCmd(
+					m.ctx, m.writer, m.reader, m.promptTargetID, targetID, targetLabel,
 				))
 
 			case promptAddRequest:

@@ -82,7 +82,7 @@ func TestJumpModeOpensWithKeyAndLabelsTargets(t *testing.T) {
 	} {
 		assert.True(t, actions[want], "missing target %s", want)
 	}
-	assert.Equal(t, 3, sidebarRows, "two collections and one request are visible")
+	assert.Equal(t, 4, sidebarRows, "two collections, one request and Scratch are visible")
 
 	view := ansi.Strip(m.View())
 	assert.Contains(t, view, "jump - type a label, esc cancels")

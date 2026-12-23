@@ -503,27 +503,27 @@ func (m Model) handleSidebarClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) selectSidebarCollection(colIndex int) Model {
-	if colIndex < 0 || colIndex >= len(m.sidebar.collections) {
+	if colIndex < 0 || colIndex > len(m.sidebar.collections) {
 		return m
 	}
 	m.sidebar.colCursor = colIndex
 	m.sidebar.reqCursor = -1
 	m = m.ensureSidebarCollectionVisible()
-	if colID := m.sidebar.collections[colIndex].ID; m.sidebar.expanded[colID] {
+	if colID, _ := m.sidebar.collection(colIndex); m.sidebar.expanded[colID] {
 		m.sidebar.requests = m.sidebar.collectionRequests[colID]
 	}
 	return m
 }
 
 func (m Model) toggleSidebarCollectionExpand(colIndex int) (Model, tea.Cmd) {
-	if colIndex < 0 || colIndex >= len(m.sidebar.collections) {
+	if colIndex < 0 || colIndex > len(m.sidebar.collections) {
 		return m, nil
 	}
 	m.sidebar.colCursor = colIndex
 	m.sidebar.reqCursor = -1
 	m = m.ensureSidebarCollectionVisible()
 
-	colID := m.sidebar.collections[colIndex].ID
+	colID, _ := m.sidebar.collection(colIndex)
 	if m.sidebar.expanded[colID] {
 		m.sidebar.collapseSubtree(colID)
 		m, _ = m.selectRequest(nil)
@@ -538,10 +538,10 @@ func (m Model) toggleSidebarCollectionExpand(colIndex int) (Model, tea.Cmd) {
 }
 
 func (m Model) selectSidebarRequest(colIndex, reqIndex int) (Model, tea.Cmd) {
-	if colIndex < 0 || colIndex >= len(m.sidebar.collections) {
+	if colIndex < 0 || colIndex > len(m.sidebar.collections) {
 		return m, nil
 	}
-	colID := m.sidebar.collections[colIndex].ID
+	colID, _ := m.sidebar.collection(colIndex)
 	reqs := m.sidebar.collectionRequests[colID]
 	if reqIndex < 0 || reqIndex >= len(reqs) {
 		return m, nil

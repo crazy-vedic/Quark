@@ -156,8 +156,7 @@ func wsURL(srv *httptest.Server) string {
 // its send key pressed, so the caller only waits for the outcome.
 func openSeededSocket(t *testing.T, s *terminalSession) {
 	t.Helper()
-	s.waitFor("Socket")
-	s.send("j")
+	s.waitFor("Socket") // loading selects the first request, so Enter opens it
 	s.send("\r")
 	s.send("s")
 }

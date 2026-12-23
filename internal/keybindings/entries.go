@@ -64,6 +64,7 @@ var groups = []struct {
 			ActionEditParams,
 			ActionEditPath,
 			ActionDeleteRequest,
+			ActionMoveRequest,
 			"edit_auth", ActionEditExtract, ActionEditAssert, ActionEditScripts, ActionEditOptions,
 			ActionEditCookies,
 			ActionClearCookies,

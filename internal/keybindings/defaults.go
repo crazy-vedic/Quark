@@ -47,6 +47,7 @@ func DefaultKeybindings() Keybindings {
 		EditParams:       "p",
 		EditPath:         "P",
 		RequestDelete:    "d",
+		MoveRequest:      "v",
 		DuplicateRequest: "c",
 		ExportCurl:       "x",
 		EditAuth:         "a",

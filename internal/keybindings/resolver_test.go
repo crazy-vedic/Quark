@@ -710,3 +710,15 @@ func TestValidate_JumpModeKeyConflicts(t *testing.T) {
 	require.Contains(t, conflicts, "j")
 	assert.Contains(t, conflicts["j"], ActionJumpMode)
 }
+
+func TestResolver_MoveRequestBinding(t *testing.T) {
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("v")}
+	r := NewResolver(DefaultKeybindings())
+	got, ok := r.Resolve(ModeNormal, PaneRequest, msg)
+	assert.True(t, ok)
+	assert.Equal(t, ActionMoveRequest, got, "request pane")
+	got, ok = r.Resolve(ModeNormal, PaneSidebar, msg)
+	assert.True(t, ok)
+	assert.Equal(t, ActionMoveRequest, got, "sidebar")
+	assert.Empty(t, Validate(DefaultKeybindings()), "the default key must not clash")
+}
