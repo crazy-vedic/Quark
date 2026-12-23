@@ -36,6 +36,11 @@ const (
 	ActionClientCerts        = "client_certificates"
 	ActionImportCurl         = "import_curl"
 	ActionJumpMode           = "jump_mode"
+	ActionPaneWider          = "pane_wider"
+	ActionPaneNarrower       = "pane_narrower"
+	ActionPaneTaller         = "pane_taller"
+	ActionPaneShorter        = "pane_shorter"
+	ActionPaneReset          = "pane_reset"
 	ActionExportCurl         = "export_curl"
 	ActionImportPostman      = "sidebar_import_postman"
 	// ActionSidebarCollectionSettings opens the selected collection's inherited
