@@ -14,15 +14,14 @@ import (
 	"github.com/crazy-vedic/quark/internal/store"
 )
 
-// NewRequestCmd returns the 'quark request' subcommand tree. configDir is the
-// base that relative @file references resolve against, as in the TUI.
-func NewRequestCmd(r SearchStore, configDir string) *cobra.Command {
+// NewRequestCmd returns the 'quark request' subcommand tree.
+func NewRequestCmd(r SearchStore) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "request",
 		Short: "Manage requests",
 	}
 	cmd.AddCommand(newRequestListCmd(r))
-	cmd.AddCommand(newRequestExportCurlCmd(r, configDir))
+	cmd.AddCommand(newRequestExportCurlCmd(r))
 	cmd.AddCommand(newRequestCreateCmd(r))
 	cmd.AddCommand(newRequestShowCmd(r))
 	cmd.AddCommand(newRequestRenameCmd(r))
@@ -233,7 +232,7 @@ func newRequestDeleteCmd(r SearchStore) *cobra.Command {
 	return cmd
 }
 
-func newRequestExportCurlCmd(r SearchStore, configDir string) *cobra.Command {
+func newRequestExportCurlCmd(r SearchStore) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "export-curl <Collection/Request>",
 		Short: "Print a saved request as a curl command",
@@ -266,7 +265,7 @@ func newRequestExportCurlCmd(r SearchStore, configDir string) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("request export-curl: interpolate: %w", err)
 			}
-			command, err := curl.ExportRequest(prepared, curl.WithFileBaseDir(configDir))
+			command, err := curl.ExportRequest(prepared)
 			if err != nil {
 				return fmt.Errorf("request export-curl: %w", err)
 			}

@@ -95,7 +95,7 @@ var helpActionLabels = map[string]string{
 	"help_reset":                         "reset binding",
 	"help_reset_all":                     "reset all bindings",
 	"help_unbind":                        "unbind key",
-	"import_confirm":                     "import request",
+	keybindings.ActionImportConfirm:      "import request",
 	keybindings.ActionImportCancel:       "cancel import",
 	"env_save":                           "save env",
 	"env_cancel":                         "close env editor",
@@ -2039,7 +2039,7 @@ func (m Model) viewScheduleModal() string {
 	sb.WriteString(m.styles.mutedStyle.Render("Examples: 10m, in 1h, 2026-06-25 18:30"))
 	sb.WriteString("\n\n")
 	sb.WriteString(m.styles.mutedStyle.Render(m.renderHints([]hintItem{
-		{Label: "save", Actions: []string{"import_confirm"}},
+		{Label: "save", Actions: []string{keybindings.ActionImportConfirm}},
 		{Label: helpLabelClose, Actions: []string{keybindings.ActionImportCancel}},
 	})))
 
@@ -2078,7 +2078,10 @@ func (m Model) viewPostmanImportModal() string {
 		sb.WriteString("\n")
 		sb.WriteString(m.styles.mutedStyle.Render("Importing…"))
 	} else {
-		sb.WriteString("\n" + m.styles.mutedStyle.Render("[Enter] import  [Esc] cancel"))
+		sb.WriteString("\n" + m.styles.mutedStyle.Render(m.renderHints([]hintItem{
+			{Label: "import", Actions: []string{keybindings.ActionImportConfirm}},
+			{Label: helpLabelCancel, Actions: []string{keybindings.ActionImportCancel}},
+		})))
 	}
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
@@ -2484,7 +2487,7 @@ func (m Model) viewImportModal() string {
 		confirmLabel = "replace"
 	}
 	sb.WriteString(m.styles.mutedStyle.Render(m.renderHints([]hintItem{
-		{Label: confirmLabel, Actions: []string{"import_confirm"}},
+		{Label: confirmLabel, Actions: []string{keybindings.ActionImportConfirm}},
 		{Label: helpLabelCancel, Actions: []string{keybindings.ActionImportCancel}},
 	})))
 	if !m.importReplace {
@@ -3126,7 +3129,7 @@ func (m Model) viewCollectionPromptModal() string {
 	}
 
 	sb.WriteString("\n" + m.styles.mutedStyle.Render(m.renderHints([]hintItem{
-		{Label: helpLabelConfirm, Actions: []string{"import_confirm"}},
+		{Label: helpLabelConfirm, Actions: []string{keybindings.ActionImportConfirm}},
 		{Label: helpLabelCancel, Actions: []string{keybindings.ActionImportCancel}},
 	})))
 

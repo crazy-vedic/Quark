@@ -43,6 +43,7 @@ const (
 	ActionSidebarCollectionSettings = "sidebar_collection_settings"
 	ActionImportParse               = "import_parse"
 	ActionImportCancel              = "import_cancel"
+	ActionImportConfirm             = "import_confirm"
 	ActionImportEdit                = "import_edit"
 	ActionSelectCharLeft            = "select_char_left"
 	ActionSelectCharRight           = "select_char_right"

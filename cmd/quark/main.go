@@ -164,7 +164,6 @@ func runWithArgs(args []string) error {
 			exec.WithRedirects(cfg.HTTP.FollowRedirects, cfg.HTTP.MaxRedirects),
 			exec.WithMaxDownload(cfg.MaxDownload()),
 			exec.WithExecutionWriter(st),
-			exec.WithFileBaseDir(configDir),
 			exec.WithPreRequestHooks([]exec.PreRequestHook{scripts}),
 			exec.WithPostResponseHooks([]exec.PostResponseHook{
 				exec.NewExtractionHook(st),
@@ -186,7 +185,6 @@ func runWithArgs(args []string) error {
 			transport: httpTransport,
 			importer:  importer,
 			searcher:  searcher,
-			configDir: configDir,
 		}
 		return rt, nil
 	}
@@ -266,7 +264,6 @@ type runtime struct {
 	transport *transport.Manager
 	importer  *curl.Importer
 	searcher  *search.Searcher
-	configDir string
 }
 
 // tuiPostmanImporter adapts the Postman import service to the TUI. The TUI

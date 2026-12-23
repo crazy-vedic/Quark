@@ -19,7 +19,6 @@ type options struct {
 	followRedirects   bool
 	maxRedirects      int
 	cookieJar         http.CookieJar
-	fileBaseDir       string
 	openBrowser       func(target string) error
 }
 
@@ -146,15 +145,6 @@ func (o cookieJarOption) apply(opts *options) { opts.cookieJar = o.jar }
 // jar (the default) disables cookie handling; Set-Cookie headers are still
 // returned in the result.
 func WithCookieJar(jar http.CookieJar) cookieJarOption { return cookieJarOption{jar} }
-
-type fileBaseDirOption string
-
-func (o fileBaseDirOption) apply(opts *options) { opts.fileBaseDir = string(o) }
-
-// WithFileBaseDir sets the directory that relative @file references in
-// request bodies and header values are resolved against. Without it they
-// resolve against the process working directory.
-func WithFileBaseDir(dir string) fileBaseDirOption { return fileBaseDirOption(dir) }
 
 type browserOpenerOption struct{ open func(target string) error }
 

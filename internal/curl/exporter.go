@@ -11,28 +11,13 @@ import (
 	"github.com/crazy-vedic/quark/internal/domain"
 )
 
-// ExportOption configures ExportRequest.
-type ExportOption func(*exportOptions)
-
-type exportOptions struct {
-	fileBaseDir string
-}
-
-// WithFileBaseDir sets the directory relative @file references are resolved
-// against, so the exported command names the same file Quark sends.
-func WithFileBaseDir(dir string) ExportOption {
-	return func(o *exportOptions) { o.fileBaseDir = dir }
-}
-
 // ExportRequest formats a saved request as a POSIX-shell-safe curl command.
 // Body and header values follow Quark's send rules (domain.ParseFileRef): an
 // @file body becomes --data-binary @file, an @file header value is read with
 // $(cat file), and an escaped "@@..." value is exported as the literal text.
-func ExportRequest(req *domain.Request, opts ...ExportOption) (string, error) {
-	var o exportOptions
-	for _, opt := range opts {
-		opt(&o)
-	}
+// File paths are written in absolute form, so the command also works when it is
+// run from another directory.
+func ExportRequest(req *domain.Request) (string, error) {
 	if req == nil {
 		return "", fmt.Errorf("request is required")
 	}
@@ -66,7 +51,7 @@ func ExportRequest(req *domain.Request, opts ...ExportOption) (string, error) {
 		for _, value := range headers[key] {
 			path, isFile, literal := domain.ParseFileRef(value)
 			if isFile {
-				resolved := domain.ResolveFileRefPath(o.fileBaseDir, path)
+				resolved := domain.ResolveFileRefPath(path)
 				args = append(args, "-H",
 					shellQuote(key+": ")+`"$(cat `+shellQuote(resolved)+`)"`)
 				continue
@@ -132,7 +117,7 @@ func ExportRequest(req *domain.Request, opts ...ExportOption) (string, error) {
 		}
 		path, isFile, literal := domain.ParseFileRef(body)
 		if isFile {
-			resolved := domain.ResolveFileRefPath(o.fileBaseDir, path)
+			resolved := domain.ResolveFileRefPath(path)
 			args = append(args, "--data-binary", shellQuote("@"+resolved))
 		} else {
 			args = append(args, "--data-raw", shellQuote(literal))
@@ -200,7 +185,7 @@ func multipartExportArgs(stored string) ([]string, error) {
 			args = append(args, "--form-string", shellQuote(part.Name+"="+part.Value))
 			continue
 		}
-		field := part.Name + "=@" + part.File
+		field := part.Name + "=@" + domain.ResolveFileRefPath(part.File)
 		if part.ContentType != "" {
 			field += ";type=" + part.ContentType
 		}

@@ -8,6 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/crazy-vedic/quark/internal/keybindings"
 	"github.com/crazy-vedic/quark/internal/postman"
 	"github.com/crazy-vedic/quark/internal/postmanimport"
 )
@@ -32,10 +33,11 @@ func (m Model) handlePostmanImportKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.postmanBusy {
 		return m, nil
 	}
-	switch msg.Type {
-	case tea.KeyEsc:
+	action, _ := m.resolver.Resolve(keybindings.ModeCollectionPrompt, keybindings.PaneSidebar, msg)
+	switch action {
+	case keybindings.ActionCancel:
 		return m.closePostmanImportModal(), nil
-	case tea.KeyEnter:
+	case keybindings.ActionConfirm:
 		path := strings.TrimSpace(m.postmanPath.Value())
 		if path == "" {
 			m.postmanOutput = "Enter the path to a Postman collection file or export directory."

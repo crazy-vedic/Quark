@@ -1033,7 +1033,7 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 		if err != nil {
 			return m.status("error", "Export curl: "+err.Error()), nil
 		}
-		command, err := curl.ExportRequest(prepared, curl.WithFileBaseDir(m.configDir))
+		command, err := curl.ExportRequest(prepared)
 		if err != nil {
 			return m.status("error", "Export curl: "+err.Error()), nil
 		}
