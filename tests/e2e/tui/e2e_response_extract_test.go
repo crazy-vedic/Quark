@@ -59,7 +59,7 @@ func newExtractFixture(
 	m = callUpdate(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = callUpdate(t, m, tui.CollectionsLoadedMsg([]*domain.Collection{col}))
 	m = callUpdate(t, m, tui.RequestsLoadedMsg(col.ID, []*domain.Request{req}))
-	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+	// Loading the collection selects its first request, so Enter opens it.
 	var cmd tea.Cmd
 	m, cmd = callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 	if msg := runCmd(t, cmd); msg != nil {

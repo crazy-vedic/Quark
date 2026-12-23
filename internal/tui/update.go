@@ -993,23 +993,7 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 	}
 	switch action {
 	case keybindings.ActionDeleteRequest:
-		var req *domain.Request
-		if m.focus == sidebarPane && m.sidebar.reqCursor >= 0 {
-			colID := m.activeCollectionID()
-			if requests := m.sidebar.collectionRequests[colID]; m.sidebar.reqCursor < len(
-				requests,
-			) {
-				req = requests[m.sidebar.reqCursor]
-			}
-		} else {
-			req = m.activePaneRequest()
-		}
-		if req == nil || req.ID == "" {
-			return m.status("error", "Select a request first"), nil
-		}
-		m, cmd := m.enterCollectionPrompt(promptDeleteTiny, req.ID)
-		m.promptTargetCollectionID = req.CollectionID
-		return m, cmd
+		return m.promptDeleteRequest()
 	case keybindings.ActionDuplicateRequest:
 		req := m.selectedStoredRequest()
 		if req == nil || req.ID == "" {
@@ -1086,6 +1070,27 @@ func (m Model) handleRequestAction(action string) (tea.Model, tea.Cmd) {
 		return m.beginOptionsEdit(), nil
 	}
 	return m, nil
+}
+
+// promptDeleteRequest asks to confirm deleting the selected request.
+func (m Model) promptDeleteRequest() (tea.Model, tea.Cmd) {
+	var req *domain.Request
+	if m.focus == sidebarPane && m.sidebar.reqCursor >= 0 {
+		colID := m.activeCollectionID()
+		if requests := m.sidebar.collectionRequests[colID]; m.sidebar.reqCursor < len(
+			requests,
+		) {
+			req = requests[m.sidebar.reqCursor]
+		}
+	} else {
+		req = m.activePaneRequest()
+	}
+	if req == nil || req.ID == "" {
+		return m.status("error", "Select a request first"), nil
+	}
+	m, cmd := m.enterCollectionPrompt(promptDeleteTiny, req.ID)
+	m.promptTargetCollectionID = req.CollectionID
+	return m, cmd
 }
 
 // handleResponseAction routes resolver actions for the response pane.
