@@ -9,7 +9,7 @@ import (
 
 // tomlEdit changes config.toml in place, line by line, so the user's
 // comments, blank lines and key order survive a save. It is deliberately
-// small: it can set or delete a string key and replace an array of tables,
+// small: it can set or delete a single-value key and replace an array of tables,
 // which is all the savers need. The input must be valid TOML (the savers
 // decode it first); the caller checks the edited text decodes to the expected
 // document and falls back to a full re-encode when it does not.
@@ -313,11 +313,15 @@ func (e *tomlEdit) appendBlock(lines ...string) {
 }
 
 // setString sets the key path (table parts, then the key) to the string value.
+func (e *tomlEdit) setString(path []string, value string) {
+	e.setLiteral(path, quoteString(value))
+}
+
+// setLiteral sets the key path to val, which must already be a TOML value.
 // An existing pair keeps its position, indentation and trailing comment; a new
 // pair goes after the last pair of its table, or in a new table at the end.
-func (e *tomlEdit) setString(path []string, value string) {
+func (e *tomlEdit) setLiteral(path []string, val string) {
 	stmts := e.scan()
-	val := quoteString(value)
 	for _, s := range stmts {
 		if s.kind == stmtKeyValue && !s.inArray && slices.Equal(s.path, path) {
 			e.splice(s.start, s.end+1, s.prefix+val+s.tail)

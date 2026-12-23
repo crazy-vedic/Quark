@@ -43,6 +43,27 @@ type UI struct {
 	DefaultMethod string `toml:"default_method"`            // GET
 	Editor        string `toml:"editor"`                    // empty = $EDITOR, fallback vim
 	LastRequestID string `toml:"last_request_id,omitempty"` // last request opened in the TUI
+	// Pane sizes the user chose in the TUI; 0 means the default size. The
+	// shares are fractions of a height, so they carry over between terminals.
+	SidebarWidth int     `toml:"sidebar_width,omitempty"` // columns, side-by-side layout
+	SidebarShare float64 `toml:"sidebar_share,omitempty"` // height share, stacked layout
+	RequestShare float64 `toml:"request_share,omitempty"` // request pane's share of request + response
+}
+
+// PaneSizes is the user's pane size preference. The zero value is the default.
+type PaneSizes struct {
+	SidebarWidth int
+	SidebarShare float64
+	RequestShare float64
+}
+
+// PaneSizes returns the pane sizes set in config.toml.
+func (u UI) PaneSizes() PaneSizes {
+	return PaneSizes{
+		SidebarWidth: u.SidebarWidth,
+		SidebarShare: u.SidebarShare,
+		RequestShare: u.RequestShare,
+	}
 }
 
 // HTTP configures request defaults. CookieJar, when true, keeps cookies set by
@@ -246,6 +267,15 @@ func LoadWithWarnings(configDir string) (Config, []string, error) {
 	if md.IsDefined("ui", "last_request_id") {
 		cfg.UI.LastRequestID = override.UI.LastRequestID
 	}
+	if md.IsDefined("ui", "sidebar_width") {
+		cfg.UI.SidebarWidth = override.UI.SidebarWidth
+	}
+	if md.IsDefined("ui", "sidebar_share") {
+		cfg.UI.SidebarShare = override.UI.SidebarShare
+	}
+	if md.IsDefined("ui", "request_share") {
+		cfg.UI.RequestShare = override.UI.RequestShare
+	}
 	if md.IsDefined("http", "timeout") {
 		cfg.HTTP.Timeout = override.HTTP.Timeout
 	}
@@ -337,6 +367,24 @@ func (c Config) Validate() error {
 	if !validMethod(c.UI.DefaultMethod) {
 		errs = append(errs,
 			fmt.Errorf("ui.default_method: %q is not an HTTP method", c.UI.DefaultMethod))
+	}
+	if c.UI.SidebarWidth < 0 {
+		errs = append(errs, fmt.Errorf(
+			"ui.sidebar_width: must not be negative, got %d (use 0 for the default)",
+			c.UI.SidebarWidth))
+	}
+	for _, s := range []struct {
+		key   string
+		share float64
+	}{
+		{"ui.sidebar_share", c.UI.SidebarShare},
+		{"ui.request_share", c.UI.RequestShare},
+	} {
+		if !(s.share >= 0 && s.share < 1) { // also rejects NaN
+			errs = append(errs, fmt.Errorf(
+				"%s: must be at least 0 and below 1, got %v (use 0 for the default)",
+				s.key, s.share))
+		}
 	}
 	if c.HTTP.Timeout.Duration < 0 {
 		errs = append(errs, fmt.Errorf(
@@ -448,6 +496,32 @@ func SaveTheme(configDir, name string) error {
 	})
 }
 
+// SavePaneSizes updates only the pane sizes in [ui]. A size of 0 removes its
+// key, so resetting leaves nothing behind.
+func SavePaneSizes(configDir string, sizes PaneSizes) error {
+	return updateConfig(configDir, func(c *configChange) {
+		if sizes.SidebarWidth == 0 {
+			c.deleteKey("ui", "sidebar_width")
+		} else {
+			c.setNumber(int64(sizes.SidebarWidth), strconv.Itoa(sizes.SidebarWidth),
+				"ui", "sidebar_width")
+		}
+		for _, s := range []struct {
+			key   string
+			share float64
+		}{
+			{"sidebar_share", sizes.SidebarShare},
+			{"request_share", sizes.RequestShare},
+		} {
+			if s.share == 0 {
+				c.deleteKey("ui", s.key)
+			} else {
+				c.setNumber(s.share, strconv.FormatFloat(s.share, 'f', -1, 64), "ui", s.key)
+			}
+		}
+	})
+}
+
 // SaveClientCertificates writes only the HTTP client_certificates setting,
 // preserving all other sections in config.toml.
 func SaveClientCertificates(configDir string, certs []ClientCertificate) error {
@@ -502,6 +576,17 @@ func (c *configChange) setString(value string, path ...string) {
 	}
 	t[key] = value
 	c.text.setString(path, value)
+}
+
+// setNumber sets path to value, an int64 or float64; literal is its TOML form.
+func (c *configChange) setNumber(value any, literal string, path ...string) {
+	t := c.table(path[:len(path)-1])
+	key := path[len(path)-1]
+	if t[key] == value {
+		return
+	}
+	t[key] = value
+	c.text.setLiteral(path, literal)
 }
 
 func (c *configChange) deleteKey(path ...string) {
