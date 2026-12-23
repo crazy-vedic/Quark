@@ -130,6 +130,7 @@ blank lines and key order are kept.
 - **Themes** — Terminal-aware dark and light palettes, local custom themes, live preview and reload
 - **Fuzzy search** — `/` to search across everything
 - **Jump mode** — `g` labels the panes, URL, body, response tabs and sidebar rows; type a label to focus it, `esc` cancels. The key is `jump_mode` in `[keybindings]`
+- **Request tabs** — Keep several requests open and switch between them; see [Request Tabs](#request-tabs)
 - **Auto-backup** — Last 10 backups in `~/.quark/backup/`
 - **History limit** — Last 50 runs per request kept; tune with `[history] keep_last` in `config.toml` (`0` keeps all)
 - **Signal-aware** — SIGINT cancels in-flight, restores terminal
@@ -538,6 +539,38 @@ quark import dir ./collections --on-duplicate merge
 `--on-duplicate` works as for `import-postman`: `replace`, `duplicate` (the
 default), `merge` or `skip`. Auth secrets are written as plain text, so review
 the exported directory before you commit it.
+
+## Request Tabs
+
+The TUI can keep several requests open. Each tab has its own unsaved edits,
+response, history and scroll position. The tab bar takes the top row while more
+than one tab is open.
+
+| Action | Key | Mouse |
+| --- | --- | --- |
+| Open the selected sidebar request in a new tab | `Ctrl+T` | Middle click or Ctrl+click the request |
+| Open the selected search result in a new tab | `Ctrl+T` | |
+| Open an empty tab (anywhere else) | `Ctrl+T` | Click `+` |
+| Previous / next tab | `[` / `]`, or `Ctrl+PgUp` / `Ctrl+PgDown` | Click the tab |
+| Close the tab | `W` | Click `×`, or middle click the tab |
+
+- Selecting a request in the sidebar or in search opens it in the current tab. A
+  request that is already open is shown in its own tab, so it is never open twice.
+- While you type in a field, `[`, `]` and `W` are text. `Ctrl+PgUp` and
+  `Ctrl+PgDown` switch tabs there too, and the field stays open.
+- The bar marks a tab with `●` for unsaved edits, `…` for a running request and
+  `✓` for a response you have not seen. Sending in one tab and switching away is
+  fine: the response goes to the tab that sent it.
+- When the tabs do not fit, `‹` and `›` show how many are hidden on each side.
+- Closing a tab with unsaved edits asks first. So does quitting while one of
+  several tabs has unsaved edits. Closing a tab cancels its running request.
+- Deleting a request closes its tab. The last tab always stays open.
+- Open tabs are saved in `config.toml` and come back on the next start. Requests
+  that no longer exist are skipped. Unsaved edits and responses are not saved.
+
+The keys are `request_tab_open`, `request_tab_prev`, `request_tab_next` and
+`request_tab_close` in `[keybindings]`. A key that you already use for something
+else in a pane keeps that meaning there.
 
 ## Text Selection and Editing
 

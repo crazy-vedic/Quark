@@ -65,6 +65,7 @@ Keys to know in the TUI:
 | --- | --- |
 | `/` | Search requests; type `>` for the command palette |
 | `g` | Jump to any pane or row |
+| `Ctrl+T` | Open a request in a new tab; `[` and `]` switch tabs |
 | `i` / `I` | Import from cURL / Postman |
 | `?` | Show all keys |
 | `q` | Quit |

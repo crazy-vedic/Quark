@@ -38,6 +38,8 @@ Loaded with merge semantics: only explicitly-set TOML fields override defaults (
 | `theme` | `auto` | Built-in (`auto`, `dark`, `light`, `transparent`) or a name from `themes/<name>.toml` |
 | `default_method` | `GET` | HTTP method for new requests |
 | `editor` | `$EDITOR` or `vim` | External editor for body editing (`Ctrl+O` in the body editor); may include arguments, e.g. `code --wait` |
+| `last_request_id` | unset | Request shown on the next start. Written by the TUI |
+| `open_tabs` | unset | IDs of the saved requests open in TUI tabs, in tab order. Written by the TUI, and absent with fewer than two |
 
 #### `[http]`
 
@@ -66,7 +68,7 @@ Loaded with merge semantics: only explicitly-set TOML fields override defaults (
 
 User keybinding overrides. Managed via `quark keybindings set/reset`. Saved by `config.SaveKeybindings` which preserves other config sections.
 
-All savers (`SaveTheme`, `SaveKeybindings`, `SaveClientCertificates`, `SaveLastRequestID`) go through `updateConfig`, which edits the file text line by line (`tomledit.go`) so comments, blank lines and key order survive. The edited text is decoded and compared with the expected document; if it differs (an unusual layout such as a table built from dotted keys), the whole document is re-encoded instead. Writes are atomic and `0600` via `atomicfile.Write`.
+All savers (`SaveTheme`, `SaveKeybindings`, `SaveClientCertificates`, `SaveLastRequestID`, `SaveOpenTabs`) go through `updateConfig`, which edits the file text line by line (`tomledit.go`) so comments, blank lines and key order survive. The edited text is decoded and compared with the expected document; if it differs (an unusual layout such as a table built from dotted keys), the whole document is re-encoded instead. Writes are atomic and `0600` via `atomicfile.Write`.
 
 ### Config API
 
