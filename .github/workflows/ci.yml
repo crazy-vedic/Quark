@@ -5,8 +5,8 @@ concurrency:
   cancel-in-progress: true
 
 on:
+  # No branches filter, so stacked PRs (based on another PR's branch) run too.
   pull_request:
-    branches: ["master", "main"]
     types: ["opened", "reopened", "synchronize"]
   push:
     branches: ["master", "main"]
