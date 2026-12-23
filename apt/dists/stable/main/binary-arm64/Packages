@@ -1,15 +1,15 @@
 Package: quark
-Version: 1.4.63
+Version: 1.4.64
 Architecture: arm64
 Maintainer: Quark Contributors <noreply@github.com>
 Installed-Size: 56409
 Homepage: https://github.com/crazy-vedic/Quark
 Priority: optional
 Section: 
-Filename: pool/main/q/quark/quark_1.4.63_arm64.deb
-Size: 19864740
-SHA256: fc7039090920ef884b794eec9dbaf43d41a53aecf4259a985bd470c73ba427bf
-SHA1: b0a0427524d652cb957b2bfd763118a52c007276
-MD5sum: 629837c148b22ed77c4f4e242e0e89aa
+Filename: pool/main/q/quark/quark_1.4.64_arm64.deb
+Size: 19865334
+SHA256: fc2fd3dc8ae627851980965d7c228328d0063799e28968cd474dd0a70e80faa3
+SHA1: 3bd0e8ba8a7009497d042232a24ac0ec8e34fbde
+MD5sum: 04f3cf0e389c034f87330789a7bcd104
 Description: A local-first, keyboard-driven HTTP client
 
