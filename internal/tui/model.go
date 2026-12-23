@@ -59,6 +59,7 @@ const (
 	overdueRunsMode
 	jumpMode
 	collectionSettingsMode
+	openAPIImportMode
 )
 
 // promptType identifies which collection prompt is active.
@@ -251,6 +252,7 @@ type Model struct {
 	searcher        RequestSearcher // narrow interface; *search.Searcher satisfies this
 	importer        CurlImporter    // narrow interface; *curl.Importer satisfies this
 	postmanImporter PostmanImporter
+	openAPIImporter OpenAPIImporter
 	envReader       EnvironmentHierarchyReader // narrow interface; *store.Store satisfies this
 	envWriter       store.EnvironmentWriter    // narrow interface; *store.Store satisfies this
 	activeEnvStore  store.ActiveEnvironmentStore
@@ -317,6 +319,7 @@ type Model struct {
 	search     searchState
 	curlImport curlImportState
 	postman    postmanState
+	openAPI    openAPIState
 	prompt     promptState
 	schedule   scheduleState
 	certs      clientCertEditor
@@ -410,6 +413,7 @@ type Deps struct {
 	Searcher        RequestSearcher // accepts *search.Searcher or any fake
 	Importer        CurlImporter    // accepts *curl.Importer or any fake
 	PostmanImporter PostmanImporter
+	OpenAPIImporter OpenAPIImporter
 	Config          config.Config
 	// ConfigWarnings are shown once in the status bar at startup, for
 	// config.toml keys Quark does not recognise.
@@ -546,6 +550,7 @@ func New(deps Deps) Model {
 		searcher:        deps.Searcher,
 		importer:        deps.Importer,
 		postmanImporter: deps.PostmanImporter,
+		openAPIImporter: deps.OpenAPIImporter,
 		cfg:             deps.Config,
 		goos:            goos,
 		ctx:             rootCtx,
@@ -570,6 +575,7 @@ func New(deps Deps) Model {
 			text:   scrollableText{cache: &scrollableTextCache{}},
 		},
 		postman: postmanState{path: postmanPath},
+		openAPI: newOpenAPIState(),
 		prompt:  promptState{input: promptInput},
 		curlImport: curlImportState{
 			name:  importName,

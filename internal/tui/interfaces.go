@@ -8,6 +8,7 @@ import (
 	"github.com/crazy-vedic/quark/internal/curl"
 	"github.com/crazy-vedic/quark/internal/domain"
 	"github.com/crazy-vedic/quark/internal/exec"
+	"github.com/crazy-vedic/quark/internal/openapiimport"
 	"github.com/crazy-vedic/quark/internal/postmanimport"
 	"github.com/crazy-vedic/quark/internal/search"
 )
@@ -40,6 +41,16 @@ type CurlImporter interface {
 // The TUI formats the structured result itself.
 type PostmanImporter interface {
 	ImportPostman(ctx context.Context, path string) (postmanimport.Result, error)
+}
+
+// OpenAPIImporter imports an OpenAPI document as a collection.
+// *openapiimport.Service satisfies this interface structurally.
+type OpenAPIImporter interface {
+	Import(
+		ctx context.Context,
+		path string,
+		opts openapiimport.Options,
+	) (openapiimport.Result, error)
 }
 
 // CertificateManager reloads the HTTP client-certificate routes.

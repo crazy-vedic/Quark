@@ -128,9 +128,18 @@ Bulk and multi-file imports use `store.BeginTransaction` for atomicity — all-o
 
 Postman importer assigns security levels (similar to cURL) based on URL scheme and auth presence. Displayed in import summary.
 
+## OpenAPI Import (`internal/openapi/`, `internal/openapiimport/`)
+
+`openapi.Convert` turns a document into folders and requests and does no I/O.
+`openapiimport.Service.Import` reads the file, resolves a name conflict
+(`duplicate`, `replace` or `skip`) and writes everything in one transaction. The
+`import-openapi` command and the TUI dialog (`internal/tui/openapi_import.go`)
+both call it and format its `Result`. The TUI always uses `duplicate`. See
+[cli-commands.md](cli-commands.md) for the mapping.
+
 ## Shared Patterns
 
-Both importers:
+All importers:
 
 - Return sorted `Warnings []string`
 - Produce data compatible with `domain.Request` / `domain.Collection`

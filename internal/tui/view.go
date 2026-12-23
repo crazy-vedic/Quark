@@ -41,6 +41,7 @@ var helpActionLabels = map[string]string{
 	keybindings.ActionClientCerts:        "client certificates",
 	keybindings.ActionImportCurl:         "import curl",
 	keybindings.ActionImportPostman:      "import Postman collection",
+	keybindings.ActionImportOpenAPI:      "import OpenAPI document",
 	keybindings.ActionImportParse:        "parse curl",
 	"pane_next":                          "next pane",
 	"pane_prev":                          "prev pane",
@@ -182,6 +183,8 @@ func (m Model) View() string {
 			out = m.viewClientCertModal()
 		case postmanImportMode:
 			out = m.viewPostmanImportModal()
+		case openAPIImportMode:
+			out = m.viewOpenAPIImportModal()
 		case collectionSettingsMode:
 			out = m.viewCollectionSettingsModal()
 		case wsMode:

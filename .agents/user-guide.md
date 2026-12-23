@@ -122,7 +122,7 @@ blank lines and key order are kept.
 - **Request auth** — Bearer, Basic, API key (header or query), and Digest (RFC 7616: MD5 and SHA-256, `qop=auth`; Quark answers the server's 401 challenge with one retry)
 - **OAuth 2.0** — Client credentials, and authorization code with PKCE (browser sign-in on a loopback redirect). Access tokens are cached in memory and refreshed when a refresh token is available; they are not saved to disk
 - **Scratch requests** — A request outside any collection. Select the Scratch section at the bottom of the sidebar (or run "New request outside any collection" from the command palette) and press `a` to add one. A scratch request sends with the Global environment only. Press `v` on a request to move it into a collection by name, or leave the name blank to take it out of one. `quark run` cannot address scratch requests, because they have no collection path
-- **Import** — cURL and Postman Collection v2.1 from the CLI or TUI
+- **Import** — cURL, Postman Collection v2.1 and OpenAPI 3.x from the CLI or TUI
 - **WebSocket** — `ws://` and `wss://` requests open a session in the TUI: message log, send a text message, close. Headers and client certificates apply to the handshake
 - **Response preview** — Syntax-highlighted JSON, streaming for large bodies and `text/event-stream` (Server-Sent Events) shown event by event; press `|` in the response viewer to filter a JSON body with a jq expression (e.g. `.items[].id`) and see the result as you type
 - **Execution history** — Runs of saved requests are recorded; history stores the first 1 MiB of each response body and marks larger bodies as truncated. In the response pane, `m` marks two runs (A, then B) and `D` compares their status, headers and body
@@ -494,8 +494,16 @@ quark import-openapi ./openapi.json --collection-name "Shop API" --on-duplicate 
 ```
 
 OAuth2 and OpenID Connect security, cookie parameters, callbacks and non-JSON
-request bodies are not mapped; each one is printed as a warning. Swagger 2.0 is
+request bodies are not mapped; each one is listed as a warning. Swagger 2.0 is
 not supported.
+
+In the TUI, press `O` in the sidebar, or run "Import OpenAPI document" from the
+command palette, and enter the path of the JSON or YAML file. A leading `~` is
+expanded to your home directory. Existing collection names are imported as
+numbered copies ("Shop 1"), and the new collection appears in the sidebar. The
+result lists every warning; scroll it with `j`/`k`, the arrow keys, `PgUp`/`PgDn`
+and `Home`/`End`, and close it with `Enter` or `Esc`. The key is
+`sidebar_import_openapi` in `[keybindings]`.
 
 ## Export a Collection
 

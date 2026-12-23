@@ -25,6 +25,7 @@ import (
 	"github.com/crazy-vedic/quark/internal/curl"
 	"github.com/crazy-vedic/quark/internal/exec"
 	"github.com/crazy-vedic/quark/internal/keybindings"
+	"github.com/crazy-vedic/quark/internal/openapiimport"
 	"github.com/crazy-vedic/quark/internal/postmanimport"
 	"github.com/crazy-vedic/quark/internal/search"
 	"github.com/crazy-vedic/quark/internal/store"
@@ -397,6 +398,7 @@ func launchTUI(
 		Searcher:           searcher,
 		Importer:           importer,
 		PostmanImporter:    tuiPostmanImporter{st: st},
+		OpenAPIImporter:    openapiimport.New(st),
 		EnvReader:          st,
 		EnvWriter:          st,
 		ActiveEnvStore:     st,
