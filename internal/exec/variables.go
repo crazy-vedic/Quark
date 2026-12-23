@@ -207,6 +207,8 @@ func interpolateFields(req *domain.Request, resolve placeholderResolver) (*domai
 	switch out.BodyType {
 	case domain.BodyTypeGraphQL:
 		out.Body, err = substituteGraphQLBody(out.Body, resolve)
+	case domain.BodyTypeMultipart:
+		out.Body, err = substituteMultipartBody(out.Body, resolve)
 	default:
 		out.Body, err = expandTemplate(out.Body, bodyResolve)
 	}
@@ -314,6 +316,29 @@ func substituteGraphQLBody(stored string, resolve placeholderResolver) (string, 
 		return "", err
 	}
 	return domain.MarshalGraphQLBody(body)
+}
+
+// substituteMultipartBody substitutes {{variables}} in each text of a
+// multipart body: field names and values, file paths and file names. The
+// texts are not escaped, since multipart bodies are not urlencoded.
+func substituteMultipartBody(stored string, resolve placeholderResolver) (string, error) {
+	parts, err := domain.ParseMultipartParts(stored)
+	if err != nil {
+		return "", err
+	}
+	if len(parts) == 0 {
+		return stored, nil
+	}
+	for i := range parts {
+		for _, field := range []*string{
+			&parts[i].Name, &parts[i].Value, &parts[i].File, &parts[i].Filename, &parts[i].ContentType,
+		} {
+			if *field, err = expandTemplate(*field, resolve); err != nil {
+				return "", err
+			}
+		}
+	}
+	return domain.MarshalMultipartParts(parts)
 }
 
 func substituteHeaders(headersJSON string, resolve placeholderResolver) (string, error) {
