@@ -49,10 +49,10 @@ jobs:
           ZIP=dist/quark-windows-amd64.zip
           test -f "$ZIP" || { echo "❌ $ZIP not found"; exit 1; }
           test -f dist/SHA256SUMS || { echo "❌ dist/SHA256SUMS not found"; exit 1; }
-          unzip -l "$ZIP" | grep -q ' quark.exe$' || { echo "❌ quark.exe not in zip"; exit 1; }
 
-          mkdir -p extracted
-          unzip -o "$ZIP" quark.exe -d extracted/
+          # pwsh, not unzip: the Windows runner image has no unzip.
+          pwsh -NoProfile -Command "Expand-Archive -ErrorAction Stop -Path '$ZIP' -DestinationPath extracted"
+          test -f extracted/quark.exe || { echo "❌ quark.exe not in zip"; exit 1; }
           ./extracted/quark.exe --version
 
           LINE=$(grep -E '^[0-9a-f]{64}  quark-windows-amd64\.zip$' dist/SHA256SUMS) \
