@@ -30,6 +30,93 @@ func (s sidebarState) selectedCollection() *domain.Collection {
 	return s.collections[s.colCursor]
 }
 
+// activeCollectionID returns the ID of the collection under the cursor. It is
+// empty when there are no collections and on the scratch section.
+func (s sidebarState) activeCollectionID() string {
+	if s.colCursor >= len(s.collections) {
+		return ""
+	}
+	return s.collections[s.colCursor].ID
+}
+
+// cursorRequest returns the request under the cursor. ok is false when the
+// cursor is on a collection row or past the loaded requests.
+func (s sidebarState) cursorRequest() (req *domain.Request, ok bool) {
+	reqs := s.collectionRequests[s.activeCollectionID()]
+	if s.reqCursor < 0 || s.reqCursor >= len(reqs) {
+		return nil, false
+	}
+	return reqs[s.reqCursor], true
+}
+
+// collectionIndex returns the position of the collection with this ID.
+func (s sidebarState) collectionIndex(id string) (int, bool) {
+	for idx, col := range s.collections {
+		if col != nil && col.ID == id {
+			return idx, true
+		}
+	}
+	return 0, false
+}
+
+// setCollections replaces the collections and puts the cursor on the first one.
+func (s sidebarState) setCollections(collections []*domain.Collection) sidebarState {
+	s.collections = orderCollectionsTree(collections)
+	s.colCursor = 0
+	s.reqCursor = -1
+	return s
+}
+
+// setRequests caches the requests of a collection. When the cursor is in that
+// collection, they also become the current requests.
+func (s sidebarState) setRequests(collectionID string, requests []*domain.Request) sidebarState {
+	s.collectionRequests[collectionID] = requests
+	if s.activeCollectionID() == collectionID {
+		s.requests = requests
+	}
+	return s
+}
+
+// selectInitialRequest makes the one-time startup selection in the current
+// collection: the request with ID lastID, or else the first one. With no
+// requests the cursor stays on the collection.
+func (s sidebarState) selectInitialRequest(lastID string) sidebarState {
+	s.initialSelectionPending = false
+	if len(s.requests) == 0 {
+		return s
+	}
+	s.reqCursor = 0
+	if lastID == "" {
+		return s
+	}
+	for idx, req := range s.requests {
+		if req != nil && req.ID == lastID {
+			s.reqCursor = idx
+			break
+		}
+	}
+	return s
+}
+
+// openCollection puts the cursor on the collection row at colIndex and expands
+// it. The index just past the last collection is the scratch section.
+func (s sidebarState) openCollection(colIndex int) sidebarState {
+	s.colCursor = colIndex
+	s.reqCursor = -1
+	colID, _ := s.collection(colIndex)
+	s.expanded[colID] = true
+	return s
+}
+
+// closeCollection collapses one collection and drops its cached requests, so
+// expanding it again reloads them. Its descendants keep their expanded state.
+func (s sidebarState) closeCollection(collectionID string) sidebarState {
+	s.expanded[collectionID] = false
+	delete(s.collectionRequests, collectionID)
+	s.reqCursor = -1
+	return s
+}
+
 type sidebarRowKind int
 
 const (
@@ -199,6 +286,17 @@ func (s sidebarState) collapseSubtree(collectionID string) {
 		s.expanded[id] = false
 		stack = append(stack, children[id]...)
 	}
+}
+
+// rowFromCursor returns the visible row delta rows away from the cursor. ok is
+// false when that is past either end of the tree.
+func (s sidebarState) rowFromCursor(delta int) (row sidebarRow, ok bool) {
+	rows, selected := s.buildRows()
+	target := selected + delta
+	if target < 0 || target >= len(rows) {
+		return sidebarRow{}, false
+	}
+	return rows[target], true
 }
 
 // selectRow moves the cursor onto row and reloads the cached requests of its collection.
