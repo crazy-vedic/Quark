@@ -427,7 +427,10 @@ func launchTUI(
 	)
 	resize.Bind(p.Send)
 	motion.Bind(p.Send)
-	_, err = p.Run()
+	final, err := p.Run()
+	if m, ok := final.(tui.Model); ok {
+		m.ReleaseResponses()
+	}
 
 	if timingEnabled {
 		// Print the opt-in timing summary after the alternate screen is closed.

@@ -59,6 +59,7 @@ const (
 	overdueRunsMode
 	jumpMode
 	collectionSettingsMode
+	tabConfirmMode
 )
 
 // promptType identifies which collection prompt is active.
@@ -119,6 +120,7 @@ const (
 
 // httpResponseMsg is sent when an HTTP request completes successfully.
 type httpResponseMsg struct {
+	tabTag
 	requestID string
 	result    *exec.ExecuteResult
 	logs      []string // console.log lines from the request's scripts
@@ -126,6 +128,7 @@ type httpResponseMsg struct {
 
 // httpErrMsg is sent when an HTTP request fails.
 type httpErrMsg struct {
+	tabTag
 	requestID string
 	err       error
 }
@@ -137,6 +140,7 @@ type collectionsLoadedMsg struct{ collections []*domain.Collection }
 type requestsLoadedMsg struct {
 	collectionID string
 	requests     []*domain.Request
+	deletedID    string // the request whose deletion caused this reload, or ""
 }
 
 // requestMovedMsg reports a request saved under a new collection, with the
@@ -174,12 +178,14 @@ type postmanImportResultMsg struct {
 
 // executionHistoryLoadedMsg carries persisted executions for a request.
 type executionHistoryLoadedMsg struct {
+	tabTag
 	requestID  string
 	executions []*domain.Execution
 }
 
 // executionBodyLoadedMsg carries one history entry loaded with its body.
 type executionBodyLoadedMsg struct {
+	tabTag
 	requestID string
 	execution *domain.Execution
 }
@@ -257,6 +263,7 @@ type Model struct {
 	scheduler       store.ScheduledRunStore
 	cfg             config.Config
 	goos            string                             // platform for key labels and example paths: a runtime.GOOS value
+	bracket         heldBracket                        // a lone "[" waiting to be told apart from a mouse report
 	lastMouseAt     time.Time                          // last mouse event; stray mouse-report pieces shortly after it are dropped
 	pasteTicket     uint64                             // last Ctrl+V request issued; 0 means none, and results with ticket 0 are ignored
 	pasteApplied    uint64                             // last ticket whose result was applied; results apply in ticket order
@@ -282,6 +289,11 @@ type Model struct {
 
 	// --- Sidebar state (collection tree, cursor, scroll) ---
 	sidebar sidebarState
+
+	// --- Request tabs ---
+	// The fields below hold the shown tab; tabs holds the others. See
+	// request_tabs.go.
+	tabs tabsState
 
 	// --- Request pane state ---
 	activeRequest *domain.Request // currently selected request (template)
@@ -454,15 +466,6 @@ func New(deps Deps) Model {
 	}
 	certFileHint, certKeyHint, certCAHint := clientCertPlaceholders(goos)
 
-	urlInput := textinput.New()
-	urlInput.Placeholder = "https://..."
-	urlInput.CharLimit = 2048
-
-	methodInput := textinput.New()
-	methodInput.Placeholder = "METHOD"
-	methodInput.Prompt = ""
-	methodInput.CharLimit = 32
-
 	searchInput := textinput.New()
 	searchInput.Placeholder = searchPlaceholder
 	searchInput.CharLimit = 256
@@ -513,19 +516,6 @@ func New(deps Deps) Model {
 	clientCertPassword.EchoMode = textinput.EchoPassword
 	clientCertPassword.CharLimit = 512
 
-	bodyTA := textarea.New()
-	bodyTA.Placeholder = "Enter request body..."
-	bodyTA.SetHeight(5)
-
-	extractVarInput, extractSrcInput := newExtractInputs()
-	headerKeyInput := textinput.New()
-	headerKeyInput.Placeholder = "Header key"
-	headerKeyInput.CharLimit = 128
-
-	headerValueInput := textinput.New()
-	headerValueInput.Placeholder = "Header value"
-	headerValueInput.CharLimit = 2048
-
 	rootCtx := deps.Ctx
 	if rootCtx == nil {
 		rootCtx = context.Background()
@@ -550,20 +540,7 @@ func New(deps Deps) Model {
 		goos:            goos,
 		ctx:             rootCtx,
 		search:          searchState{input: searchInput},
-		editor: requestEditor{
-			method:      deps.Config.UI.DefaultMethod,
-			url:         urlInput,
-			methodInput: methodInput,
-			body:        bodyTA,
-			extract: extractEditor{
-				varInput: extractVarInput,
-				srcInput: extractSrcInput,
-			},
-			assert:   assertEditor{input: newAssertInput()},
-			preview:  scrollableText{cache: &scrollableTextCache{}},
-			bodyView: &bodyViewCache{},
-			scripts:  scriptEditor{area: newScriptArea()},
-		},
+		editor:          newRequestEditor(deps.Config.UI.DefaultMethod),
 		viewer: viewerState{
 			find:   viewerFind,
 			filter: viewerFilterState{input: viewerFilterInput},
@@ -587,11 +564,8 @@ func New(deps Deps) Model {
 			caFile:   clientCertCAFile,
 			password: clientCertPassword,
 		},
-		response: responseState{text: scrollableText{cache: &scrollableTextCache{}}},
-		pairs: pairEditor{
-			key:   headerKeyInput,
-			value: headerValueInput,
-		},
+		response:              newResponseState(),
+		pairs:                 newPairEditor(),
 		requestValidationErrs: make(map[string]string),
 		sidebar: sidebarState{
 			expanded:                make(map[string]bool),
@@ -631,6 +605,7 @@ func New(deps Deps) Model {
 		) + " bindings may be intercepted"
 	}
 
+	m.tabs = newTabsState(deps.Config.UI.OpenTabs)
 	m.cacheTextKeys()
 	m.terminalDark = lipgloss.HasDarkBackground()
 	selected, err := theme.Resolve(deps.ConfigDir, deps.Config.UI.Theme, m.terminalDark)
@@ -1419,6 +1394,10 @@ func (m Model) activePaneRequest() *domain.Request {
 }
 
 func (m Model) selectRequest(req *domain.Request) (Model, tea.Cmd) {
+	// A request is open in one tab at a time: go to the tab that has it.
+	if idx, ok := m.tabShowing(req); ok && idx != m.tabs.active {
+		return m.switchTab(idx)
+	}
 	previousID := ""
 	if m.activeRequest != nil {
 		previousID = m.activeRequest.ID
@@ -1471,7 +1450,7 @@ func (m Model) sidebarVisible() int {
 	layout := m.currentLayout()
 	v := layout.sidebarInnerH
 	if m.effectiveDim() == DimWide {
-		v = m.height - 5 // header + borders + status bar (legacy wide budget)
+		v = m.paneHeight() - 5 // header + borders + status bar (legacy wide budget)
 	}
 	v -= 2
 	if v < 1 {
@@ -1500,7 +1479,7 @@ func (m Model) applyDimSticky() Model {
 
 // currentLayout returns pane geometry for the active dim mode and focus.
 func (m Model) currentLayout() normalLayout {
-	return layoutFor(m.width, m.height, m.effectiveDim(), m.focus)
+	return layoutFor(m.width, m.paneHeight(), m.effectiveDim(), m.focus)
 }
 
 // resizeBodyTextarea sets the body textarea to fill the exact remaining space

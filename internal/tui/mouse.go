@@ -23,6 +23,14 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if m.effectiveDim() == DimAbsurd {
 		return m, nil
 	}
+	// The pane geometry starts below the tab bar.
+	if rows := m.tabBarRows(); rows > 0 {
+		if msg.Y < rows && msg.Action == tea.MouseActionPress {
+			return m.handleTabBarMouse(msg)
+		}
+		// A drag that reaches the bar goes on as if at the top of the panes.
+		msg.Y = max(0, msg.Y-rows)
+	}
 	// Shift+click extends the selection in the URL line and the body editor.
 	// Everywhere else shift-clicks are ignored so terminals that support the
 	// modifier-key native selection escape hatch can handle them themselves.
@@ -85,6 +93,10 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		msg.Button == tea.MouseButtonLeft {
 		msg.Shift = true
 		return m.handleShiftClick(msg)
+	}
+
+	if req, ok := m.newTabClickRequest(msg); ok {
+		return m.openRequestTab(req)
 	}
 
 	if msg.Action != tea.MouseActionPress || msg.Button != tea.MouseButtonLeft {

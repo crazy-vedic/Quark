@@ -189,9 +189,11 @@ func (m Model) View() string {
 		case overdueRunsMode:
 			out = m.viewOverdueRunsModal()
 		case jumpMode:
-			out = m.viewJumpMode()
+			out = m.withTabBar(m.viewJumpMode())
+		case tabConfirmMode:
+			out = m.viewTabConfirm()
 		default:
-			out = m.viewByDim()
+			out = m.withTabBar(m.viewByDim())
 		}
 	}
 
@@ -1627,6 +1629,13 @@ func (m Model) viewStatusBar(statusOverride string) string {
 			keybindings.ActionFocusResponse,
 		}},
 	}
+	if m.tabBarRows() > 0 {
+		items = append(items, hintItem{Label: "tabs", Actions: []string{
+			keybindings.ActionRequestTabPrev,
+			keybindings.ActionRequestTabNext,
+			keybindings.ActionRequestTabClose,
+		}})
+	}
 	if !m.tmuxDetected {
 		items = append(items, hintItem{Label: "cycle", Actions: []string{"pane_next", "pane_prev"}})
 	}
@@ -1635,6 +1644,7 @@ func (m Model) viewStatusBar(statusOverride string) string {
 		items = append(items,
 			hintItem{Label: "nav", Actions: []string{"sidebar_up", "sidebar_down"}},
 			hintItem{Label: "tree", Actions: []string{"sidebar_collapse", "sidebar_expand"}},
+			hintItem{Label: "new tab", Actions: []string{keybindings.ActionRequestTabOpen}},
 			hintItem{Label: "new req", Actions: []string{"sidebar_add_request"}},
 			hintItem{Label: "new col", Actions: []string{"sidebar_add"}},
 			hintItem{Label: actionRename, Actions: []string{"sidebar_rename"}},
