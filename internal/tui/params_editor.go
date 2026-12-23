@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 
 	"github.com/crazy-vedic/quark/internal/domain"
 	"github.com/crazy-vedic/quark/internal/keybindings"
@@ -77,9 +76,7 @@ func (m Model) handleParamsFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			case "save":
 				return m.saveParams()
 			case keybindings.ActionTogglePair:
-				if m.pairs.cursor < len(m.pairs.items) {
-					m.pairs.items[m.pairs.cursor].Disabled = !m.pairs.items[m.pairs.cursor].Disabled
-				}
+				m.pairs = m.pairs.toggleSelected()
 				return m.syncParamsURL(), nil
 			case "delete_pair":
 				next, cmd := m.handleHeadersFieldKey(msg)
@@ -135,34 +132,10 @@ func (m Model) viewParamsPreview(w int) string {
 		return preview.String()
 	}
 	for i, p := range m.pairs.items {
-		cursor := "  "
-		if i == m.pairs.cursor {
-			cursor = "▸ "
-		}
-		check := "[x] "
-		if p.Disabled {
-			check = "[ ] "
-		}
-		plain := truncate(cursor+check+p.Key+"="+p.Value, w-4)
-		var line string
-		switch {
-		case i == m.pairs.cursor:
-			line = lipgloss.NewStyle().Bold(true).Render(plain)
-		case p.Disabled:
-			line = m.styles.mutedStyle.Render(plain)
-		default:
-			line = lipgloss.NewStyle().Foreground(m.styles.info).Render(plain)
-		}
-		preview.WriteString(line)
+		preview.WriteString(m.viewTogglePair(p, i == m.pairs.cursor, "=", w))
 		preview.WriteString("\n")
 	}
-	preview.WriteString(m.styles.mutedStyle.Render(truncate(m.renderHints([]hintItem{
-		{Label: "toggle", Actions: []string{"param_toggle"}},
-		{Label: "add", Actions: []string{actionHeaderAdd}},
-		{Label: "edit", Actions: []string{"header_edit"}},
-		{Label: "delete", Actions: []string{"header_delete"}},
-		{Label: "save", Actions: []string{"header_save"}},
-	}), w-4)))
+	preview.WriteString(m.viewTogglePairHints(w))
 	preview.WriteString("\n")
 	return preview.String()
 }
