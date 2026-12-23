@@ -101,7 +101,7 @@ Interactive TTY may prompt when flag not set and duplicate detected.
 
 Maps Postman collection items to Quark requests:
 
-- Methods, URLs, headers, bodies
+- Methods, URLs, headers, bodies. A header disabled in Postman goes to `Params.disabled_headers`; `--include-disabled` makes it active, with a warning
 - Auth types (with warnings for unsupported modes). Bearer, Basic and header API keys become headers; `digest` becomes request auth (`AuthType: digest`, username/password only — realm/nonce come from the server)
 - Folder structure → flat request list with names
 
