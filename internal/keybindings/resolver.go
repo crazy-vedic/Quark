@@ -16,6 +16,11 @@ type Keybindings struct {
 	PanePrev      string `toml:"pane_prev"`
 	ImportCurl    string `toml:"import_curl"`
 	JumpMode      string `toml:"jump_mode"`
+	PaneWider     string `toml:"pane_wider"`
+	PaneNarrower  string `toml:"pane_narrower"`
+	PaneTaller    string `toml:"pane_taller"`
+	PaneShorter   string `toml:"pane_shorter"`
+	PaneReset     string `toml:"pane_reset"`
 
 	// Request tabs (normal mode, any pane)
 	RequestTabOpen  string `toml:"request_tab_open"`
@@ -33,6 +38,7 @@ type Keybindings struct {
 	SidebarRename        string `toml:"sidebar_rename"`
 	SidebarAddRequest    string `toml:"sidebar_add_request"`
 	SidebarImportPostman string `toml:"sidebar_import_postman"`
+	SidebarImportOpenAPI string `toml:"sidebar_import_openapi"`
 	// SidebarCollectionSettings opens the collection's auth and default headers.
 	SidebarCollectionSettings string `toml:"sidebar_collection_settings"`
 
@@ -160,6 +166,12 @@ type Keybindings struct {
 	TabNext       string `toml:"tab_next"`
 	TabPrev       string `toml:"tab_prev"`
 
+	// These work in the response pane and in the response viewer.
+	ResponseSave    string `toml:"response_save"`
+	ResponseFold    string `toml:"response_fold"`
+	ResponseFoldAll string `toml:"response_fold_all"`
+	ResponsePager   string `toml:"response_pager"` // config ui.pager ($PAGER)
+
 	// Search modal
 	SearchSelect string `toml:"search_select"`
 	SearchDown   string `toml:"search_down"`
@@ -227,6 +239,9 @@ type Resolver struct {
 	sidebar  map[string]string
 	request  map[string]string
 	response map[string]string
+	// paneSize holds the resize keys. They work in every pane but only in
+	// normal mode, and a pane's own binding for the same key wins.
+	paneSize map[string]string
 
 	// requestTabs is checked after global and the pane tables, so a key that a
 	// user bound before request tabs existed keeps its meaning.
@@ -298,6 +313,9 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.DuplicateRequest:          ActionDuplicateRequest,
 		binds.ToggleRequest:             ActionToggleRequest,
 	}
+	// Added after the other keys, so it never takes a key that an existing
+	// config already uses in the sidebar.
+	addAlias(sidebar, binds.SidebarImportOpenAPI, ActionImportOpenAPI)
 	// Arrow-key aliases mirror the hardcoded fallbacks in handleSidebarKey.
 	addAlias(sidebar, "down", "cursor_down")
 	addAlias(sidebar, "up", "cursor_up")
@@ -346,6 +364,12 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.TabNext:       "tab_next",
 		binds.TabPrev:       "tab_prev",
 	}
+	// Added after the older actions so that a config written before these keys
+	// existed keeps its own bindings.
+	addAlias(response, binds.ResponseSave, ActionResponseSave)
+	addAlias(response, binds.ResponseFold, ActionResponseFold)
+	addAlias(response, binds.ResponseFoldAll, ActionResponseFoldAll)
+	addAlias(response, binds.ResponsePager, ActionResponsePager)
 	addAlias(response, "down", "history_next")
 	addAlias(response, "up", "history_prev")
 	addAlias(response, "left", "tab_prev")
@@ -521,7 +545,17 @@ func NewResolver(binds Keybindings) *Resolver {
 	addAlias(certificate, "up", "navigate_up")
 	addAlias(certificate, "enter", "edit")
 
+	paneSize := map[string]string{
+		binds.PaneWider:    ActionPaneWider,
+		binds.PaneNarrower: ActionPaneNarrower,
+		binds.PaneTaller:   ActionPaneTaller,
+		binds.PaneShorter:  ActionPaneShorter,
+		binds.PaneReset:    ActionPaneReset,
+	}
+	delete(paneSize, "") // unbound
+
 	return &Resolver{
+		paneSize:    paneSize,
 		binds:       binds,
 		global:      global,
 		sidebar:     sidebar,
@@ -597,7 +631,10 @@ func (r *Resolver) Resolve(mode Mode, pane Pane, msg tea.KeyMsg) (string, bool) 
 		}
 	}
 
-	action, ok := r.requestTabs[key]
+	if action, ok := r.requestTabs[key]; ok {
+		return action, true
+	}
+	action, ok := r.paneSize[key]
 	return action, ok
 }
 
@@ -682,6 +719,9 @@ func Validate(binds Keybindings) map[string][]string {
 		{binds.RequestTabNext, ActionRequestTabNext},
 		{binds.RequestTabClose, ActionRequestTabClose},
 		{binds.ClientCerts, ActionClientCerts},
+		{binds.PaneWider, ActionPaneWider}, {binds.PaneNarrower, ActionPaneNarrower},
+		{binds.PaneTaller, ActionPaneTaller}, {binds.PaneShorter, ActionPaneShorter},
+		{binds.PaneReset, ActionPaneReset},
 	}
 	modes := [][]binding{
 		// normal mode panes
@@ -698,6 +738,7 @@ func Validate(binds Keybindings) map[string][]string {
 			},
 			{binds.SidebarAddRequest, "sidebar_add_request"},
 			{binds.SidebarImportPostman, ActionImportPostman},
+			{binds.SidebarImportOpenAPI, ActionImportOpenAPI},
 			{binds.SidebarCollectionSettings, ActionSidebarCollectionSettings},
 			{binds.DuplicateRequest, ActionDuplicateRequest},
 			{binds.ToggleRequest, ActionToggleRequest},
@@ -720,6 +761,10 @@ func Validate(binds Keybindings) map[string][]string {
 		{{binds.ResponseDown, "response_down"}, {binds.ResponseUp, "response_up"},
 			{binds.ResponseRetry, "response_retry"},
 			{binds.ResponseMark, "response_mark"}, {binds.ResponseDiff, "response_diff"},
+			{binds.ResponseSave, ActionResponseSave},
+			{binds.ResponseFold, ActionResponseFold},
+			{binds.ResponseFoldAll, ActionResponseFoldAll},
+			{binds.ResponsePager, ActionResponsePager},
 			{binds.TabBody, "tab_body"}, {binds.TabHeaders, "tab_headers"},
 			{binds.TabRaw, "tab_raw"}, {binds.TabNext, "tab_next"},
 			{binds.TabPrev, "tab_prev"}},

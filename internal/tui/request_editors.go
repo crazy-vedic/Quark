@@ -82,7 +82,13 @@ func (m Model) beginHeadersEdit() Model {
 		return m.status("error",
 			"This request's stored headers are not valid JSON; refusing to edit and overwrite them")
 	}
-	m.pairs = m.pairs.load(parseHeadersJSON(m.activeRequest.Headers))
+	stored, err := domain.ParseRequestParams(m.activeRequest.Params)
+	if err != nil {
+		return m.status("error",
+			"This request's stored disabled headers are not valid JSON; "+
+				"refusing to edit and overwrite them")
+	}
+	m.pairs = m.pairs.load(headerEditorPairs(m.activeRequest.Headers, stored.DisabledHeaders))
 	m.pairs.cookies = false
 	m.editor.field = headersField
 	return m.clearStatus()

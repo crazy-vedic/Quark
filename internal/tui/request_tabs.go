@@ -63,6 +63,9 @@ type tabsState struct {
 	// baseline is the content of the open field when it was opened. The tab has
 	// unsaved edits while the field differs from it.
 	baseline string
+	// wsWaiting is set while another dialog covers the WebSocket dialog of the
+	// shown tab.
+	wsWaiting bool
 	// background is set while a message runs in a tab that is not shown.
 	background bool
 	// touched is set once a tab was switched to or closed, after which the shown
@@ -190,7 +193,7 @@ func (m Model) parkTab() Model {
 	t.loading = m.loading
 	t.wsDialCtx = m.wsDialCtx
 	t.ws = m.ws
-	t.wsOpen = m.mode == wsMode
+	t.wsOpen = m.mode == wsMode || m.tabs.wsWaiting
 	t.err = m.err
 	t.statusErr = m.statusErr
 	t.statusSuccess = m.statusSuccess
@@ -217,12 +220,13 @@ func (m Model) loadTab(idx int) Model {
 	m.loading = t.loading
 	m.wsDialCtx = t.wsDialCtx
 	m.ws = t.ws
-	// The WebSocket dialog belongs to a tab; other dialogs stay open.
-	if t.wsOpen {
-		m.mode = wsMode
-	} else if m.mode == wsMode {
+	// The WebSocket dialog belongs to a tab. Any other dialog stays open, and
+	// the WebSocket dialog waits until it is closed.
+	if m.mode == wsMode {
 		m.mode = normalMode
 	}
+	m.tabs.wsWaiting = t.wsOpen
+	m = m.openWaitingWS()
 	m.err = t.err
 	m.statusErr = t.statusErr
 	m.statusSuccess = t.statusSuccess
@@ -230,6 +234,16 @@ func (m Model) loadTab(idx int) Model {
 	if t.theme != m.theme {
 		m.styleInputs()
 		m.response.text.InvalidateFormatting()
+	}
+	return m
+}
+
+// openWaitingWS opens the WebSocket dialog of the shown tab once no other
+// dialog is open.
+func (m Model) openWaitingWS() Model {
+	if m.tabs.wsWaiting && m.mode == normalMode {
+		m.tabs.wsWaiting = false
+		m.mode = wsMode
 	}
 	return m
 }
@@ -410,13 +424,19 @@ func (t requestTab) release() tea.Cmd {
 	return nil
 }
 
-// ReleaseResponses deletes the temporary response files of every tab. Call it
-// after the program ended.
+// ReleaseResponses deletes the temporary response files of every tab, also
+// those that the viewer, the save prompt or an abandoned save still holds. Call
+// it after the program ended.
 func (m Model) ReleaseResponses() {
 	m.response.releaseResult()
 	for _, t := range m.tabs.items {
 		t.response.releaseResult()
 	}
+	if m.viewer.releaseBody != nil {
+		m.viewer.releaseBody()
+	}
+	m.endSaveHold()
+	exec.RemoveExpiredTempFiles()
 }
 
 // --- Keys ---
@@ -740,13 +760,19 @@ func (m Model) requestCloseTab(idx int) (Model, tea.Cmd) {
 	return m.closeTab(idx)
 }
 
-// requestQuit quits, asking first when one of several tabs has unsaved edits.
-// With a single tab the quit key only works while no field is open.
-func (m Model) requestQuit() (Model, tea.Cmd) {
+// quit is the one way out of the program. It asks first when one of several
+// tabs has unsaved edits, in the same question as a save that still runs. With
+// only a running save, the first request is refused, because quitting would drop
+// the file. With a single tab the quit key only works while no field is open.
+func (m Model) quit() (Model, tea.Cmd) {
 	if len(m.tabs.items) > 1 && len(m.unsavedTabTitles()) > 0 {
 		m.tabs.confirm = tabConfirm{quit: true}
 		m.mode = tabConfirmMode
 		return m, nil
+	}
+	if m.saving.running > 0 && !m.saving.quitWarned {
+		m.saving.quitWarned = true
+		return m.status("warn", "Still saving a response body; quit again to abandon it"), nil
 	}
 	return m, tea.Quit
 }
@@ -775,6 +801,7 @@ func (m Model) handleTabConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.mode = normalMode
 		m.tabs.confirm = tabConfirm{}
 		if confirm.quit {
+			// The question named everything that quit checks.
 			return m, tea.Quit
 		}
 		if idx, ok := m.tabs.index(confirm.tab); ok {
@@ -874,7 +901,7 @@ func (m Model) updateTabs(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if nm.editor.field != m.editor.field && nm.activeTabID() == m.activeTabID() {
 		nm.tabs.baseline = editFingerprint(nm.editor, nm.pairs)
 	}
-	return nm.saveTabs(), tagTabCmd(cmd, nm.activeTabID())
+	return nm.openWaitingWS().saveTabs(), tagTabCmd(cmd, nm.activeTabID())
 }
 
 // updateParkedTab runs msg with a parked tab loaded, then shows the current tab
@@ -884,7 +911,9 @@ func (m Model) updateParkedTab(idx int, msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil // it opens the viewer, which would cover the shown tab
 	}
 	shown, focus, mode := m.tabs.active, m.focus, m.mode
-	m = m.parkTab().loadTab(idx)
+	m = m.parkTab()
+	m.mode = normalMode // dialogs belong to the shown tab
+	m = m.loadTab(idx)
 	id, wasLoading := m.activeTabID(), m.loading
 	m.tabs.background = true
 	next, cmd := m.update(msg)
@@ -896,9 +925,10 @@ func (m Model) updateParkedTab(idx int, msg tea.Msg) (tea.Model, tea.Cmd) {
 	if finished {
 		m.tabs.items[idx].unseen = true
 	}
+	m.mode = mode
 	m = m.loadTab(shown)
 	m.tabs.background = false
-	m.focus, m.mode = focus, mode
+	m.focus = focus
 	return m, tagTabCmd(cmd, id)
 }
 

@@ -24,6 +24,7 @@ var groups = []struct {
 		"quit", "help", ActionSearch,
 		ActionFocusSidebar, ActionFocusRequest, ActionFocusResponse,
 		"pane_next", "pane_prev", ActionClientCerts, ActionImportCurl, ActionJumpMode,
+		ActionPaneWider, ActionPaneNarrower, ActionPaneTaller, ActionPaneShorter, ActionPaneReset,
 	}},
 	{"Request Tabs", []string{
 		ActionRequestTabOpen, ActionRequestTabPrev, ActionRequestTabNext, ActionRequestTabClose,
@@ -35,7 +36,7 @@ var groups = []struct {
 	{"Sidebar", []string{
 		"sidebar_down", "sidebar_up", "sidebar_expand", "sidebar_collapse",
 		"sidebar_add_request", "sidebar_add", "sidebar_delete", "sidebar_rename",
-		ActionImportPostman, ActionSidebarCollectionSettings,
+		ActionImportPostman, ActionImportOpenAPI, ActionSidebarCollectionSettings,
 	}},
 	{"Env Editor", []string{
 		"env_save", "env_cancel", "env_create",
@@ -102,6 +103,7 @@ var groups = []struct {
 	}},
 	{"Response", []string{
 		"response_down", "response_up", "response_retry", "response_mark", "response_diff",
+		ActionResponseSave, ActionResponsePager, ActionResponseFold, ActionResponseFoldAll,
 		"tab_body", "tab_headers", "tab_raw", "tab_next", "tab_prev",
 	}},
 	{"Search", []string{

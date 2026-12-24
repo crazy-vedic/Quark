@@ -249,7 +249,7 @@ func TestCommandPalette_FiltersAndOpensSchedulePrompt(t *testing.T) {
 
 func TestCommandPalette_OffersTUIRequestCollectionAndEnvironmentActions(t *testing.T) {
 	m := newModel(defaultConfig())
-	m = callUpdate(t, m, tea.WindowSizeMsg{Width: 120, Height: 60})
+	m = callUpdate(t, m, tea.WindowSizeMsg{Width: 120, Height: 70})
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'>'}})
 	view := m.View()
@@ -259,6 +259,7 @@ func TestCommandPalette_OffersTUIRequestCollectionAndEnvironmentActions(t *testi
 		"Delete selected request", "Open environment editor", "Next environment",
 		"Previous environment", "Create collection", "Create request in collection",
 		"Rename selected collection", "Delete selected collection", "Search saved requests", "Import Postman collection",
+		"Import OpenAPI document",
 	} {
 		assert.Containsf(t, view, title, "missing command palette action %q", title)
 	}

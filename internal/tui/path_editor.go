@@ -131,10 +131,5 @@ func (m Model) viewPathPreview(w int) string {
 		preview.WriteString(line)
 		preview.WriteString("\n")
 	}
-	preview.WriteString(m.styles.mutedStyle.Render(truncate(m.renderHints([]hintItem{
-		{Label: "edit", Actions: []string{"header_edit"}},
-		{Label: "save", Actions: []string{"header_save"}},
-	}), w-4)))
-	preview.WriteString("\n")
 	return preview.String()
 }

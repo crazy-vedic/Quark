@@ -120,7 +120,8 @@ func (m Model) logDroppedKey(km tea.KeyMsg) {
 //
 // Update routes a message. A paste request (Ctrl+V) takes a new ticket so that
 // results are applied in request order; see paste_routing.go.
-func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m Model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
+	defer m.trackHints(msg)(&next, &cmd)
 	if mm, ok := msg.(tea.MouseMsg); ok {
 		if mm.Action == tea.MouseActionMotion {
 			m.lastMouseAt = m.now()
@@ -155,6 +156,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		), nil
 	case clipboardErrorMsg:
 		return m.status("error", "Clipboard: "+msg.err.Error()), nil
+	case keyUsageSavedMsg:
+		return m.handleKeyUsageSaved(msg), nil
 	case themeWatchTickMsg:
 		return m.handleThemeWatchTick()
 
@@ -171,6 +174,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case externalEditorDoneMsg:
 		return m.handleExternalEditorDone(msg), nil
 
+	case pagerReadyMsg:
+		return m.runPager(msg)
+	case pagerDoneMsg:
+		return m.handlePagerDone(msg)
+
+	case saveBodyDoneMsg:
+		return m.handleSaveBodyDone(msg), nil
+
 	case postmanImportResultMsg:
 		m.postman.busy = false
 		m.postman.output = formatPostmanImportResult(msg.result, msg.err)
@@ -182,11 +193,19 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case openAPIImportResultMsg:
+		return m.handleOpenAPIImportResult(msg)
+
 	case tea.WindowSizeMsg:
-		return m.resize(msg.Width, msg.Height), nil
+		m, cmd := m.endPaneDrag()
+		return m.resize(msg.Width, msg.Height), cmd
 
 	case softWindowSizeMsg:
-		return m.resize(msg.Width, msg.Height), nil
+		m, cmd := m.endPaneDrag()
+		return m.resize(msg.Width, msg.Height), cmd
+
+	case paneSizesSettledMsg:
+		return m.handlePaneSizesSettled(msg)
 
 	case tea.MouseMsg:
 		return m.handleMouse(msg)
@@ -226,6 +245,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			)
 		}
 		return m, nil
+
+	case viewerFullBodyMsg:
+		return m.showFullViewerBody(msg)
 
 	case viewerFilterResultMsg:
 		return m.applyViewerFilterResult(msg), nil
@@ -267,7 +289,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
-		return m.handleKey(msg)
+		// A key can open a modal, so it ends a border drag first.
+		m, dragCmd := m.endPaneDrag()
+		next, cmd := m.handleKey(msg)
+		return next, tea.Batch(dragCmd, cmd)
 
 	case httpResponseMsg:
 		return m.handleHTTPResponse(msg)
@@ -463,6 +488,12 @@ func (m Model) resize(width, height int) Model {
 	if m.mode == postmanImportMode {
 		m.postman.path.Width = max(20, min(m.width-12, 100))
 	}
+	if m.mode == openAPIImportMode {
+		m = m.resizeOpenAPIImport()
+	}
+	if m.viewer.foldCursor {
+		m.viewer.showFoldCursor(m.viewerTextSize())
+	}
 	return m
 }
 
@@ -538,6 +569,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleClientCertKey(msg)
 	case postmanImportMode:
 		return m.handlePostmanImportKey(msg)
+	case openAPIImportMode:
+		return m.handleOpenAPIImportKey(msg)
 	case collectionSettingsMode:
 		return m.handleCollectionSettingsKey(msg)
 	case wsMode:
@@ -548,6 +581,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleJumpKey(msg)
 	case tabConfirmMode:
 		return m.handleTabConfirmKey(msg)
+	case saveBodyMode:
+		return m.handleSaveBodyKey(msg)
 	default:
 		return m.handleNormalKey(msg)
 	}
@@ -558,7 +593,7 @@ func (m Model) logKey(msg tea.KeyMsg) {
 	if m.debugLog == nil {
 		return
 	}
-	if m.mode == importMode || m.mode == postmanImportMode {
+	if m.mode == importMode || m.mode == postmanImportMode || m.mode == openAPIImportMode {
 		// The import textarea can contain credentials, request bodies, and
 		// literal certificate passwords. Log only structural key metadata.
 		fmt.Fprintf(
@@ -733,7 +768,7 @@ func isVerticalScrollKey(msg tea.KeyMsg) bool {
 func (m Model) dispatchNormalAction(action string) (tea.Model, tea.Cmd) {
 	switch action {
 	case "quit":
-		return m.requestQuit()
+		return m.quit()
 	case "help":
 		return m.openHelp(), nil
 	case keybindings.ActionSearch:
@@ -780,10 +815,15 @@ func (m Model) dispatchNormalAction(action string) (tea.Model, tea.Cmd) {
 		return m.openCurlImport(), textarea.Blink
 	case keybindings.ActionImportPostman:
 		return m.openPostmanImportModal(), textinput.Blink
+	case keybindings.ActionImportOpenAPI:
+		return m.openOpenAPIImportModal(), textinput.Blink
 	case keybindings.ActionEnvNext:
 		return m.cycleEnv(1)
 	case keybindings.ActionEnvPrev:
 		return m.cycleEnv(-1)
+	}
+	if next, cmd, ok := m.handlePaneSizeAction(action); ok {
+		return next, cmd
 	}
 
 	// Pane-specific actions.
@@ -926,6 +966,14 @@ func (m Model) handleResponseAction(action string, parent ...*timing.Span) (tea.
 		return m.toggleHistoryMark(), nil
 	case "history_diff":
 		return m.compareMarkedHistory()
+	case keybindings.ActionResponseSave:
+		return m.openSaveBody()
+	case keybindings.ActionResponsePager:
+		return m.openPager()
+	case keybindings.ActionResponseFold:
+		return m.openFoldViewer(false)
+	case keybindings.ActionResponseFoldAll:
+		return m.openFoldViewer(true)
 	case "retry_request":
 		if m.loading || m.executor == nil {
 			return m, nil
@@ -1403,6 +1451,11 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Next request tab", Action: keybindings.ActionRequestTabNext},
 	{Title: "Previous request tab", Action: keybindings.ActionRequestTabPrev},
 	{Title: "Close request tab", Action: keybindings.ActionRequestTabClose},
+	{Title: "Make focused pane wider", Action: keybindings.ActionPaneWider},
+	{Title: "Make focused pane narrower", Action: keybindings.ActionPaneNarrower},
+	{Title: "Make focused pane taller", Action: keybindings.ActionPaneTaller},
+	{Title: "Make focused pane shorter", Action: keybindings.ActionPaneShorter},
+	{Title: "Reset pane sizes", Action: keybindings.ActionPaneReset},
 	{Title: "Search saved requests", Action: keybindings.ActionSearch},
 	{Title: "Send request", Action: keybindings.ActionSendRequest},
 	{Title: "Edit request URL", Action: keybindings.ActionEditURL},
@@ -1428,6 +1481,9 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Schedule request", Action: keybindings.ActionScheduleRun},
 	{Title: "Enable or disable request", Action: keybindings.ActionToggleRequest},
 	{Title: "Copy request as curl", Action: keybindings.ActionExportCurl},
+	{Title: "Save response body to a file", Action: keybindings.ActionResponseSave},
+	{Title: "Open response body in pager", Action: keybindings.ActionResponsePager},
+	{Title: "Fold response JSON in the viewer", Action: keybindings.ActionResponseFold},
 	{Title: "Open environment editor", Action: keybindings.ActionEnvOpen},
 	{Title: "Next environment", Action: keybindings.ActionEnvNext},
 	{Title: "Previous environment", Action: keybindings.ActionEnvPrev},
@@ -1437,6 +1493,7 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Delete selected collection", Action: deleteToken},
 	{Title: "Import curl command", Action: keybindings.ActionImportCurl},
 	{Title: "Import Postman collection", Action: keybindings.ActionImportPostman},
+	{Title: "Import OpenAPI document", Action: keybindings.ActionImportOpenAPI},
 	{Title: "Client certificates", Action: keybindings.ActionClientCerts},
 	{Title: "Open help", Action: "help"},
 }
@@ -1514,7 +1571,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 	m = m.closeSearch()
 	switch action {
 	case "quit":
-		return m.requestQuit()
+		return m.quit()
 	case "help":
 		return m.openHelp(), nil
 	case keybindings.ActionSendRequest:
@@ -1528,6 +1585,7 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 		return m.handleRequestAction(action)
 	case keybindings.ActionImportCurl,
 		keybindings.ActionImportPostman,
+		keybindings.ActionImportOpenAPI,
 		keybindings.ActionClientCerts:
 		return m.dispatchNormalAction(action)
 	case keybindings.ActionFocusSidebar,
@@ -1537,6 +1595,11 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 		keybindings.ActionRequestTabNext,
 		keybindings.ActionRequestTabPrev,
 		keybindings.ActionRequestTabClose,
+		keybindings.ActionPaneWider,
+		keybindings.ActionPaneNarrower,
+		keybindings.ActionPaneTaller,
+		keybindings.ActionPaneShorter,
+		keybindings.ActionPaneReset,
 		keybindings.ActionSearch:
 		return m.dispatchNormalAction(action)
 	case keybindings.ActionEditURL,
@@ -1566,6 +1629,11 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 		keybindings.ActionDuplicateRequest,
 		keybindings.ActionMoveRequest:
 		m.focus = requestPane
+		return m.dispatchNormalAction(action)
+	case keybindings.ActionResponseSave,
+		keybindings.ActionResponsePager,
+		keybindings.ActionResponseFold:
+		m.focus = responsePane
 		return m.dispatchNormalAction(action)
 	case actionScratchAdd:
 		m.focus = sidebarPane
@@ -1887,7 +1955,7 @@ func (m Model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.help = m.help.toTop()
 			return m, textinput.Blink
 		case "quit":
-			return m.requestQuit()
+			return m.quit()
 		case keybindings.ActionClose:
 			m.mode = normalMode
 			m.help = m.help.toTop()
@@ -2427,6 +2495,8 @@ func (m Model) handleHeadersFieldKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "delete_pair":
 			m.pairs = m.pairs.deleteSelected()
 			return m, nil
+		case keybindings.ActionTogglePair:
+			return m.toggleHeaderPair(), nil
 		case "edit_pair":
 			if pair, ok := m.pairs.selected(); ok {
 				return m.beginHeaderPairEdit(pair)
@@ -2501,18 +2571,19 @@ func (m Model) saveHeaders() (Model, tea.Cmd) {
 	if m.activeRequest == nil {
 		return m, nil
 	}
-	headersMap := make(http.Header, len(m.pairs.items))
-	for _, p := range m.pairs.items {
-		if p.Key != "" {
-			headersMap.Add(p.Key, p.Value)
-		}
+	stored, err := domain.ParseRequestParams(m.activeRequest.Params)
+	if err != nil {
+		return m.status("error",
+			"This request's stored disabled headers are not valid JSON; not saving over them"), nil
 	}
-	headersJSON, err := json.Marshal(headersMap)
+	headersJSON, disabled, err := splitHeaderPairs(m.pairs.items)
 	if err != nil {
 		m = m.status("error", "Failed to marshal headers: "+err.Error())
 		return m, nil
 	}
-	m.activeRequest.Headers = string(headersJSON)
+	stored.DisabledHeaders = disabled
+	m.activeRequest.Headers = headersJSON
+	m.activeRequest.Params = stored.String()
 	m.pairs.items = nil
 	m.editor.field = noneField
 	m = m.status("success", "Headers updated")

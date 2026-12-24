@@ -275,13 +275,17 @@ func appendCollection(out *[]exportFile, prefix string, c *Collection) error {
 		Meta:        text(c.Meta),
 	}
 	for _, req := range c.Requests {
-		file := names.next(slug(req.Name), yamlExt)
-		meta.Requests = append(meta.Requests, file)
-		data, err := encodeYAML(requestToFile(req))
+		name := names.next(slug(req.Name), yamlExt)
+		meta.Requests = append(meta.Requests, name)
+		file, err := requestToFile(req)
 		if err != nil {
 			return fmt.Errorf("encode request %q: %w", req.Name, err)
 		}
-		*out = append(*out, exportFile{rel: prefix + file, data: data})
+		data, err := encodeYAML(file)
+		if err != nil {
+			return fmt.Errorf("encode request %q: %w", req.Name, err)
+		}
+		*out = append(*out, exportFile{rel: prefix + name, data: data})
 	}
 	for _, child := range c.Children {
 		sub := names.next(slug(child.Name), "")
@@ -396,7 +400,7 @@ func removeEmptyDir(dir string) error {
 	return nil
 }
 
-func requestToFile(req *domain.Request) requestFile {
+func requestToFile(req *domain.Request) (requestFile, error) {
 	out := requestFile{
 		Name: req.Name, Method: req.Method, URL: req.URL, Body: text(req.Body),
 	}
@@ -408,9 +412,14 @@ func requestToFile(req *domain.Request) requestFile {
 			out.Headers[key] = headerNode(values)
 		}
 	}
+	params, err := domain.ParseRequestParams(req.Params)
+	if err != nil {
+		return requestFile{}, fmt.Errorf("stored params: %w", err)
+	}
+	out.DisabledHeaders = disabledHeaderNodes(params.DisabledHeaders)
 	authType := domain.NormalizeAuthType(req.AuthType)
 	if authType == domain.AuthTypeNone {
-		return out
+		return out, nil
 	}
 	auth := &authFile{Type: authType}
 	cfg, err := domain.ParseAuthConfig(req.AuthConfig)
@@ -432,7 +441,7 @@ func requestToFile(req *domain.Request) requestFile {
 		}
 	}
 	out.Auth = auth
-	return out
+	return out, nil
 }
 
 func toText(vars map[string]string) map[string]text {
@@ -441,6 +450,22 @@ func toText(vars map[string]string) map[string]text {
 		out[key] = text(value)
 	}
 	return out
+}
+
+// disabledHeaderNodes groups disabled headers by name, as Headers are written.
+func disabledHeaderNodes(headers []domain.DisabledHeader) map[string]yaml.Node {
+	if len(headers) == 0 {
+		return nil
+	}
+	values := make(map[string][]string, len(headers))
+	for _, h := range headers {
+		values[h.Key] = append(values[h.Key], h.Value)
+	}
+	nodes := make(map[string]yaml.Node, len(values))
+	for key, list := range values {
+		nodes[key] = headerNode(list)
+	}
+	return nodes
 }
 
 func headerNode(values []string) yaml.Node {

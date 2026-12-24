@@ -191,3 +191,67 @@ func TestCLI_Keybindings_ConfigRoundtrip(t *testing.T) {
 	assert.Contains(t, out, "send_request")
 	assert.Contains(t, out, "ctrl+s")
 }
+
+// --- pane size keys ---
+
+// "+" is also the separator in names such as ctrl+s, and "-" looks like a
+// flag, so both must survive set, save and list.
+func TestCLI_Keybindings_PaneSizeKeys(t *testing.T) {
+	dir := t.TempDir()
+	fields := func(out, action string) string {
+		for _, line := range strings.Split(out, "\n") {
+			if f := strings.Fields(line); len(f) == 2 && f[0] == action {
+				return f[1]
+			}
+		}
+		return ""
+	}
+	out, _, code := runQuarkWithHome(t, dir, "keybindings", "list")
+	require.Equal(t, 0, code)
+	for action, key := range map[string]string{
+		"pane_wider": ">", "pane_narrower": "<", "pane_taller": "+",
+		"pane_shorter": "-", "pane_reset": "=",
+	} {
+		assert.Equal(t, key, fields(out, action), action)
+	}
+
+	_, stderr, code := runQuarkWithHome(t, dir, "keybindings", "set", "pane_reset", "+")
+	assert.NotEqual(t, 0, code, "+ is taken by pane_taller")
+	assert.Contains(t, stderr, "+ is bound to pane_reset and pane_taller")
+
+	for _, set := range [][2]string{
+		{"pane_taller", "ctrl++"}, {"pane_shorter", "+"}, {"pane_reset", "-"},
+	} {
+		_, stderr, code = runQuarkWithHome(t, dir, "keybindings", "set", set[0], set[1])
+		require.Equal(t, 0, code, stderr)
+	}
+	out, _, code = runQuarkWithHome(t, dir, "keybindings", "list")
+	require.Equal(t, 0, code)
+	assert.Equal(t, "ctrl++", fields(out, "pane_taller"))
+	assert.Equal(t, "+", fields(out, "pane_shorter"))
+	assert.Equal(t, "-", fields(out, "pane_reset"))
+}
+
+// The CLI must accept pane sizes the TUI saved, keep them when it rewrites
+// config.toml, and name the setting when a value cannot work.
+func TestCLI_ConfigPaneSizes(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".quark", "config.toml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	sizes := "[ui]\nsidebar_width = 34\nsidebar_share = 0.4\nrequest_share = 0.625\n"
+	require.NoError(t, os.WriteFile(path, []byte(sizes), 0o600))
+
+	_, stderr, code := runQuarkWithHome(t, dir, "keybindings", "set", "quit", "Q")
+	require.Equal(t, 0, code, stderr)
+	assert.NotContains(t, stderr, "unknown setting")
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(string(raw), sizes), string(raw))
+
+	bad := "[ui]\nsidebar_width = -3\nrequest_share = 1.5\n"
+	require.NoError(t, os.WriteFile(path, []byte(bad), 0o600))
+	_, stderr, code = runQuarkWithHome(t, dir, "keybindings", "list")
+	assert.NotEqual(t, 0, code)
+	assert.Contains(t, stderr, "ui.sidebar_width")
+	assert.Contains(t, stderr, "ui.request_share")
+}

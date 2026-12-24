@@ -62,6 +62,7 @@ var textWidgets = [...]namedWidget{
 	{"curlImport.input", func(m *Model) TextWidget { return &m.curlImport.input }},
 	{"curlImport.name", func(m *Model) TextWidget { return &m.curlImport.name }},
 	{"postman.path", func(m *Model) TextWidget { return &m.postman.path }},
+	{"openAPI.path", func(m *Model) TextWidget { return &m.openAPI.path }},
 	{"prompt.input", func(m *Model) TextWidget { return &m.prompt.input }},
 	{"schedule.input", func(m *Model) TextWidget { return &m.schedule.input }},
 	{"certs.host", func(m *Model) TextWidget { return &m.certs.host }},
@@ -116,6 +117,7 @@ var textWidgets = [...]namedWidget{
 	}},
 	{"envEditor.editKey", func(m *Model) TextWidget { return &m.envEditor.editKey }},
 	{"envEditor.editVal", func(m *Model) TextWidget { return &m.envEditor.editVal }},
+	{"saving.input", func(m *Model) TextWidget { return &m.saving.input }},
 	{"ws.input", func(m *Model) TextWidget { return &m.ws.input }},
 }
 

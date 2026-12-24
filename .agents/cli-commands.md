@@ -184,7 +184,7 @@ Imports Postman Collection v2.1 JSON or a bulk export directory (collections + e
 |---|---|---|
 | `--collection-name`, `-n` | (from file) | Override imported collection name |
 | `--on-duplicate` | `duplicate` | Action when name exists: `replace`, `duplicate`, `merge`, `skip` |
-| `--include-disabled` | off | Import headers switched off in Postman as active headers. By default they are left out; either way each one is listed as a warning (name only, never the value) |
+| `--include-disabled` | off | Import headers switched off in Postman as active headers. Each one is listed as a warning (name only, never the value). By default they are imported switched off |
 
 Interactive prompts may appear for duplicate handling when run in a TTY. Uses transactions for atomic imports.
 
@@ -232,7 +232,7 @@ Prints the execution history of one saved request as a HAR 1.2 document on stdou
 
 ## import-openapi
 
-**Source:** `internal/cli/import_openapi.go`, conversion in `internal/openapi/openapi.go`
+**Source:** `internal/cli/import_openapi.go` (command); saving in `internal/openapiimport/`, which the TUI also uses; conversion in `internal/openapi/openapi.go`
 
 ```
 quark import-openapi <file.json|file.yaml>
@@ -319,7 +319,8 @@ Used when `lazyCommand` (`cmd/quark/lazy.go`) mirrors the real commands.
 | Manage collections | `collection` commands | Sidebar |
 | Environments | `env` commands | Env mode (`e`) |
 | Import cURL | `import curl` | Import modal |
-| Import Postman | `import-postman` | Not available in TUI |
+| Import Postman | `import-postman` | `I` in the sidebar |
+| Import OpenAPI | `import-openapi` | `O` in the sidebar |
 | Search | `search` | Search mode (`s`) |
 | Schedule | `schedule` commands | Schedule mode |
 | Keybindings | `keybindings` commands | Not configurable in TUI (use CLI) |

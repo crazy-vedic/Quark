@@ -82,7 +82,8 @@ type Options struct {
 	OnDuplicate Action
 	// Resolve, when set, is asked about every name conflict.
 	Resolve Resolver
-	// IncludeDisabled imports headers that are switched off in Postman.
+	// IncludeDisabled imports headers that are switched off in Postman as active
+	// headers. By default they are imported switched off.
 	IncludeDisabled bool
 }
 

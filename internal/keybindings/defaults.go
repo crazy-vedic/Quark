@@ -22,6 +22,11 @@ func DefaultKeybindings() Keybindings {
 		PanePrev:      KeyShiftTab,
 		ImportCurl:    "i",
 		JumpMode:      "g",
+		PaneWider:     ">",
+		PaneNarrower:  "<",
+		PaneTaller:    "+",
+		PaneShorter:   "-",
+		PaneReset:     "=",
 
 		// Request tabs (normal mode, any pane)
 		RequestTabOpen:  "ctrl+t",
@@ -39,6 +44,7 @@ func DefaultKeybindings() Keybindings {
 		SidebarRename:             "r",
 		SidebarAddRequest:         "a",
 		SidebarImportPostman:      "I",
+		SidebarImportOpenAPI:      "O",
 		SidebarCollectionSettings: "o",
 
 		// Request pane
@@ -164,6 +170,11 @@ func DefaultKeybindings() Keybindings {
 		TabRaw:        "r",
 		TabNext:       KeyRight,
 		TabPrev:       KeyLeft,
+
+		ResponseSave:    "w",
+		ResponseFold:    "z",
+		ResponseFoldAll: "Z",
+		ResponsePager:   "o",
 
 		// Search modal
 		SearchSelect: KeyEnter,

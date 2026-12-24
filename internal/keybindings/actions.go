@@ -36,6 +36,11 @@ const (
 	ActionClientCerts        = "client_certificates"
 	ActionImportCurl         = "import_curl"
 	ActionJumpMode           = "jump_mode"
+	ActionPaneWider          = "pane_wider"
+	ActionPaneNarrower       = "pane_narrower"
+	ActionPaneTaller         = "pane_taller"
+	ActionPaneShorter        = "pane_shorter"
+	ActionPaneReset          = "pane_reset"
 	ActionExportCurl         = "export_curl"
 	// The request tab actions open, switch and close tabs. They are not the
 	// response pane's tab_next and tab_prev.
@@ -44,6 +49,7 @@ const (
 	ActionRequestTabPrev  = "request_tab_prev"
 	ActionRequestTabClose = "request_tab_close"
 	ActionImportPostman   = "sidebar_import_postman"
+	ActionImportOpenAPI   = "sidebar_import_openapi"
 	// ActionSidebarCollectionSettings opens the selected collection's inherited
 	// auth and headers.
 	ActionSidebarCollectionSettings = "sidebar_collection_settings"
@@ -65,6 +71,14 @@ const (
 	ActionCertAdd                   = "cert_add"
 	ActionRequestDelete             = "request_delete"
 	ActionQuit                      = "quit"
+	// ActionResponseSave saves the shown response body to a file.
+	ActionResponseSave = "response_save"
+	// ActionResponseFold folds or unfolds a JSON object or array in the
+	// response viewer; ActionResponseFoldAll does so for all of them.
+	ActionResponseFold    = "response_fold"
+	ActionResponseFoldAll = "response_fold_all"
+	// ActionResponsePager opens the shown response body in the pager.
+	ActionResponsePager = "response_pager"
 
 	ActionNavigateDown = "navigate_down"
 	ActionNavigateUp   = "navigate_up"

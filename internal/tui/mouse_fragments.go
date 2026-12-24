@@ -62,5 +62,6 @@ func (m Model) filterMouseFragments(msg tea.Msg) (next tea.Model, cmd tea.Cmd, h
 // releaseBracket handles the held "[" as a key press.
 func (m Model) releaseBracket() (tea.Model, tea.Cmd) {
 	m.bracket.held = false
+	m.countHintKey(bracketKey)
 	return m.updateTabs(bracketKey)
 }

@@ -41,9 +41,15 @@ var helpActionLabels = map[string]string{
 	keybindings.ActionClientCerts:        "client certificates",
 	keybindings.ActionImportCurl:         "import curl",
 	keybindings.ActionImportPostman:      "import Postman collection",
+	keybindings.ActionImportOpenAPI:      "import OpenAPI document",
 	keybindings.ActionImportParse:        "parse curl",
 	"pane_next":                          "next pane",
 	"pane_prev":                          "prev pane",
+	keybindings.ActionPaneWider:          "widen pane",
+	keybindings.ActionPaneNarrower:       "narrow pane",
+	keybindings.ActionPaneTaller:         "taller pane",
+	keybindings.ActionPaneShorter:        "shorter pane",
+	keybindings.ActionPaneReset:          "reset pane sizes",
 	"sidebar_down":                       helpLabelMoveDown,
 	"sidebar_up":                         helpLabelMoveUp,
 	"sidebar_expand":                     "expand",
@@ -79,6 +85,10 @@ var helpActionLabels = map[string]string{
 	"response_retry":                     "retry request",
 	"response_mark":                      "mark history entry",
 	"response_diff":                      "compare marked entries",
+	keybindings.ActionResponseSave:       "save body to file",
+	keybindings.ActionResponsePager:      "open body in $PAGER",
+	keybindings.ActionResponseFold:       "fold/unfold JSON",
+	keybindings.ActionResponseFoldAll:    "fold/unfold all JSON",
 	actionTabBody:                        "show body",
 	actionTabHeaders:                     "show headers",
 	actionTabRaw:                         "show raw",
@@ -121,7 +131,7 @@ var helpActionLabels = map[string]string{
 	"header_save":                        "save headers",
 	"header_cancel":                      "cancel header edit",
 	"header_switch_field":                "switch field",
-	"param_toggle":                       "enable/disable query param",
+	"param_toggle":                       "enable/disable header or param",
 	"options_down":                       helpLabelMoveDown,
 	"options_up":                         helpLabelMoveUp,
 	"options_edit":                       "edit option row",
@@ -146,12 +156,6 @@ const (
 	helpLabelCancel         = "cancel"
 	helpLabelConfirm        = "confirm"
 )
-
-type hintItem struct {
-	Label          string
-	Actions        []string
-	IncludeAliases bool
-}
 
 // View implements tea.Model. Renders all panes and overlays.
 func (m Model) View() string {
@@ -182,6 +186,8 @@ func (m Model) View() string {
 			out = m.viewClientCertModal()
 		case postmanImportMode:
 			out = m.viewPostmanImportModal()
+		case openAPIImportMode:
+			out = m.viewOpenAPIImportModal()
 		case collectionSettingsMode:
 			out = m.viewCollectionSettingsModal()
 		case wsMode:
@@ -192,6 +198,8 @@ func (m Model) View() string {
 			out = m.withTabBar(m.viewJumpMode())
 		case tabConfirmMode:
 			out = m.viewTabConfirm()
+		case saveBodyMode:
+			out = m.viewSaveBodyModal()
 		default:
 			out = m.withTabBar(m.viewByDim())
 		}
@@ -424,17 +432,15 @@ func (m Model) viewHeadersPreview(w int) string {
 			msg.WriteString(m.renderHintKeys([]string{actionHeaderAdd}, false))
 			msg.WriteString(" to add.\n")
 			preview.WriteString(m.styles.mutedStyle.Render(msg.String()))
-		} else {
+		} else if m.pairs.cookies {
+			// The header list is rendered by viewHeaderList, once the space
+			// for it is known.
 			for i, p := range m.pairs.items {
 				cursor := "  "
 				if i == m.pairs.cursor {
 					cursor = "▸ "
 				}
-				separator := ": "
-				if m.pairs.cookies {
-					separator = "="
-				}
-				plain := truncate(cursor+p.Key+separator+p.Value, w-4)
+				plain := truncate(cursor+p.Key+"="+p.Value, w-4)
 				var line string
 				if i == m.pairs.cursor {
 					line = lipgloss.NewStyle().Bold(true).Render(plain)
@@ -644,64 +650,8 @@ func (m Model) viewRequestPane(w, h int) string {
 		)
 	}
 
-	// Responsive key hints — shorten at narrow terminals, then hard-clamp to one
-	// row so long bindings never wrap onto a second line inside the pane.
 	innerWidth := max(1, w-2)
-	var hintsPlain string
-	switch {
-	case w < 55:
-		hintsPlain = m.renderHints([]hintItem{
-			{Label: "url", Actions: []string{keybindings.ActionEditURL}},
-			{
-				Label:   "cycle method",
-				Actions: []string{keybindings.ActionMethodNext, keybindings.ActionMethodPrev},
-			},
-			{Label: "send", Actions: []string{keybindings.ActionSendRequest}, IncludeAliases: true},
-		})
-	case w < 90:
-		hintsPlain = m.renderHints([]hintItem{
-			{Label: "url", Actions: []string{keybindings.ActionEditURL}},
-			{
-				Label:   "cycle method",
-				Actions: []string{keybindings.ActionMethodNext, keybindings.ActionMethodPrev},
-			},
-			{Label: "send", Actions: []string{keybindings.ActionSendRequest}, IncludeAliases: true},
-			{Label: "body", Actions: []string{keybindings.ActionEditBody}},
-			{Label: "headers", Actions: []string{keybindings.ActionEditHeaders}},
-			{Label: "env", Actions: []string{keybindings.ActionEnvOpen}},
-		})
-	case w < 110:
-		hintsPlain = m.renderHints([]hintItem{
-			{Label: "url", Actions: []string{keybindings.ActionEditURL}},
-			{
-				Label:   "cycle method",
-				Actions: []string{keybindings.ActionMethodNext, keybindings.ActionMethodPrev},
-			},
-			{Label: "send", Actions: []string{keybindings.ActionSendRequest}, IncludeAliases: true},
-			{Label: "body", Actions: []string{keybindings.ActionEditBody}},
-			{Label: "headers", Actions: []string{keybindings.ActionEditHeaders}},
-			{Label: "env", Actions: []string{keybindings.ActionEnvOpen}},
-			{Label: "cycle env", Actions: []string{"env_prev", "env_next"}},
-		})
-	default:
-		hintsPlain = m.renderHints([]hintItem{
-			{Label: "url", Actions: []string{keybindings.ActionEditURL}},
-			{
-				Label:   "cycle method",
-				Actions: []string{keybindings.ActionMethodNext, keybindings.ActionMethodPrev},
-			},
-			{Label: "send", Actions: []string{keybindings.ActionSendRequest}, IncludeAliases: true},
-			{Label: "body", Actions: []string{keybindings.ActionEditBody}},
-			{Label: "headers", Actions: []string{keybindings.ActionEditHeaders}},
-			{Label: "params", Actions: []string{keybindings.ActionEditParams}},
-			{Label: "auth", Actions: []string{"edit_auth"}},
-			{Label: "env", Actions: []string{keybindings.ActionEnvOpen}},
-			{Label: "cycle env", Actions: []string{"env_prev", "env_next"}},
-			{Label: "extract", Actions: []string{keybindings.ActionEditExtract}},
-			{Label: "options", Actions: []string{keybindings.ActionEditOptions}},
-		})
-	}
-	hints := m.styles.mutedStyle.Render(truncate(hintsPlain, innerWidth))
+	hints := m.styles.mutedStyle.Render(m.requestPaneHints(innerWidth))
 
 	// Measure chrome (title/url/auth + separator/hints) in visual rows so wrapped
 	// lines cannot steal body budget unnoticed — same approach as the response pane.
@@ -734,7 +684,12 @@ func (m Model) viewRequestPane(w, h int) string {
 	writeBodyRows(&sb, renderedContent, contentLines-visualRows(renderedContent, innerWidth))
 	sb.WriteString(sepAndHints)
 
-	return border.Width(w).Height(h).MaxHeight(h + 2).Render(clipToRows(sb.String(), innerWidth, h))
+	rows := clipToRows(sb.String(), innerWidth, h)
+	if h >= m.requestHintMinRows() && visualRows(sb.String(), innerWidth) > h {
+		// Clip the rows above the hints, so save and cancel stay visible.
+		rows = clipToRows(sb.String(), innerWidth, h-1) + "\n" + hints
+	}
+	return border.Width(w).Height(h).MaxHeight(h + 2).Render(rows)
 }
 
 // writeBodyRows writes content followed by newline padding so the pane keeps
@@ -1168,45 +1123,19 @@ func (m Model) viewTabBar(maxWidth int) string {
 	}
 	tabPart := "  " + strings.Join(parts, "  ")
 
-	hintItems := []hintItem{
-		{Label: "view", Actions: []string{actionTabPrev, actionTabNext}},
-		{Label: "retry", Actions: []string{"response_retry"}},
-	}
-	if len(m.response.executions) > 1 {
-		hintItems = append(hintItems, hintItem{
-			Label:   "history",
-			Actions: []string{"response_up", "response_down"},
-		}, hintItem{
-			Label:   "mark",
-			Actions: []string{"response_mark"},
-		})
-		if len(m.response.marks) == historyMarkLimit {
-			hintItems = append(hintItems, hintItem{
-				Label:   "compare",
-				Actions: []string{"response_diff"},
-			})
-		}
-	}
-	hintsPlain := m.renderHints(hintItems)
-	if hintsPlain == "" {
-		if maxWidth > 0 && lipgloss.Width(tabPart) > maxWidth {
-			return m.styles.mutedStyle.Render(truncate(stripANSI(tabPart), maxWidth))
-		}
-		return tabPart
-	}
-
 	const gap = "    "
 	if maxWidth <= 0 {
-		return tabPart + gap + m.styles.mutedStyle.Render(hintsPlain)
+		maxWidth = unboundedHintWidth
 	}
-	avail := maxWidth - lipgloss.Width(tabPart) - lipgloss.Width(gap)
-	if avail < 1 {
-		if lipgloss.Width(tabPart) > maxWidth {
-			return m.styles.mutedStyle.Render(truncate(stripANSI(tabPart), maxWidth))
-		}
+	tabWidth := lipgloss.Width(tabPart)
+	if tabWidth > maxWidth {
+		return m.styles.mutedStyle.Render(truncate(stripANSI(tabPart), maxWidth))
+	}
+	hints := m.paneHints(responsePane, maxWidth-tabWidth-len(gap))
+	if hints == "" {
 		return tabPart
 	}
-	return tabPart + gap + m.styles.mutedStyle.Render(truncate(hintsPlain, avail))
+	return tabPart + gap + m.styles.mutedStyle.Render(hints)
 }
 
 func (m Model) selectedExecution() *domain.Execution {
@@ -1619,48 +1548,24 @@ func headerPriority(key string) int {
 // --- Status bar ---
 
 func (m Model) viewStatusBar(statusOverride string) string {
-	items := []hintItem{
-		{Label: "quit", Actions: []string{"quit"}},
-		{Label: "help", Actions: []string{"help"}},
-		{Label: "search", Actions: []string{keybindings.ActionSearch}},
-		{Label: "pane", Actions: []string{
-			keybindings.ActionFocusSidebar,
-			keybindings.ActionFocusRequest,
-			keybindings.ActionFocusResponse,
-		}},
-	}
-	if m.tabBarRows() > 0 {
-		items = append(items, hintItem{Label: "tabs", Actions: []string{
-			keybindings.ActionRequestTabPrev,
-			keybindings.ActionRequestTabNext,
-			keybindings.ActionRequestTabClose,
-		}})
-	}
-	if !m.tmuxDetected {
-		items = append(items, hintItem{Label: "cycle", Actions: []string{"pane_next", "pane_prev"}})
-	}
 	dim := m.effectiveDim()
-	if m.mode == normalMode && m.focus == sidebarPane && m.width >= 120 && dim == DimWide {
-		items = append(items,
-			hintItem{Label: "nav", Actions: []string{"sidebar_up", "sidebar_down"}},
-			hintItem{Label: "tree", Actions: []string{"sidebar_collapse", "sidebar_expand"}},
-			hintItem{Label: "new tab", Actions: []string{keybindings.ActionRequestTabOpen}},
-			hintItem{Label: "new req", Actions: []string{"sidebar_add_request"}},
-			hintItem{Label: "new col", Actions: []string{"sidebar_add"}},
-			hintItem{Label: actionRename, Actions: []string{"sidebar_rename"}},
-			hintItem{Label: deleteToken, Actions: []string{"sidebar_delete"}},
-		)
+	tag := ""
+	if m.forceDim != DimAuto {
+		tag = "[dim:" + dim.String() + "] "
+	} else if dim != DimWide {
+		tag = "[" + dim.String() + "] "
 	}
-	// Build plain text first, then style after any truncation. Truncating
-	// already-styled strings via stripANSI drops the m.styles.mutedColor color and falls
-	// back to the terminal default foreground when the width changes.
-	hintsPlain := m.renderHints(items)
-	if dim != DimWide || m.forceDim != DimAuto {
-		tag := "[" + dim.String() + "]"
-		if m.forceDim != DimAuto {
-			tag = "[dim:" + dim.String() + "]"
+	// hintsFor returns plain text of at most width columns. It is styled after
+	// fitting: truncating styled strings via stripANSI would drop the color.
+	hintsFor := func(width int) string {
+		room := width - lipgloss.Width(tag)
+		if m.editorHintsInStatus() && room < m.statusHintReserve() {
+			return m.statusHints(width) // save and cancel matter more than the tag
 		}
-		hintsPlain = tag + " " + hintsPlain
+		if hints := m.statusHints(room); hints != "" {
+			return tag + hints
+		}
+		return m.statusHints(width)
 	}
 
 	var rightPlain string
@@ -1700,39 +1605,26 @@ func (m Model) viewStatusBar(statusOverride string) string {
 
 	if rightPlain == "" {
 		if m.width <= 0 {
-			return m.styles.statusStyle.Render(hintsPlain)
+			return m.styles.statusStyle.Render(hintsFor(unboundedHintWidth))
 		}
-		return m.styles.statusStyle.Render(truncate(hintsPlain, m.width))
+		return m.styles.statusStyle.Render(hintsFor(m.width))
 	}
 
 	if m.width <= 0 {
-		return m.styles.statusStyle.Render(hintsPlain) + " " + rightStyle.Render(rightPlain)
+		return m.styles.statusStyle.Render(hintsFor(unboundedHintWidth)) +
+			" " + rightStyle.Render(rightPlain)
 	}
 
+	// Prefer the message over hints when crowded, but keep room for the most
+	// important ones: the help key, or save and cancel.
+	rightPlain = truncate(rightPlain, max(1, m.width-m.statusHintReserve()))
 	rightW := lipgloss.Width(rightPlain)
-	// Prefer the status/error message over hints when crowded.
-	if rightW >= m.width {
-		return rightStyle.Render(truncate(rightPlain, m.width))
-	}
 
-	// Right-align the status message when there's room.
-	gap := m.width - lipgloss.Width(hintsPlain) - rightW
-	if gap >= 1 {
-		return m.styles.statusStyle.Render(
-			hintsPlain,
-		) + strings.Repeat(
-			" ",
-			gap,
-		) + rightStyle.Render(
-			rightPlain,
-		)
-	}
-
-	avail := m.width - rightW
-	if avail < 1 {
-		return rightStyle.Render(rightPlain)
-	}
-	return m.styles.statusStyle.Render(truncate(hintsPlain, avail)) + rightStyle.Render(rightPlain)
+	// The hints get what the message leaves; the message is right-aligned.
+	hintsPlain := hintsFor(m.width - rightW)
+	gap := m.width - rightW - lipgloss.Width(hintsPlain)
+	return m.styles.statusStyle.Render(hintsPlain) +
+		strings.Repeat(" ", gap) + rightStyle.Render(rightPlain)
 }
 
 // --- Search modal ---
@@ -1895,11 +1787,7 @@ func (m Model) viewSearchModal() string {
 	}
 
 	sb.WriteString("\n")
-	sb.WriteString(m.styles.mutedStyle.Render(m.renderHints([]hintItem{
-		{Label: "select", Actions: []string{"search_select"}},
-		{Label: helpLabelClose, Actions: []string{"search_cancel"}},
-		{Label: "navigate", Actions: []string{"search_up", "search_down"}},
-	})))
+	sb.WriteString(m.modalHintRow(m.searchModalWidth() - 4))
 
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
@@ -1924,10 +1812,7 @@ func (m Model) viewScheduleModal() string {
 	sb.WriteString("\n\n")
 	sb.WriteString(m.styles.mutedStyle.Render("Examples: 10m, in 1h, 2026-06-25 18:30"))
 	sb.WriteString("\n\n")
-	sb.WriteString(m.styles.mutedStyle.Render(m.renderHints([]hintItem{
-		{Label: "save", Actions: []string{keybindings.ActionImportConfirm}},
-		{Label: helpLabelClose, Actions: []string{keybindings.ActionImportCancel}},
-	})))
+	sb.WriteString(m.modalHints(m.twoThirdsModalWidth() - 4))
 
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
@@ -1964,10 +1849,7 @@ func (m Model) viewPostmanImportModal() string {
 		sb.WriteString("\n")
 		sb.WriteString(m.styles.mutedStyle.Render("Importing…"))
 	} else {
-		sb.WriteString("\n" + m.styles.mutedStyle.Render(m.renderHints([]hintItem{
-			{Label: "import", Actions: []string{keybindings.ActionImportConfirm}},
-			{Label: helpLabelCancel, Actions: []string{keybindings.ActionImportCancel}},
-		})))
+		sb.WriteString("\n" + m.modalHints(m.twoThirdsModalWidth()-4))
 	}
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
@@ -2149,16 +2031,7 @@ func (m Model) viewHelp() string {
 		for _, diff := range diffs {
 			sb.WriteString("  - " + diff + "\n")
 		}
-		sb.WriteString("\n" + m.styles.mutedStyle.Render(
-			fmt.Sprintf(
-				"  [%s] confirm  [%s] cancel",
-				keybindings.FormatKey(m.goos, "enter"),
-				keybindings.FormatKey(
-					m.goos,
-					keybindings.GetAction(m.cfg.Keybindings, actionHelpClose),
-				),
-			),
-		))
+		sb.WriteString("\n  " + m.modalHints(m.twoThirdsModalWidth()-6))
 
 		box := lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
@@ -2221,12 +2094,9 @@ func (m Model) viewHelp() string {
 
 	// Recording prompt.
 	if m.help.edit == helpRecording {
-		sb.WriteString(
-			"\n" + m.styles.warnStyle.Render("  Press key to bind, "+m.renderHints([]hintItem{
-				{Label: helpLabelCancel, Actions: []string{actionHelpClose}},
-				{Label: "unbind", Actions: []string{"help_unbind"}},
-			})) + "\n",
-		)
+		prompt := "  Press key to bind, "
+		hints := m.overlayHints(m.twoThirdsModalWidth()-4-lipgloss.Width(prompt), false)
+		sb.WriteString("\n" + m.styles.warnStyle.Render(prompt+hints) + "\n")
 	}
 
 	// Error banner.
@@ -2236,24 +2106,7 @@ func (m Model) viewHelp() string {
 
 	// Bottom hint.
 	if m.help.edit == helpViewing {
-		hints := []hintItem{
-			{Label: "navigate", Actions: []string{"help_up", "help_down"}},
-			{Label: "edit", Actions: []string{"help_edit"}},
-			{Label: "reset one", Actions: []string{"help_reset"}},
-			{Label: "reset all", Actions: []string{"help_reset_all"}},
-		}
-		if m.help.searching {
-			hints = append(
-				hints,
-				hintItem{Label: helpLabelClose, Actions: []string{actionHelpClose}},
-			)
-		} else {
-			hints = append(hints,
-				hintItem{Label: "search", Actions: []string{"search"}},
-				hintItem{Label: helpLabelClose, Actions: []string{actionHelpClose}},
-			)
-		}
-		sb.WriteString("\n" + m.styles.mutedStyle.Render("  "+m.renderHints(hints)))
+		sb.WriteString("\n  " + m.modalHintRow(m.twoThirdsModalWidth()-6))
 	}
 
 	box := lipgloss.NewStyle().
@@ -2293,11 +2146,7 @@ func (m Model) viewImportModal() string {
 				"\n" + m.styles.errorStyle.Render("✗ "+stripANSI(m.curlImport.errMsg)) + "\n",
 			)
 		}
-		sb.WriteString(
-			"\n" + m.styles.mutedStyle.Render(
-				m.importKeyLegend(),
-			),
-		)
+		sb.WriteString("\n" + m.modalHintRow(min(m.width-4, 104)-4))
 		box := lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(m.styles.accent).
@@ -2370,17 +2219,7 @@ func (m Model) viewImportModal() string {
 	if m.curlImport.errMsg != "" {
 		sb.WriteString(m.styles.errorStyle.Render("✗ "+stripANSI(m.curlImport.errMsg)) + "\n")
 	}
-	confirmLabel := "import"
-	if m.curlImport.replace {
-		confirmLabel = "replace"
-	}
-	sb.WriteString(m.styles.mutedStyle.Render(m.renderHints([]hintItem{
-		{Label: confirmLabel, Actions: []string{keybindings.ActionImportConfirm}},
-		{Label: helpLabelCancel, Actions: []string{keybindings.ActionImportCancel}},
-	})))
-	if !m.curlImport.replace {
-		sb.WriteString("   e: edit command")
-	}
+	sb.WriteString(m.modalHintRow(min(m.width-4, 104) - 4))
 
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
@@ -2407,7 +2246,7 @@ func (m Model) renderHints(items []hintItem) string {
 }
 
 func (m Model) renderHint(item hintItem) string {
-	keys := m.hintKeys(item.Actions, item.IncludeAliases)
+	keys := m.hintKeyLabels(item)
 	if len(keys) == 0 {
 		return ""
 	}
@@ -2447,23 +2286,6 @@ func (m Model) keyLabelOr(action, fallback string) string {
 		return key
 	}
 	return fallback
-}
-
-// importKeyLegend lists the import dialog's keys from the resolver, skipping
-// any action that has no binding.
-func (m Model) importKeyLegend() string {
-	legend := []struct{ action, text string }{
-		{keybindings.ActionPaste, "read clipboard"},
-		{keybindings.ActionImportParse, "parse"},
-		{keybindings.ActionImportCancel, "cancel"},
-	}
-	parts := make([]string, 0, len(legend))
-	for _, item := range legend {
-		if key := m.keyLabel(item.action); key != "" {
-			parts = append(parts, key+": "+item.text)
-		}
-	}
-	return strings.Join(parts, "   ")
 }
 
 func dedupeHintKeys(keys []string) []string {
@@ -2789,11 +2611,6 @@ func (m Model) viewEnvModal() string {
 				&m.envEditor.editVal, m.envEditor.valSel, m.styles.selectionStyle,
 			) + "\n",
 		)
-		sb.WriteString("\n" + m.styles.mutedStyle.Render("  "+m.renderHints([]hintItem{
-			{Label: "switch", Actions: []string{"env_edit_switch_field"}},
-			{Label: helpLabelConfirm, Actions: []string{"env_edit_confirm"}},
-			{Label: helpLabelCancel, Actions: []string{"env_cancel"}},
-		})) + "\n")
 	}
 
 	// Save error.
@@ -2802,16 +2619,7 @@ func (m Model) viewEnvModal() string {
 	}
 
 	// Hints.
-	sb.WriteString("\n" + m.styles.mutedStyle.Render(m.renderHints([]hintItem{
-		{Label: "tabs", Actions: []string{"env_tab_prev", "env_tab_next"}},
-		{Label: "nav", Actions: []string{"env_up", "env_down"}},
-		{Label: "add var", Actions: []string{"env_add"}},
-		{Label: "new env", Actions: []string{"env_create"}},
-		{Label: "edit", Actions: []string{"env_edit"}},
-		{Label: deleteToken, Actions: []string{"env_delete"}},
-		{Label: "save", Actions: []string{"env_save"}},
-		{Label: helpLabelClose, Actions: []string{"env_cancel"}},
-	})))
+	sb.WriteString("\n" + m.modalHintRow(m.envModalWidth()-4))
 
 	content := clipToRows(
 		sb.String(),
@@ -2943,10 +2751,7 @@ func (m Model) viewCollectionPromptModal() string {
 		if m.statusErr != "" {
 			sb.WriteString(m.styles.errorStyle.Render("✗ "+m.statusErr) + "\n\n")
 		}
-		sb.WriteString(m.styles.mutedStyle.Render(m.renderHints([]hintItem{
-			{Label: "continue", Actions: []string{"request_delete"}},
-			{Label: helpLabelCancel, Actions: []string{keybindings.ActionImportCancel}},
-		})))
+		sb.WriteString(m.modalHints(min(m.width-4, 40) - 4))
 		box := lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(m.styles.error).
@@ -2970,10 +2775,7 @@ func (m Model) viewCollectionPromptModal() string {
 		sb.WriteString("\n" + m.styles.errorStyle.Render("✗ "+m.statusErr) + "\n")
 	}
 
-	sb.WriteString("\n" + m.styles.mutedStyle.Render(m.renderHints([]hintItem{
-		{Label: helpLabelConfirm, Actions: []string{keybindings.ActionImportConfirm}},
-		{Label: helpLabelCancel, Actions: []string{keybindings.ActionImportCancel}},
-	})))
+	sb.WriteString("\n" + m.modalHints(min(m.width-4, 60)-4))
 
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
@@ -3001,6 +2803,8 @@ func (m Model) requestPaneListEditorOr(content string, maxRows, width int) strin
 		return m.viewAssertEditor(maxRows, width)
 	case m.editor.field == scriptField:
 		return m.viewScriptEditor(maxRows, width)
+	case m.headerListActive():
+		return m.viewHeaderList(maxRows, width)
 	}
 	return limitLines(content, width, maxRows)
 }

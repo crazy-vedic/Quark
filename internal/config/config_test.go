@@ -31,6 +31,28 @@ func TestDefault_HasSensibleValues(t *testing.T) {
 	assert.Equal(t, 50, cfg.History.KeepLast, "history keeps 50 runs per request by default")
 }
 
+func TestLoad_TrackKeyUsage(t *testing.T) {
+	for name, tc := range map[string]struct {
+		content string
+		want    bool
+	}{
+		"omitted": {content: "[ui]\ntheme = \"dark\"\n", want: true},
+		"on":      {content: "[ui]\ntrack_key_usage = true\n", want: true},
+		"off":     {content: "[ui]\ntrack_key_usage = false\n", want: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			require.NoError(t, os.WriteFile(
+				filepath.Join(dir, "config.toml"), []byte(tc.content), 0o600,
+			))
+			cfg, warnings, err := config.LoadWithWarnings(dir)
+			require.NoError(t, err)
+			assert.Empty(t, warnings)
+			assert.Equal(t, tc.want, cfg.UI.TrackKeyUsage)
+		})
+	}
+}
+
 func TestLoad_HistoryKeepLast(t *testing.T) {
 	for name, tc := range map[string]struct {
 		content string
@@ -77,6 +99,22 @@ func TestLoad_CookieJarIsOffByDefaultAndCanBeEnabled(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, cfg.HTTP.CookieJar)
 	assert.True(t, cfg.HTTP.FollowRedirects, "other http defaults are kept")
+}
+
+func TestLoad_PagerSettingThenEnv(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PAGER", "from-env")
+	load := func(content string) string {
+		t.Helper()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "config.toml"), []byte(content), 0o600))
+		cfg, warnings, err := config.LoadWithWarnings(dir)
+		require.NoError(t, err)
+		assert.Empty(t, warnings)
+		return cfg.UI.Pager
+	}
+	assert.Equal(t, "bat --paging always", load("[ui]\npager = \"bat --paging always\"\n"))
+	assert.Equal(t, "from-env", load("[ui]\ntheme = \"dark\"\n"))
+	assert.Equal(t, "from-env", load("[ui]\npager = \"\"\n"), "empty means unset")
 }
 
 func TestLoad_ValidFile_OverridesDefaults(t *testing.T) {
@@ -590,4 +628,56 @@ func TestSaveOpenTabs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, cfg.UI.OpenTabs)
 	assert.Equal(t, "a", cfg.UI.LastRequestID, "no active request keeps the last one")
+}
+
+func TestSavePaneSizesKeepsTheRestOfTheFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	original := "# mine\n[ui]\ntheme = \"dark\" # night\n\n[http]\ntimeout = \"5s\"\n"
+	require.NoError(t, os.WriteFile(path, []byte(original), 0o600))
+
+	sizes := config.PaneSizes{SidebarWidth: 34, SidebarShare: 0.25, RequestShare: 0.625}
+	require.NoError(t, config.SavePaneSizes(dir, sizes))
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "# mine\n[ui]\ntheme = \"dark\" # night\nsidebar_width = 34\n"+
+		"sidebar_share = 0.25\nrequest_share = 0.625\n\n[http]\ntimeout = \"5s\"\n", string(raw))
+
+	cfg, warnings, err := config.LoadWithWarnings(dir)
+	require.NoError(t, err)
+	assert.Empty(t, warnings)
+	assert.Equal(t, sizes, cfg.UI.PaneSizes())
+
+	// Zero sizes remove the keys again.
+	require.NoError(t, config.SavePaneSizes(dir, config.PaneSizes{}))
+	raw, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, original, string(raw))
+}
+
+func TestLoadRejectsImpossiblePaneSizes(t *testing.T) {
+	for line, wantErr := range map[string]string{
+		"sidebar_width = -1":                      "ui.sidebar_width",
+		"sidebar_share = 1.0":                     "ui.sidebar_share",
+		"request_share = nan":                     "ui.request_share",
+		"request_share = -0.1\nsidebar_width = 0": "ui.request_share",
+	} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "config.toml")
+		require.NoError(t, os.WriteFile(path, []byte("[ui]\n"+line+"\n"), 0o600))
+		_, err := config.Load(dir)
+		require.ErrorContains(t, err, wantErr, line)
+	}
+}
+
+func TestPlusKeybindingRoundTrips(t *testing.T) {
+	dir := t.TempDir()
+	binds := config.Default(dir).Keybindings
+	assert.Equal(t, "+", binds.PaneTaller)
+	binds.PaneTaller, binds.PaneShorter = "ctrl++", "+"
+	require.NoError(t, config.SaveKeybindings(dir, binds))
+	cfg, err := config.Load(dir)
+	require.NoError(t, err)
+	assert.Equal(t, "ctrl++", cfg.Keybindings.PaneTaller)
+	assert.Equal(t, "+", cfg.Keybindings.PaneShorter)
 }

@@ -66,7 +66,9 @@ func (s sidebarState) view(o sidebarViewOptions) string {
 		))
 	}
 
-	return border.Width(o.width).Height(o.height).MaxHeight(o.height + 2).Render(sb.String())
+	// Clip the text, not the frame, so a short pane keeps its bottom border.
+	content := clipToRows(strings.TrimSuffix(sb.String(), "\n"), o.width, o.height)
+	return border.Width(o.width).Height(o.height).MaxHeight(o.height + 2).Render(content)
 }
 
 func (s sidebarState) viewCollectionRow(row sidebarRow, o sidebarViewOptions) string {

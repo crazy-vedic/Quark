@@ -8,7 +8,6 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/crazy-vedic/quark/internal/domain"
-	"github.com/crazy-vedic/quark/internal/keybindings"
 )
 
 // The tab bar is one row above the panes, shown only with several tabs. The
@@ -241,13 +240,17 @@ func (m Model) newTabClickRequest(msg tea.MouseMsg) (*domain.Request, bool) {
 	return reqs[hit.row.reqIndex], true
 }
 
-// viewTabConfirm asks whether to drop unsaved edits.
+// viewTabConfirm asks whether to drop unsaved edits, and a save that still runs
+// when quitting.
 func (m Model) viewTabConfirm() string {
-	title, verb := "Quit Quark?", "quit"
+	title, lost := "Quit Quark?", "Unsaved edits will be lost:"
 	names := m.unsavedTabTitles()
-	if !m.tabs.confirm.quit {
-		title, verb = "Close tab?", "close"
-		names = nil
+	if m.tabs.confirm.quit {
+		if m.saving.running > 0 {
+			lost = "Unsaved edits and a running save will be lost:"
+		}
+	} else {
+		title, names = "Close tab?", nil
 		if idx, ok := m.tabs.index(m.tabs.confirm.tab); ok {
 			names = []string{m.tabTitle(idx)}
 		}
@@ -258,15 +261,11 @@ func (m Model) viewTabConfirm() string {
 	if m.height < 16 {
 		gap, padding = "\n", 0
 	}
-	hints := m.renderHints([]hintItem{
-		{Label: verb, Actions: []string{keybindings.ActionImportConfirm}},
-		{Label: helpLabelCancel, Actions: []string{keybindings.ActionImportCancel}},
-	})
 	inner := width - 4
 	text := m.styles.titleStyle.Render(title) + gap +
-		m.styles.warnStyle.Render("Unsaved edits will be lost:") + "\n" +
+		m.styles.warnStyle.Render(softWrap(lost, inner)) + "\n" +
 		truncate(strings.Join(names, ", "), inner) + gap +
-		m.styles.mutedStyle.Render(hints)
+		m.modalHintRow(inner)
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(m.styles.warning).

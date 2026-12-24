@@ -4,7 +4,6 @@ package exec
 
 import (
 	"errors"
-	"os"
 	"time"
 )
 
@@ -44,16 +43,20 @@ type ExecuteResult struct {
 	// ScriptChecks holds the results of post-response script assertions and
 	// script errors, filled by ScriptHook. Empty when there is no such script.
 	ScriptChecks []ScriptCheck
+	// ExecutionID is the history entry this response was saved as, or "" when
+	// it was not saved. The entry may store only a prefix of the body.
+	ExecutionID string
 }
 
-// Cleanup removes the temp file if the response was streamed to disk.
+// Cleanup removes the temp file if the response was streamed to disk. While
+// HoldTempFile holds are open, the file is removed when the last one ends.
 // Safe to call even when TempPath is empty. Callers must call this when
 // they are finished reading the response.
 func (r *ExecuteResult) Cleanup() error {
 	if r.TempPath == "" {
 		return nil
 	}
-	if err := os.Remove(r.TempPath); err != nil && !os.IsNotExist(err) {
+	if err := removeTempFile(r.TempPath); err != nil {
 		return err
 	}
 	r.TempPath = ""

@@ -65,6 +65,7 @@ const (
 
 	NormalMode           = normalMode
 	ViewerMode           = viewerMode
+	SaveBodyMode         = saveBodyMode
 	SearchMode           = searchMode
 	HelpMode             = helpMode
 	ImportMode           = importMode
@@ -816,6 +817,9 @@ func (m Model) WithWSInputEdit(text string) Model {
 	return m
 }
 
+// SaveBodyPath returns the path typed in the save prompt.
+func (m Model) SaveBodyPath() string { return m.saving.input.Value() }
+
 // WSInputValue returns the WebSocket modal's input text.
 func (m Model) WSInputValue() string { return m.ws.input.Value() }
 
@@ -974,3 +978,6 @@ func (m Model) WithScriptEdit(text string) Model {
 	m.editor.field = scriptField
 	return m
 }
+
+// OpenAPIPathValue returns the path typed into the OpenAPI import dialog.
+func (m Model) OpenAPIPathValue() string { return m.openAPI.path.Value() }

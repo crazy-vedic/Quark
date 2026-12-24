@@ -531,7 +531,7 @@ func TestTabs_ConfirmIgnoresOtherKeys(t *testing.T) {
 	assert.Equal(t, normalMode, m.mode)
 	assert.Equal(t, "a", m.activeRequest.ID)
 
-	_, cmd := m.requestQuit()
+	_, cmd := m.quit()
 	require.NotNil(t, cmd)
 	assert.IsType(t, tea.QuitMsg{}, cmd(), "one tab quits as before")
 }
