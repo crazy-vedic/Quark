@@ -27,7 +27,7 @@ Optional. All fields have defaults via `config.Default(configDir)`.
 
 Loaded with merge semantics: only explicitly-set TOML fields override defaults (avoids bool zero-value clobbering for `FollowRedirects`, `AutoBackup`).
 
-`config.LoadWithWarnings` returns a warning for each unrecognised key (typos, removed settings); those keys are ignored. The CLI prints warnings to stderr and the TUI shows them in the status bar at startup. `config.Validate` rejects values that cannot work and makes `Load` fail, naming the file: `ui.default_method` must be an HTTP method token, `http.timeout` and `http.max_redirects` must not be negative (`timeout = "0s"` means no timeout), `backup.keep_last` must not be negative, and `updates.check_interval`, `updates.retry_after_failure` and `updates.timeout` must be positive.
+`config.LoadWithWarnings` returns a warning for each unrecognised key (typos, removed settings); those keys are ignored. The CLI prints warnings to stderr and the TUI shows them in the status bar at startup. `config.Validate` rejects values that cannot work and makes `Load` fail, naming the file: `ui.default_method` must be an HTTP method token, `ui.sidebar_width` must not be negative, `ui.sidebar_share` and `ui.request_share` must be at least 0 and below 1, `http.timeout` and `http.max_redirects` must not be negative (`timeout = "0s"` means no timeout), `backup.keep_last` must not be negative, and `updates.check_interval`, `updates.retry_after_failure` and `updates.timeout` must be positive.
 
 ### Sections
 
@@ -38,6 +38,9 @@ Loaded with merge semantics: only explicitly-set TOML fields override defaults (
 | `theme` | `auto` | Built-in (`auto`, `dark`, `light`, `transparent`) or a name from `themes/<name>.toml` |
 | `default_method` | `GET` | HTTP method for new requests |
 | `editor` | `$EDITOR` or `vim` | External editor for body editing (`Ctrl+O` in the body editor); may include arguments, e.g. `code --wait` |
+| `sidebar_width` | `0` | Sidebar columns in the wide layout. `0` = default. Written by the TUI, like the two below |
+| `sidebar_share` | `0` | Sidebar's share of the height in the narrow layout, `0` (default size) to below `1` |
+| `request_share` | `0` | Request pane's share of the request + response height, `0` (default split) to below `1` |
 
 #### `[http]`
 
@@ -66,7 +69,7 @@ Loaded with merge semantics: only explicitly-set TOML fields override defaults (
 
 User keybinding overrides. Managed via `quark keybindings set/reset`. Saved by `config.SaveKeybindings` which preserves other config sections.
 
-All savers (`SaveTheme`, `SaveKeybindings`, `SaveClientCertificates`, `SaveLastRequestID`) go through `updateConfig`, which edits the file text line by line (`tomledit.go`) so comments, blank lines and key order survive. The edited text is decoded and compared with the expected document; if it differs (an unusual layout such as a table built from dotted keys), the whole document is re-encoded instead. Writes are atomic and `0600` via `atomicfile.Write`.
+All savers (`SaveTheme`, `SavePaneSizes`, `SaveKeybindings`, `SaveClientCertificates`, `SaveLastRequestID`) go through `updateConfig`, which edits the file text line by line (`tomledit.go`) so comments, blank lines and key order survive. The edited text is decoded and compared with the expected document; if it differs (an unusual layout such as a table built from dotted keys), the whole document is re-encoded instead. Writes are atomic and `0600` via `atomicfile.Write`.
 
 ### Config API
 
@@ -81,7 +84,7 @@ cfg.BackupDir(dataDir) string                // → dataDir/backup
 
 Load failure (unreadable file) logs `slog.Warn` and falls back to defaults in `main.go`.
 
-In the TUI, config.toml writes (theme, keybindings, client certificates) run in a `tea.Cmd` and report back with `configSavedMsg`. Set `m.configSaving` while one is pending. Other config writes are refused until it finishes. The `saveMu` lock in `config` serializes the read-modify-write cycles.
+In the TUI, config.toml writes (theme, pane sizes, keybindings, client certificates) run in a `tea.Cmd` and report back with `configSavedMsg`. Set `m.configSaving` while one is pending. Other config writes are refused until it finishes. The `saveMu` lock in `config` serializes the read-modify-write cycles.
 
 ## Environment Variables
 

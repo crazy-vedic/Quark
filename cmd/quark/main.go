@@ -429,7 +429,12 @@ func launchTUI(
 	)
 	resize.Bind(p.Send)
 	motion.Bind(p.Send)
-	_, err = p.Run()
+	final, err := p.Run()
+	if m, ok := final.(tui.Model); ok {
+		if saveErr := m.FlushPaneSizes(); saveErr != nil {
+			fmt.Fprintf(os.Stderr, "quark: warning: save pane sizes: %v\n", saveErr)
+		}
+	}
 
 	if timingEnabled {
 		// Print the opt-in timing summary after the alternate screen is closed.

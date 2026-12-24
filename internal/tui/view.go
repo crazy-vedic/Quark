@@ -45,6 +45,11 @@ var helpActionLabels = map[string]string{
 	keybindings.ActionImportParse:        "parse curl",
 	"pane_next":                          "next pane",
 	"pane_prev":                          "prev pane",
+	keybindings.ActionPaneWider:          "widen pane",
+	keybindings.ActionPaneNarrower:       "narrow pane",
+	keybindings.ActionPaneTaller:         "taller pane",
+	keybindings.ActionPaneShorter:        "shorter pane",
+	keybindings.ActionPaneReset:          "reset pane sizes",
 	"sidebar_down":                       helpLabelMoveDown,
 	"sidebar_up":                         helpLabelMoveUp,
 	"sidebar_expand":                     "expand",
@@ -1641,6 +1646,9 @@ func (m Model) viewStatusBar(statusOverride string) string {
 			hintItem{Label: actionRename, Actions: []string{"sidebar_rename"}},
 			hintItem{Label: deleteToken, Actions: []string{"sidebar_delete"}},
 		)
+	}
+	if m.mode == normalMode && m.width >= 120 && dim == DimWide {
+		items = append(items, m.paneSizeHints()...)
 	}
 	// Build plain text first, then style after any truncation. Truncating
 	// already-styled strings via stripANSI drops the m.styles.mutedColor color and falls

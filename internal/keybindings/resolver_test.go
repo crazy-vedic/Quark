@@ -746,3 +746,37 @@ func TestResolver_MoveRequestBinding(t *testing.T) {
 	assert.Equal(t, ActionMoveRequest, got, "sidebar")
 	assert.Empty(t, Validate(DefaultKeybindings()), "the default key must not clash")
 }
+
+func TestResolver_PaneSizeKeysWorkInEveryPaneOnlyInNormalMode(t *testing.T) {
+	want := map[rune]string{
+		'>': ActionPaneWider, '<': ActionPaneNarrower,
+		'+': ActionPaneTaller, '-': ActionPaneShorter, '=': ActionPaneReset,
+	}
+	r := NewResolver(DefaultKeybindings())
+	for key, action := range want {
+		msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}}
+		for _, pane := range []Pane{PaneSidebar, PaneRequest, PaneResponse} {
+			got, ok := r.Resolve(ModeNormal, pane, msg)
+			assert.True(t, ok)
+			assert.Equal(t, action, got)
+		}
+		// Overlays contain text fields, so the keys must stay plain text there.
+		for mode := ModeSearch; mode <= ModeOptions; mode++ {
+			_, ok := r.Resolve(mode, PaneSidebar, msg)
+			assert.False(t, ok, "mode %d key %q", mode, key)
+		}
+	}
+}
+
+// Configs written before the size keys existed may already use one of them.
+func TestResolver_PaneBindingWinsOverPaneSizeKey(t *testing.T) {
+	binds := DefaultKeybindings()
+	binds.SidebarCollapse = "-"
+	minus := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'-'}}
+	r := NewResolver(binds)
+	got, _ := r.Resolve(ModeNormal, PaneSidebar, minus)
+	assert.Equal(t, "collapse", got)
+	got, _ = r.Resolve(ModeNormal, PaneRequest, minus)
+	assert.Equal(t, ActionPaneShorter, got)
+	assert.Contains(t, Validate(binds)["-"], ActionPaneShorter)
+}

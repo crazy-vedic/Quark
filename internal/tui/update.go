@@ -187,10 +187,15 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleOpenAPIImportResult(msg)
 
 	case tea.WindowSizeMsg:
-		return m.resize(msg.Width, msg.Height), nil
+		m, cmd := m.endPaneDrag()
+		return m.resize(msg.Width, msg.Height), cmd
 
 	case softWindowSizeMsg:
-		return m.resize(msg.Width, msg.Height), nil
+		m, cmd := m.endPaneDrag()
+		return m.resize(msg.Width, msg.Height), cmd
+
+	case paneSizesSettledMsg:
+		return m.handlePaneSizesSettled(msg)
 
 	case tea.MouseMsg:
 		return m.handleMouse(msg)
@@ -268,7 +273,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
-		return m.handleKey(msg)
+		// A key can open a modal, so it ends a border drag first.
+		m, dragCmd := m.endPaneDrag()
+		next, cmd := m.handleKey(msg)
+		return next, tea.Batch(dragCmd, cmd)
 
 	case httpResponseMsg:
 		return m.handleHTTPResponse(msg)
@@ -781,6 +789,9 @@ func (m Model) dispatchNormalAction(action string) (tea.Model, tea.Cmd) {
 		return m.cycleEnv(1)
 	case keybindings.ActionEnvPrev:
 		return m.cycleEnv(-1)
+	}
+	if next, cmd, ok := m.handlePaneSizeAction(action); ok {
+		return next, cmd
 	}
 
 	// Pane-specific actions.
@@ -1386,6 +1397,11 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Focus sidebar", Action: keybindings.ActionFocusSidebar},
 	{Title: "Focus request", Action: keybindings.ActionFocusRequest},
 	{Title: "Focus response", Action: keybindings.ActionFocusResponse},
+	{Title: "Make focused pane wider", Action: keybindings.ActionPaneWider},
+	{Title: "Make focused pane narrower", Action: keybindings.ActionPaneNarrower},
+	{Title: "Make focused pane taller", Action: keybindings.ActionPaneTaller},
+	{Title: "Make focused pane shorter", Action: keybindings.ActionPaneShorter},
+	{Title: "Reset pane sizes", Action: keybindings.ActionPaneReset},
 	{Title: "Search saved requests", Action: keybindings.ActionSearch},
 	{Title: "Send request", Action: keybindings.ActionSendRequest},
 	{Title: "Edit request URL", Action: keybindings.ActionEditURL},
@@ -1518,6 +1534,11 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 	case keybindings.ActionFocusSidebar,
 		keybindings.ActionFocusRequest,
 		keybindings.ActionFocusResponse,
+		keybindings.ActionPaneWider,
+		keybindings.ActionPaneNarrower,
+		keybindings.ActionPaneTaller,
+		keybindings.ActionPaneShorter,
+		keybindings.ActionPaneReset,
 		keybindings.ActionSearch:
 		return m.dispatchNormalAction(action)
 	case keybindings.ActionEditURL,
