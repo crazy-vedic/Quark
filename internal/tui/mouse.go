@@ -34,6 +34,12 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		// A drag that reaches the bar goes on as if at the top of the panes.
 		msg.Y = max(0, msg.Y-rows)
 	}
+	return m.handlePaneMouse(msg)
+}
+
+// handlePaneMouse handles a mouse event over the panes. Its position is
+// relative to them, without the tab bar row.
+func (m Model) handlePaneMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	// Shift+click extends the selection in the URL line and the body editor.
 	// Everywhere else shift-clicks are ignored so terminals that support the
 	// modifier-key native selection escape hatch can handle them themselves.

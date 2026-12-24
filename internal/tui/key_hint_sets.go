@@ -28,6 +28,8 @@ const (
 	ctxHeaders  = "headers"
 	ctxCookies  = "cookies"
 	ctxOptions  = "options"
+	ctxExtract  = "extract"
+	ctxAssert   = "assert"
 
 	hintAdd    = "add"
 	hintEdit   = "edit"
@@ -82,8 +84,8 @@ var fieldHintContexts = map[requestField]string{
 	bodyFormField: "form",
 	authField:     "auth",
 	optionsField:  ctxOptions,
-	extractField:  "extract",
-	assertField:   "assert",
+	extractField:  ctxExtract,
+	assertField:   ctxAssert,
 	scriptField:   "script",
 }
 
@@ -259,7 +261,7 @@ var hintSets = map[string][]hintItem{
 			When:    Model.hasEnvScope,
 		},
 		{
-			Label:   "extract",
+			Label:   ctxExtract,
 			Actions: []string{keybindings.ActionEditExtract},
 			When:    Model.hasRequest,
 		},
@@ -268,7 +270,7 @@ var hintSets = map[string][]hintItem{
 			Actions: []string{keybindings.ActionEditOptions},
 			When:    Model.hasRequest,
 		},
-		{Label: "assert", Actions: []string{keybindings.ActionEditAssert}, When: Model.hasRequest},
+		{Label: ctxAssert, Actions: []string{keybindings.ActionEditAssert}, When: Model.hasRequest},
 		{
 			Label:   "scripts",
 			Actions: []string{keybindings.ActionEditScripts},
@@ -635,13 +637,13 @@ var hintSets = map[string][]hintItem{
 		{Label: hintMove, Actions: []string{"options_up", "options_down"}},
 	},
 	"options.edit": {pairRowDone, escCancel},
-	"extract":      ruleHints("extract", Model.extractRuleCount),
+	ctxExtract:     ruleHints(ctxExtract, Model.extractRuleCount),
 	"extract.edit": {
 		{Label: helpLabelConfirm, Actions: []string{"extract_save"}, Required: true},
 		{Label: helpLabelCancel, Actions: []string{"extract_cancel"}, Required: true},
 		{Label: "switch field", Actions: []string{"extract_switch_field"}},
 	},
-	"assert": ruleHints("assert", Model.assertRuleCount),
+	ctxAssert: ruleHints(ctxAssert, Model.assertRuleCount),
 	"assert.edit": {
 		{Label: helpLabelConfirm, Actions: []string{"assert_save"}, Required: true},
 		{Label: helpLabelCancel, Actions: []string{"assert_cancel"}, Required: true},
