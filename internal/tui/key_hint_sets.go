@@ -28,6 +28,8 @@ const (
 	ctxHeaders  = "headers"
 	ctxCookies  = "cookies"
 	ctxOptions  = "options"
+	ctxExtract  = "extract"
+	ctxAssert   = "assert"
 
 	hintAdd    = "add"
 	hintEdit   = "edit"
@@ -68,6 +70,7 @@ var modeHintContexts = map[modeID]string{
 	collectionSettingsMode: "collection_settings",
 	openAPIImportMode:      "openapi",
 	saveBodyMode:           "save_body",
+	tabConfirmMode:         "tab_confirm",
 }
 
 // fieldHintContexts names the field editors. The status bar shows the name.
@@ -81,8 +84,8 @@ var fieldHintContexts = map[requestField]string{
 	bodyFormField: "form",
 	authField:     "auth",
 	optionsField:  ctxOptions,
-	extractField:  "extract",
-	assertField:   "assert",
+	extractField:  ctxExtract,
+	assertField:   ctxAssert,
 	scriptField:   "script",
 }
 
@@ -153,6 +156,21 @@ var hintSets = map[string][]hintItem{
 			Label: "env", Actions: []string{keybindings.ActionEnvOpen}, Rank: 1,
 			// The request pane lists it with its own keys.
 			When: func(m Model) bool { return m.hasEnvScope() && m.focus != requestPane },
+		},
+		{
+			Label: "tabs",
+			Actions: []string{
+				keybindings.ActionRequestTabPrev, keybindings.ActionRequestTabNext,
+			},
+			Rank: 1, When: Model.hasManyTabs,
+		},
+		{
+			Label: "close tab", Actions: []string{keybindings.ActionRequestTabClose}, Rank: 1,
+			When: Model.hasManyTabs,
+		},
+		{
+			Label: "new tab", Actions: []string{keybindings.ActionRequestTabOpen}, Rank: 1,
+			When: Model.canOpenTab,
 		},
 		{Label: "jump", Actions: []string{keybindings.ActionJumpMode}, Rank: 1},
 		{Label: "import curl", Actions: []string{keybindings.ActionImportCurl}, Rank: 1},
@@ -243,7 +261,7 @@ var hintSets = map[string][]hintItem{
 			When:    Model.hasEnvScope,
 		},
 		{
-			Label:   "extract",
+			Label:   ctxExtract,
 			Actions: []string{keybindings.ActionEditExtract},
 			When:    Model.hasRequest,
 		},
@@ -252,7 +270,7 @@ var hintSets = map[string][]hintItem{
 			Actions: []string{keybindings.ActionEditOptions},
 			When:    Model.hasRequest,
 		},
-		{Label: "assert", Actions: []string{keybindings.ActionEditAssert}, When: Model.hasRequest},
+		{Label: ctxAssert, Actions: []string{keybindings.ActionEditAssert}, When: Model.hasRequest},
 		{
 			Label:   "scripts",
 			Actions: []string{keybindings.ActionEditScripts},
@@ -462,6 +480,17 @@ var hintSets = map[string][]hintItem{
 			Required: true,
 		},
 	},
+	"tab_confirm": {
+		{
+			Label: "close", Actions: []string{keybindings.ActionImportConfirm}, Required: true,
+			When: func(m Model) bool { return !m.tabs.confirm.quit },
+		},
+		{
+			Label: "quit", Actions: []string{keybindings.ActionImportConfirm}, Required: true,
+			When: func(m Model) bool { return m.tabs.confirm.quit },
+		},
+		{Label: helpLabelCancel, Actions: []string{keybindings.ActionImportCancel}, Required: true},
+	},
 	"prompt":   confirmHints(helpLabelConfirm, helpLabelCancel),
 	"schedule": confirmHints(hintSave, helpLabelClose),
 	"prompt.delete": {
@@ -608,13 +637,13 @@ var hintSets = map[string][]hintItem{
 		{Label: hintMove, Actions: []string{"options_up", "options_down"}},
 	},
 	"options.edit": {pairRowDone, escCancel},
-	"extract":      ruleHints("extract", Model.extractRuleCount),
+	ctxExtract:     ruleHints(ctxExtract, Model.extractRuleCount),
 	"extract.edit": {
 		{Label: helpLabelConfirm, Actions: []string{"extract_save"}, Required: true},
 		{Label: helpLabelCancel, Actions: []string{"extract_cancel"}, Required: true},
 		{Label: "switch field", Actions: []string{"extract_switch_field"}},
 	},
-	"assert": ruleHints("assert", Model.assertRuleCount),
+	ctxAssert: ruleHints(ctxAssert, Model.assertRuleCount),
 	"assert.edit": {
 		{Label: helpLabelConfirm, Actions: []string{"assert_save"}, Required: true},
 		{Label: helpLabelCancel, Actions: []string{"assert_cancel"}, Required: true},
@@ -668,6 +697,19 @@ func viewerClose(label string) hintItem {
 }
 
 // --- Availability ---
+
+func (m Model) hasManyTabs() bool { return len(m.tabs.items) > 1 }
+
+// canOpenTab reports whether the new tab key opens or shows another tab.
+func (m Model) canOpenTab() bool {
+	if m.focus == sidebarPane {
+		if req, ok := m.sidebar.cursorRequest(); ok {
+			idx, open := m.tabShowing(req)
+			return !open || idx != m.tabs.active
+		}
+	}
+	return !m.tabIsBlank()
+}
 
 func (m Model) hasRequest() bool { return m.activeRequest != nil }
 

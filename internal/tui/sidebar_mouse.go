@@ -99,7 +99,7 @@ func (m Model) toggleSidebarCollectionExpand(colIndex int) (Model, tea.Cmd) {
 	colID, _ := m.sidebar.collection(colIndex)
 	if m.sidebar.expanded[colID] {
 		m.sidebar.collapseSubtree(colID)
-		m, _ = m.selectRequest(nil)
+		m = m.deselectOnCollapse()
 		return m, nil
 	}
 

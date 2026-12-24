@@ -128,13 +128,12 @@ func (m Model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		}
 		m.logMouse(mm)
 	}
-	if km, ok := msg.(tea.KeyMsg); ok && m.isLeakedMouseKey(km) {
-		m.logDroppedKey(km)
-		return m, nil
+	if next, cmd, handled := m.filterMouseFragments(msg); handled {
+		return next, cmd
 	}
 	if km, ok := msg.(tea.KeyMsg); ok && !km.Paste && m.textKeys().Paste.Match(km.String()) {
 		target := m.pasteTargetOf()
-		next, cmd := m.update(msg)
+		next, cmd := m.updateTabs(msg)
 		nm, ok := next.(Model)
 		if cmd == nil || !ok {
 			return next, cmd
@@ -142,7 +141,7 @@ func (m Model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		nm.pasteTicket++
 		return nm, tagPasteCmd(cmd, nm.pasteTicket, target)
 	}
-	return m.update(msg)
+	return m.updateTabs(msg)
 }
 
 //nolint:gocyclo // One case per message type; the work is in the handlers.
@@ -216,6 +215,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case lastRequestLoadedMsg:
 		return m.handleLastRequestLoaded(msg)
+
+	case openTabsLoadedMsg:
+		return m.handleOpenTabsLoaded(msg)
 
 	case requestMovedMsg:
 		return m.handleRequestMoved(msg)
@@ -577,6 +579,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleOverdueRunsKey(msg)
 	case jumpMode:
 		return m.handleJumpKey(msg)
+	case tabConfirmMode:
+		return m.handleTabConfirmKey(msg)
 	case saveBodyMode:
 		return m.handleSaveBodyKey(msg)
 	default:
@@ -684,6 +688,10 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// BUG-010: dismiss tmux warning on first interaction.
 	m.showTmuxWarning = false
 
+	if action, ok := m.tabActionWhileEditing(msg); ok {
+		return m.dispatchNormalAction(action)
+	}
+
 	// When any inline field is active, all keys go directly to the request handler.
 	// This prevents 'q', '/', '?' etc. from firing global shortcuts mid-edit.
 	if m.editor.field != noneField {
@@ -786,6 +794,11 @@ func (m Model) dispatchNormalAction(action string) (tea.Model, tea.Cmd) {
 		return m, nil
 	case keybindings.ActionJumpMode:
 		return m.openJumpMode(), nil
+	case keybindings.ActionRequestTabOpen,
+		keybindings.ActionRequestTabNext,
+		keybindings.ActionRequestTabPrev,
+		keybindings.ActionRequestTabClose:
+		return m.handleTabAction(action)
 	case keybindings.ActionEnvOpen:
 		return m.openEnvEditor()
 	case keybindings.ActionClientCerts:
@@ -1170,6 +1183,10 @@ func (m Model) handleSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.ctrlCNoSelection(), nil
 	}
 
+	if req, ok := m.searchHitForNewTab(msg); ok {
+		return m.closeSearch().openRequestTab(req)
+	}
+
 	// Resolver lookup for overlay mode.
 	if resolved {
 		switch action {
@@ -1179,11 +1196,10 @@ func (m Model) handleSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			if len(m.search.results) > 0 && m.search.cursor < len(m.search.results) {
 				hit := m.search.results[m.search.cursor]
-				m.focus = requestPane
-				var cmd tea.Cmd
-				m, cmd = m.selectRequest(hit.Request)
+				// Close first: selecting can switch to a tab that opens a modal.
 				m = m.closeSearch()
-				return m, cmd
+				m.focus = requestPane
+				return m.selectRequest(hit.Request)
 			}
 			return m.closeSearch(), nil
 		case keybindings.ActionNavigateDown:
@@ -1363,11 +1379,18 @@ func (m Model) applyScheduledRunBackgroundResult(
 ) (Model, tea.Cmd) {
 	m = m.statusScheduledRunResult(msg)
 	var historyCmd tea.Cmd
+	var tabCmds []tea.Cmd
 	for _, sent := range msg.sent {
 		if sent.result == nil {
 			continue
 		}
 		shown := m.activeRequest != nil && sent.requestID == m.activeRequest.ID
+		if idx, ok := m.tabShowingID(sent.requestID); ok && idx != m.tabs.active {
+			var cmd tea.Cmd
+			m, cmd = m.showResultInTab(idx, sent.result)
+			tabCmds = append(tabCmds, cmd)
+			continue
+		}
 		if !shown || historyCmd != nil {
 			// Nothing displays this result, so drop its temp file now.
 			_ = sent.result.Cleanup()
@@ -1377,7 +1400,7 @@ func (m Model) applyScheduledRunBackgroundResult(
 		m.response.execCursor = 0
 		historyCmd = loadExecutionHistoryCmd(m.ctx, m.executionReader, sent.requestID)
 	}
-	return m, historyCmd
+	return m, tea.Batch(append(tabCmds, historyCmd)...)
 }
 
 func (m Model) statusScheduledRunResult(msg scheduledRunBackgroundResultMsg) Model {
@@ -1424,6 +1447,10 @@ var commandPaletteItems = []commandPaletteItem{
 	{Title: "Focus sidebar", Action: keybindings.ActionFocusSidebar},
 	{Title: "Focus request", Action: keybindings.ActionFocusRequest},
 	{Title: "Focus response", Action: keybindings.ActionFocusResponse},
+	{Title: "Open request in new tab", Action: keybindings.ActionRequestTabOpen},
+	{Title: "Next request tab", Action: keybindings.ActionRequestTabNext},
+	{Title: "Previous request tab", Action: keybindings.ActionRequestTabPrev},
+	{Title: "Close request tab", Action: keybindings.ActionRequestTabClose},
 	{Title: "Make focused pane wider", Action: keybindings.ActionPaneWider},
 	{Title: "Make focused pane narrower", Action: keybindings.ActionPaneNarrower},
 	{Title: "Make focused pane taller", Action: keybindings.ActionPaneTaller},
@@ -1564,6 +1591,10 @@ func (m Model) executeSelectedCommand() (tea.Model, tea.Cmd) {
 	case keybindings.ActionFocusSidebar,
 		keybindings.ActionFocusRequest,
 		keybindings.ActionFocusResponse,
+		keybindings.ActionRequestTabOpen,
+		keybindings.ActionRequestTabNext,
+		keybindings.ActionRequestTabPrev,
+		keybindings.ActionRequestTabClose,
 		keybindings.ActionPaneWider,
 		keybindings.ActionPaneNarrower,
 		keybindings.ActionPaneTaller,
@@ -1924,7 +1955,7 @@ func (m Model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.help = m.help.toTop()
 			return m, textinput.Blink
 		case "quit":
-			return m, tea.Quit
+			return m.quit()
 		case keybindings.ActionClose:
 			m.mode = normalMode
 			m.help = m.help.toTop()
@@ -2238,6 +2269,7 @@ func (m Model) confirmImportRequest(
 
 func (m Model) handleHTTPResponse(msg httpResponseMsg) (tea.Model, tea.Cmd) {
 	if msg.requestID != "" && m.activeRequest != nil && m.activeRequest.ID != msg.requestID {
+		discardResult(msg)
 		m.loading = false
 		m.cancel = nil
 		return m, nil
@@ -2881,13 +2913,13 @@ func deleteRequestCmd(
 			return collectionSavedErrMsg{err: err}
 		}
 		if r == nil {
-			return requestsLoadedMsg{collectionID: collectionID}
+			return requestsLoadedMsg{collectionID: collectionID, deletedID: id}
 		}
 		requests, err := r.ListRequests(ctx, collectionID)
 		if err != nil {
 			return collectionSavedErrMsg{err: fmt.Errorf("reload requests: %w", err)}
 		}
-		return requestsLoadedMsg{collectionID: collectionID, requests: requests}
+		return requestsLoadedMsg{collectionID: collectionID, requests: requests, deletedID: id}
 	}
 }
 

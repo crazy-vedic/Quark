@@ -19,6 +19,7 @@ import (
 // versus value, auth field, and env key versus value included. It is comparable,
 // so it needs no formatting.
 type pasteTarget struct {
+	tab        uint64 // the request tab being shown
 	mode       modeID
 	pane       paneID
 	field      requestField
@@ -138,6 +139,7 @@ func focusedWidgets(m Model) uint64 {
 // pasteTargetOf returns the input that currently receives keys.
 func (m Model) pasteTargetOf() pasteTarget {
 	t := pasteTarget{
+		tab:        m.activeTabID(),
 		mode:       m.mode,
 		pane:       m.focus,
 		field:      m.editor.field,

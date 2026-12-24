@@ -3,9 +3,12 @@
 package tui_test
 
 import (
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/crazy-vedic/quark/internal/keybindings"
@@ -33,5 +36,10 @@ func TestE2E_HelpEditor_ConflictMessageIsReadable(t *testing.T) {
 
 	want := helpKey + " is bound to help and quit"
 	assertViewContains(t, m, "conflict: "+want)
-	assertViewNotContains(t, m, "[")
+	// The help list itself shows the "[" key, so look at the message only.
+	for _, line := range strings.Split(m.View(), "\n") {
+		if strings.Contains(line, "conflict: ") {
+			assert.NotContains(t, ansi.Strip(line), "[")
+		}
+	}
 }

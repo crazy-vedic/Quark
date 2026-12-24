@@ -601,6 +601,35 @@ func TestLoad_MaxDownloadInvalid(t *testing.T) {
 	}
 }
 
+func TestSaveOpenTabs(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	original := "# mine\n[ui]\ntheme = \"dark\" # favourite\n\n[custom]\nkey = 1\n"
+	require.NoError(t, os.WriteFile(path, []byte(original), 0o600))
+
+	require.NoError(t, config.SaveOpenTabs(dir, []string{"b", "a"}, "a"))
+	cfg, err := config.Load(dir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"b", "a"}, cfg.UI.OpenTabs)
+	assert.Equal(t, "a", cfg.UI.LastRequestID)
+	first, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(first), "# mine\n[ui]\ntheme = \"dark\" # favourite\n")
+	assert.Contains(t, string(first), "[custom]\nkey = 1\n")
+
+	// Saving the same tabs changes nothing.
+	require.NoError(t, config.SaveOpenTabs(dir, []string{"b", "a"}, "a"))
+	second, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, string(first), string(second))
+
+	require.NoError(t, config.SaveOpenTabs(dir, nil, ""))
+	cfg, err = config.Load(dir)
+	require.NoError(t, err)
+	assert.Empty(t, cfg.UI.OpenTabs)
+	assert.Equal(t, "a", cfg.UI.LastRequestID, "no active request keeps the last one")
+}
+
 func TestSavePaneSizesKeepsTheRestOfTheFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.toml")

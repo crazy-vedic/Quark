@@ -601,3 +601,62 @@ func TestPaneSizeHintsUseTheConfiguredKeys(t *testing.T) {
 	m.focus = sidebarPane
 	assert.NotContains(t, ansi.Strip(m.viewStatusBar("")), "height")
 }
+
+// With several tabs open the panes start one row lower on the screen. Sizes are
+// shared by all tabs.
+func TestDragBorderBelowTheTabBar(t *testing.T) {
+	for _, tc := range []struct {
+		border paneBorder
+		w, h   int
+	}{
+		{borderSidebarMain, 120, 40},
+		{borderRequestResponse, 120, 40},
+		{borderSidebarRequest, 60, 40},
+		{borderRequestResponse, 60, 40},
+	} {
+		m := paneFixture(t, tc.w, tc.h, config.PaneSizes{})
+		m, _ = m.openRequestTab(tabRequest("other"))
+		require.Equal(t, 1, m.tabBarRows())
+		size := func(m Model) int { return m.currentLayout().borderSize(tc.border) }
+		start := size(m)
+		x, y := borderCell(m, tc.border)
+		y++ // the bar
+		dx, dy := 0, 2
+		if tc.border == borderSidebarMain {
+			dx, dy = 4, 0
+		}
+
+		// A press and release without moving only focuses the pane.
+		left := tea.MouseButtonLeft
+		m, _ = paneMouse(t, m, tea.MouseActionPress, left, x, y)
+		require.Equal(t, tc.border, m.panes.drag.border)
+		m, _ = paneMouse(t, m, tea.MouseActionRelease, left, x, y)
+		require.Equal(t, start, size(m))
+		require.False(t, m.panes.unsaved)
+
+		m, _ = paneMouse(t, m, tea.MouseActionPress, left, x, y)
+		m, _ = paneMouse(t, m, tea.MouseActionMotion, left, x+dx, y+dy)
+		assert.Equal(t, start+dx+dy, size(m))
+		m, _ = paneMouse(t, m, tea.MouseActionRelease, left, x+dx, y+dy)
+		assert.Equal(t, start+dx+dy, size(m))
+		assert.Zero(t, m.panes.drag.border)
+
+		shown := m.activeTabID()
+		m = pressRune(t, m, ']')
+		require.NotEqual(t, shown, m.activeTabID())
+		assert.Equal(t, start+dx+dy, size(m), "sizes belong to the program")
+
+		// A press on a tab while a drag was never released acts on the bar.
+		m, _ = paneMouse(t, m, tea.MouseActionPress, left, x+dx, y+dy)
+		require.NotZero(t, m.panes.drag.border)
+		var column int
+		for _, cell := range m.tabCells(m.width) {
+			if cell.kind == tabCellTab && cell.index != m.tabs.active {
+				column = cell.left
+			}
+		}
+		m, _ = paneMouse(t, m, tea.MouseActionPress, left, column, 0)
+		assert.Zero(t, m.panes.drag.border)
+		assert.Equal(t, shown, m.activeTabID())
+	}
+}

@@ -42,6 +42,7 @@ const (
 // wsOpenedMsg reports a completed handshake. ctx identifies the send that
 // started it, so a result from a superseded send can be recognised and closed.
 type wsOpenedMsg struct {
+	tabTag
 	ctx       context.Context
 	requestID string
 	url       string
@@ -51,6 +52,7 @@ type wsOpenedMsg struct {
 // wsEventMsg is one item from the server: a message, or the error that ended
 // the session. Each event re-arms the wait, so the log updates as messages come.
 type wsEventMsg struct {
+	tabTag
 	session *exec.WSSession
 	msg     exec.WSMessage
 	err     error
@@ -58,6 +60,7 @@ type wsEventMsg struct {
 
 // wsSendFailedMsg reports a write that did not reach the server.
 type wsSendFailedMsg struct {
+	tabTag
 	session *exec.WSSession
 	err     error
 }

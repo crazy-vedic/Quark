@@ -317,6 +317,15 @@ func (e *tomlEdit) setString(path []string, value string) {
 	e.setLiteral(path, quoteString(value))
 }
 
+// setStrings sets the key path to an array of strings, placed as in setString.
+func (e *tomlEdit) setStrings(path []string, values []string) {
+	quoted := make([]string, len(values))
+	for i, v := range values {
+		quoted[i] = quoteString(v)
+	}
+	e.setLiteral(path, "["+strings.Join(quoted, ", ")+"]")
+}
+
 // setLiteral sets the key path to val, which must already be a TOML value.
 // An existing pair keeps its position, indentation and trailing comment; a new
 // pair goes after the last pair of its table, or in a new table at the end.

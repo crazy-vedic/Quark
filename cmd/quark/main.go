@@ -433,6 +433,7 @@ func launchTUI(
 	motion.Bind(p.Send)
 	final, err := p.Run()
 	if m, ok := final.(tui.Model); ok {
+		m.ReleaseResponses()
 		if saveErr := m.FlushPaneSizes(); saveErr != nil {
 			fmt.Fprintf(os.Stderr, "quark: warning: save pane sizes: %v\n", saveErr)
 		}

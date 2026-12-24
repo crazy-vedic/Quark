@@ -25,6 +25,7 @@ const maxDiffCells = 4_000_000
 // historyDiffLoadedMsg carries the two marked entries with their bodies. first
 // was marked first, so it is A (removed lines) and second is B (added lines).
 type historyDiffLoadedMsg struct {
+	tabTag
 	requestID string
 	first     *domain.Execution
 	second    *domain.Execution

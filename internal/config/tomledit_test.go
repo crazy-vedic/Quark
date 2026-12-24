@@ -159,3 +159,19 @@ func TestTOMLEdit_KeepsIndentation(t *testing.T) {
 	e.setString([]string{"ui", "editor"}, "vi")
 	assert.Equal(t, "[ui]\n  theme = \"dark\"\n  editor = \"vi\"\n", e.String())
 }
+
+func TestTOMLEdit_SetStrings(t *testing.T) {
+	e := newTOMLEdit(`[ui]
+open_tabs = [
+  "a", # first
+  "b",
+] # tabs
+theme = "dark"
+`)
+	e.setStrings([]string{"ui", "open_tabs"}, []string{"b", `c"d`})
+	assert.Equal(
+		t,
+		"[ui]\nopen_tabs = [\"b\", \"c\\\"d\"] # tabs\ntheme = \"dark\"\n",
+		e.String(),
+	)
+}

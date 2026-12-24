@@ -21,8 +21,11 @@ The interactive terminal UI is built with bubbletea (Elm architecture: Model / U
 | `list_viewport.go` | Scrollable list component |
 | `interfaces.go` | Narrow interfaces for executor, searcher, importer |
 | `test_api.go` | Test-only helpers exported for harness; behind the `quarktest` build tag so release builds omit it |
+| `request_tabs.go` | Request tabs: parking and loading a tab's state, routing async messages to their tab, saving and restoring open tabs |
+| `request_tab_bar.go` | Tab bar layout, rendering and clicks; the unsaved edits question |
 | `openapi_import.go` | OpenAPI import dialog: path prompt, then a scrollable result with every warning |
 | `mouse.go` | Normal-mode mouse hit-testing and handlers |
+| `mouse_fragments.go` | Tells a typed `[` from a piece of a split mouse report |
 | `layout.go` | Shared pane geometry for view + mouse |
 | `key_hints.go` | Contextual key hints: current context, ranking, fitting to a width |
 | `key_hint_sets.go` | The registered hints of every pane, modal and field editor |
@@ -37,7 +40,8 @@ Enabled via `tea.WithMouseCellMotion()` in `launchTUI`. Mouse is active only in
 
 | Area | Mouse behavior |
 |---|---|
-| Sidebar | Click select/expand; wheel scroll |
+| Request tab bar | Click shows a tab, `×` or middle click closes it, `+` opens an empty one, `‹` `›` go to the neighbour |
+| Sidebar | Click select/expand; middle click or ctrl+click opens a request in a new tab; wheel scroll |
 | Border between panes | Drag to resize; a click without moving focuses the pane |
 | Request pane | Method badge, URL, send, editors, body wheel |
 | Response pane | Tab bar clicks (Body/Headers/Raw); wheel cycles execution history; history popup row clicks when viewing older runs |
@@ -53,6 +57,32 @@ The TUI model holds:
 - **UI state:** error messages, tmux warning flag, search query/results
 
 Constructed via `tui.New(tui.Deps{...})` — all dependencies injected from `launchTUI` in `main.go`.
+
+### Request tabs
+
+`Model`'s request, editor and response fields always hold the shown tab. The
+other tabs are parked in `m.tabs`: `parkTab` moves the fields there and `loadTab`
+moves them back. Rules for new code:
+
+- State that belongs to one request goes into `requestTab`, `parkTab` and
+  `loadTab`. Create its widgets in `newRequestEditor`, `newPairEditor` or
+  `newResponseState`: bubbles widgets share pointers with their copies, so a new
+  tab must not start from a copy.
+- A message that belongs to a tab embeds `tabTag` and has a case in `tagTabMsg`.
+  `updateTabs` tags every command's result, runs a message for another tab with
+  that tab loaded, and passes messages of closed tabs to `discardTabMessage`,
+  which must free what they hold. Set the tag by hand when the message comes out
+  of a callback, as in `external_editor.go`.
+- Use `m.paneHeight()`, not `m.height`, for pane geometry. The tab bar takes the
+  top row when several tabs are open; `View` adds it and `handleMouse` takes it
+  off the mouse position. A border drag keeps its press relative to the panes.
+- Dialogs, the viewer, saves, the pager, imports and pane sizes belong to the
+  program, not to a tab. The shown tab can close under an open dialog, so a
+  dialog keeps what it shows (`viewer.body`, a `HoldTempFile`) and does not read
+  `m.response` later.
+- End the program with `m.quit()`, which asks about unsaved edits and running
+  saves. `ReleaseResponses` frees the response files of all tabs and dialogs.
+- `config.SaveOpenTabs` runs after an update that changed the open tabs.
 
 ## Dependencies (`tui.Deps`)
 
@@ -87,6 +117,7 @@ ConfigDir       string
 | OpenAPI import | `O` (sidebar) | Esc | Path of an OpenAPI 3.x or Swagger 2.0 document, then the import result |
 | Env | `e` | Esc | Manage environment variables |
 | Schedule | schedule key | Esc | View/manage scheduled runs |
+| Unsaved edits | closing a tab or quitting with unsaved edits in a tab | Enter / Esc | Drop the edits, or go back |
 | Overdue runs | startup, when runs are overdue | Enter / Esc | Run, skip, or defer runs that were due before launch |
 | Auth editor | auth key | Esc | Configure request auth |
 | Cookie editor | cookies key (`K`) | Esc | Edit the request's Cookie header as name/value rows (header editor in cookie mode) |

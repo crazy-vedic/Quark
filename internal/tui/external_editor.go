@@ -18,6 +18,7 @@ const bodyEditorMaxLines = 10000
 
 // externalEditorDoneMsg reports that the external editor process exited.
 type externalEditorDoneMsg struct {
+	tabTag
 	requestID string
 	path      string
 	err       error
@@ -140,12 +141,15 @@ func (m Model) openBodyInExternalEditor() (Model, tea.Cmd) {
 		args[0], append(args[1:], path)...,
 	)
 	requestID := m.activeRequest.ID
+	// tea.ExecProcess hides the callback's message from the tagging in
+	// updateTabs, so the tab is recorded here.
+	tab := tabTag{tab: m.activeTabID()}
 	run := m.execProcess
 	if run == nil {
 		run = tea.ExecProcess
 	}
 	return m, run(cmd, func(err error) tea.Msg {
-		return externalEditorDoneMsg{requestID: requestID, path: path, err: err}
+		return externalEditorDoneMsg{tabTag: tab, requestID: requestID, path: path, err: err}
 	})
 }
 

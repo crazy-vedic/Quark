@@ -46,7 +46,7 @@ const (
 // paneDrag is a border drag in progress. border is 0 when there is none.
 type paneDrag struct {
 	border paneBorder
-	press  tea.MouseMsg
+	press  tea.MouseMsg // relative to the panes: without the tab bar row
 	// start is the size the border controlled at the press.
 	start int
 	moved bool
@@ -354,7 +354,8 @@ func (m Model) handlePaneDrag(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 
 func (m Model) movePaneDrag(msg tea.MouseMsg) Model {
 	drag := m.panes.drag
-	delta := msg.Y - drag.press.Y
+	// press is relative to the panes, msg to the screen.
+	delta := msg.Y - m.tabBarRows() - drag.press.Y
 	if drag.border == borderSidebarMain {
 		delta = msg.X - drag.press.X
 	}

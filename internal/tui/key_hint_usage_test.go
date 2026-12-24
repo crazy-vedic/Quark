@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -219,4 +220,39 @@ func TestTrackHints_CountsResponseToolKeys(t *testing.T) {
 	m.focus = responsePane
 	m, _ = sendKey(t, m, runeKey('w'))
 	assert.Equal(t, 1, m.hints.live[ctxResponse][keybindings.ActionResponseSave])
+}
+
+func TestTrackHints_RequestTabs(t *testing.T) {
+	now := time.Unix(1000, 0)
+	m := usageModel(t, "", &now)
+	assert.NotContains(t, m.statusHints(500), "close tab", "one tab: the key does nothing")
+	assert.Contains(t, m.statusHints(500), "new tab")
+	m, _ = m.openRequestTab(tabRequest("b"))
+	assert.Contains(t, m.statusHints(500), "[W] close tab")
+	before := m.statusHints(500)
+
+	m, _ = pressHints(t, m, "]", "[", "]")
+	assert.Equal(t, 1, m.hints.live["request"]["request_tab_prev"])
+	assert.Equal(t, 2, m.hints.live["request"]["request_tab_next"])
+	assert.Equal(t, before, m.statusHints(500), "switching tabs does not reorder the hints")
+
+	// A "[" held back after mouse motion counts once, when it is handled.
+	m, _ = updateModel(t, m, tea.MouseMsg{X: 5, Y: 5, Action: tea.MouseActionMotion})
+	m, _ = pressHints(t, m, "[")
+	assert.Equal(t, 1, m.hints.live["request"]["request_tab_prev"], "still held")
+	m, _ = pressHints(t, m, "]")
+	assert.Equal(t, 2, m.hints.live["request"]["request_tab_prev"])
+	assert.Equal(t, 3, m.hints.live["request"]["request_tab_next"])
+
+	// A message for a parked tab with an open editor does not re-rank.
+	m, _ = pressHints(t, m, "h")
+	parked := m.tabs.active
+	m, _ = m.switchTab(1 - parked)
+	m, _ = updateModel(t, m, tea.MouseMsg{})
+	m.hints.live.Add("headers", "header_add", 9)
+	m, _ = updateModel(t, m, httpErrMsg{
+		tabTag: tabTag{tab: m.tabs.items[parked].id}, requestID: "r1", err: errors.New("refused"),
+	})
+	assert.Zero(t, m.hints.counts("headers")["header_add"])
+	assert.Empty(t, m.hints.overlay)
 }

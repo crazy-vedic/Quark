@@ -56,8 +56,9 @@ func (m Model) openSaveBody() (Model, tea.Cmd) {
 	if err != nil {
 		return m.notify("error", "Save: "+err.Error()), nil
 	}
-	m.saving.body = body
-	m.saving.release = body.acquire()
+	release := body.acquire()
+	m.endSaveHold()
+	m.saving.body, m.saving.release = body, release
 	m.saving.returnTo = m.mode
 	m.saving.overwrite = ""
 	m.saving.errMsg = ""
@@ -79,6 +80,13 @@ func (m Model) closeSaveBody() Model {
 	m.saving.overwrite = ""
 	m.saving.errMsg = ""
 	return m
+}
+
+// endSaveHold ends the hold of a prompt that was not closed by its keys.
+func (m Model) endSaveHold() {
+	if m.saving.release != nil {
+		m.saving.release()
+	}
 }
 
 func (m Model) handleSaveBodyKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -217,16 +225,6 @@ func (m Model) handleSaveBodyDone(msg saveBodyDoneMsg) Model {
 		))
 	}
 	return m.notify("success", fmt.Sprintf("Saved %d bytes to %s", msg.body.stored, msg.path))
-}
-
-// quit ends the program. While a body is being saved the first request is
-// refused, because quitting would drop the file.
-func (m Model) quit() (Model, tea.Cmd) {
-	if m.saving.running > 0 && !m.saving.quitWarned {
-		m.saving.quitWarned = true
-		return m.status("warn", "Still saving a response body; quit again to abandon it"), nil
-	}
-	return m, tea.Quit
 }
 
 func (m Model) viewSaveBodyModal() string {

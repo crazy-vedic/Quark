@@ -189,7 +189,7 @@ func (m Model) overdueScheduledRuns() []*domain.ScheduledRun {
 
 func (m Model) handleOverdueRunsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if msg.Type == tea.KeyCtrlC {
-		return m, tea.Quit
+		return m.quit()
 	}
 	action, ok := m.resolver.Resolve(keybindings.ModeSearch, keybindings.PaneSidebar, msg)
 	if !ok {
@@ -198,7 +198,7 @@ func (m Model) handleOverdueRunsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch action {
 	case "quit":
 		// The runs stay pending and are offered again on the next start.
-		return m, tea.Quit
+		return m.quit()
 	case keybindings.ActionNavigateDown:
 		if m.schedule.overdueCursor < overdueChoiceCount-1 {
 			m.schedule.overdueCursor++

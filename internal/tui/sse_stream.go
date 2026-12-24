@@ -35,6 +35,7 @@ type streamItem struct {
 
 // streamBatchMsg carries the stream items that were ready at once.
 type streamBatchMsg struct {
+	tabTag
 	seq       int
 	requestID string
 	ch        <-chan streamItem
@@ -118,6 +119,7 @@ func (m Model) handleStreamBatch(msg streamBatchMsg) (tea.Model, tea.Cmd) {
 		switch {
 		case item.done != nil:
 			if !current {
+				discardResult(item.done)
 				return m, nil
 			}
 			m.response = m.response.endStream()

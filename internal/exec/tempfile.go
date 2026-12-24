@@ -52,3 +52,14 @@ func removeTempFile(path string) error {
 	}
 	return nil
 }
+
+// RemoveExpiredTempFiles deletes the files that were cleaned up while held,
+// although their readers did not finish. Call it when the program ends.
+func RemoveExpiredTempFiles() {
+	tempHolds.Lock()
+	defer tempHolds.Unlock()
+	for path := range tempHolds.expired {
+		_ = os.Remove(path)
+		delete(tempHolds.expired, path)
+	}
+}

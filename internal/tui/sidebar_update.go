@@ -20,7 +20,16 @@ func (m Model) handleCollectionsLoaded(msg collectionsLoadedMsg) (tea.Model, tea
 	// Remember the selection so a reload (add, rename, delete, import)
 	// does not throw the user back to the top of the sidebar.
 	previousID := m.activeCollectionID()
+	known := m.sidebar.collections
 	m.sidebar = m.sidebar.setCollections(msg.collections)
+	m, closeCmd := m.closeTabsOfDeletedCollections(known)
+	next, cmd := m.reloadAfterCollections(previousID)
+	return next, tea.Batch(closeCmd, cmd)
+}
+
+// reloadAfterCollections puts the cursor back on the collection it was on, or
+// makes the startup selection.
+func (m Model) reloadAfterCollections(previousID string) (Model, tea.Cmd) {
 	// If we're in import mode with no collection set, use the first collection.
 	if m.mode == importMode && m.curlImport.colID == "" && len(m.sidebar.collections) > 0 {
 		m.curlImport.colID = m.sidebar.collections[0].ID
@@ -35,6 +44,15 @@ func (m Model) handleCollectionsLoaded(msg collectionsLoadedMsg) (tea.Model, tea
 			return m, loadRequestsCmd(m.ctx, m.reader, previousID)
 		}
 	}
+	if m.tabsToRestore() {
+		return m.beginTabRestore()
+	}
+	return m.openStartupCollection()
+}
+
+// openStartupCollection expands the collection of the last request, or else
+// the first collection.
+func (m Model) openStartupCollection() (Model, tea.Cmd) {
 	if m.cfg.UI.LastRequestID != "" && m.reader != nil {
 		return m, loadLastRequestCmd(m.ctx, m.reader, m.cfg.UI.LastRequestID)
 	}
@@ -56,7 +74,7 @@ func (m Model) handleLastRequestLoaded(msg lastRequestLoadedMsg) (tea.Model, tea
 
 // openFirstCollection expands the first collection and loads its requests. The
 // cursor stays where it is.
-func (m Model) openFirstCollection() (tea.Model, tea.Cmd) {
+func (m Model) openFirstCollection() (Model, tea.Cmd) {
 	if len(m.sidebar.collections) == 0 || m.reader == nil {
 		return m, nil
 	}
@@ -69,23 +87,25 @@ func (m Model) handleRequestMoved(msg requestMovedMsg) (tea.Model, tea.Cmd) {
 	m.sidebar = m.sidebar.setRequests(msg.from, msg.fromRequests)
 	m.sidebar = m.sidebar.setRequests(msg.to, msg.toRequests)
 	m.sidebar.reqCursor = -1
-	if m.activeRequest != nil && m.activeRequest.ID == msg.requestID {
-		m.activeRequest.CollectionID = msg.to
-	}
+	m = m.moveTabRequest(msg.requestID, msg.to)
 	return m.status("success", fmt.Sprintf("Moved %q to %s", msg.name, msg.toLabel)), nil
 }
 
 func (m Model) handleRequestsLoaded(msg requestsLoadedMsg) (tea.Model, tea.Cmd) {
 	m.sidebar = m.sidebar.setRequests(msg.collectionID, msg.requests)
+	m, closeCmd := m.closeTabOfDeletedRequest(msg.deletedID)
+	m = m.refreshTabRequests(msg.requests)
 	var historyCmd tea.Cmd
 	if m.activeCollectionID() == msg.collectionID {
 		if m.sidebar.initialSelectionPending {
 			m.sidebar = m.sidebar.selectInitialRequest(m.cfg.UI.LastRequestID)
-			if req, ok := m.sidebar.cursorRequest(); ok {
+			// Restored tabs already show the last request.
+			if req, ok := m.sidebar.cursorRequest(); ok && !m.tabs.restored {
 				m, historyCmd = m.selectRequest(req)
 			}
 		}
-		if m.activeRequest != nil {
+		// The list of one collection says nothing about requests of another.
+		if m.activeRequest != nil && m.activeRequest.CollectionID == msg.collectionID {
 			found := false
 			for _, req := range msg.requests {
 				if req.ID == m.activeRequest.ID {
@@ -101,11 +121,12 @@ func (m Model) handleRequestsLoaded(msg requestsLoadedMsg) (tea.Model, tea.Cmd) 
 	// Also try to load persisted active env for this collection.
 	if m.activeEnvStore != nil {
 		return m, tea.Batch(
+			closeCmd,
 			historyCmd,
 			loadActiveEnvCmd(m.ctx, m.activeEnvStore, msg.collectionID),
 		)
 	}
-	return m, historyCmd
+	return m, tea.Batch(closeCmd, historyCmd)
 }
 
 // handleSidebarAction is the action-based version of handleSidebarKey.
@@ -146,7 +167,7 @@ func (m Model) handleSidebarAction(action string) (tea.Model, tea.Cmd) {
 		if colID != "" {
 			m.sidebar.collapseSubtree(colID)
 			m.sidebar.reqCursor = -1
-			m, _ = m.selectRequest(nil)
+			m = m.deselectOnCollapse()
 		}
 		return m, nil
 	case "add":

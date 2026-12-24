@@ -747,6 +747,29 @@ func TestResolver_MoveRequestBinding(t *testing.T) {
 	assert.Empty(t, Validate(DefaultKeybindings()), "the default key must not clash")
 }
 
+func TestResolver_RequestTabs(t *testing.T) {
+	r := NewResolver(DefaultKeybindings())
+	keys := []struct {
+		msg    tea.KeyMsg
+		action string
+	}{
+		{tea.KeyMsg{Type: tea.KeyCtrlT}, ActionRequestTabOpen},
+		{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}}, ActionRequestTabPrev},
+		{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}}, ActionRequestTabNext},
+		{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'W'}}, ActionRequestTabClose},
+		{tea.KeyMsg{Type: tea.KeyCtrlPgUp}, ActionRequestTabPrev},
+		{tea.KeyMsg{Type: tea.KeyCtrlPgDown}, ActionRequestTabNext},
+	}
+	assert.Empty(t, Validate(DefaultKeybindings()), "the default keys must not clash")
+	for _, pane := range []Pane{PaneSidebar, PaneRequest, PaneResponse} {
+		for _, k := range keys {
+			action, ok := r.Resolve(ModeNormal, pane, k.msg)
+			assert.True(t, ok, "%s in pane %d", k.msg, pane)
+			assert.Equal(t, k.action, action, "pane %d", pane)
+		}
+	}
+}
+
 func TestResolver_PaneSizeKeysWorkInEveryPaneOnlyInNormalMode(t *testing.T) {
 	want := map[rune]string{
 		'>': ActionPaneWider, '<': ActionPaneNarrower,
@@ -766,6 +789,19 @@ func TestResolver_PaneSizeKeysWorkInEveryPaneOnlyInNormalMode(t *testing.T) {
 			assert.False(t, ok, "mode %d key %q", mode, key)
 		}
 	}
+}
+
+// A key that a user bound before request tabs existed keeps its meaning.
+func TestResolver_RequestTabsYieldToPaneBindings(t *testing.T) {
+	binds := DefaultKeybindings()
+	binds.TabPrev = "["
+	r := NewResolver(binds)
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}}
+	action, _ := r.Resolve(ModeNormal, PaneResponse, msg)
+	assert.Equal(t, "tab_prev", action)
+	action, _ = r.Resolve(ModeNormal, PaneRequest, msg)
+	assert.Equal(t, ActionRequestTabPrev, action)
+	assert.Contains(t, Validate(binds)["["], ActionRequestTabPrev)
 }
 
 // Configs written before the size keys existed may already use one of them.

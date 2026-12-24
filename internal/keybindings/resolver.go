@@ -22,6 +22,12 @@ type Keybindings struct {
 	PaneShorter   string `toml:"pane_shorter"`
 	PaneReset     string `toml:"pane_reset"`
 
+	// Request tabs (normal mode, any pane)
+	RequestTabOpen  string `toml:"request_tab_open"`
+	RequestTabPrev  string `toml:"request_tab_prev"`
+	RequestTabNext  string `toml:"request_tab_next"`
+	RequestTabClose string `toml:"request_tab_close"`
+
 	// Sidebar
 	SidebarDown          string `toml:"sidebar_down"`
 	SidebarUp            string `toml:"sidebar_up"`
@@ -237,6 +243,10 @@ type Resolver struct {
 	// normal mode, and a pane's own binding for the same key wins.
 	paneSize map[string]string
 
+	// requestTabs is checked after global and the pane tables, so a key that a
+	// user bound before request tabs existed keeps its meaning.
+	requestTabs map[string]string
+
 	// Overlay modes.
 	search      map[string]string
 	help        map[string]string
@@ -364,6 +374,17 @@ func NewResolver(binds Keybindings) *Resolver {
 	addAlias(response, "up", "history_prev")
 	addAlias(response, "left", "tab_prev")
 	addAlias(response, "right", "tab_next")
+
+	// Request tabs. The ctrl+page aliases also work while a field is edited,
+	// where the default keys are text.
+	requestTabs := map[string]string{
+		binds.RequestTabOpen:  ActionRequestTabOpen,
+		binds.RequestTabPrev:  ActionRequestTabPrev,
+		binds.RequestTabNext:  ActionRequestTabNext,
+		binds.RequestTabClose: ActionRequestTabClose,
+	}
+	addAlias(requestTabs, KeyCtrlPgUp, ActionRequestTabPrev)
+	addAlias(requestTabs, KeyCtrlPgDown, ActionRequestTabNext)
 
 	// Search
 	search := map[string]string{
@@ -540,6 +561,7 @@ func NewResolver(binds Keybindings) *Resolver {
 		sidebar:     sidebar,
 		request:     request,
 		response:    response,
+		requestTabs: requestTabs,
 		search:      search,
 		help:        help,
 		import_:     import_,
@@ -609,6 +631,9 @@ func (r *Resolver) Resolve(mode Mode, pane Pane, msg tea.KeyMsg) (string, bool) 
 		}
 	}
 
+	if action, ok := r.requestTabs[key]; ok {
+		return action, true
+	}
 	action, ok := r.paneSize[key]
 	return action, ok
 }
@@ -689,6 +714,10 @@ func Validate(binds Keybindings) map[string][]string {
 		{binds.FocusResponse, ActionFocusResponse}, {binds.PaneNext, "pane_next"},
 		{binds.PanePrev, "pane_prev"}, {binds.ImportCurl, ActionImportCurl},
 		{binds.JumpMode, ActionJumpMode},
+		{binds.RequestTabOpen, ActionRequestTabOpen},
+		{binds.RequestTabPrev, ActionRequestTabPrev},
+		{binds.RequestTabNext, ActionRequestTabNext},
+		{binds.RequestTabClose, ActionRequestTabClose},
 		{binds.ClientCerts, ActionClientCerts},
 		{binds.PaneWider, ActionPaneWider}, {binds.PaneNarrower, ActionPaneNarrower},
 		{binds.PaneTaller, ActionPaneTaller}, {binds.PaneShorter, ActionPaneShorter},

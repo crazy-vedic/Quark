@@ -116,15 +116,14 @@ func (m Model) trackHints(msg tea.Msg) func(*tea.Model, *tea.Cmd) {
 	if m.hints == nil {
 		return func(*tea.Model, *tea.Cmd) {}
 	}
-	if key, ok := msg.(tea.KeyMsg); ok && !key.Paste && !m.isLeakedMouseKey(key) {
-		context := m.hintContext()
-		if action := m.hintedAction(context, key.String()); action != "" {
-			m.hints.record(context, action)
-		}
+	// With a "[" held back, the key is counted when it is handled after it.
+	if key, ok := msg.(tea.KeyMsg); ok && !key.Paste && !m.bracket.held &&
+		!m.isLeakedMouseKey(key) {
+		m.countHintKey(key)
 	}
 	return func(next *tea.Model, cmd *tea.Cmd) {
 		nm, ok := (*next).(Model)
-		if !ok {
+		if !ok || nm.tabs.background { // a parked tab must not re-rank what is shown
 			return
 		}
 		nm.hints.open(nm.focus, nm.hintOverlay())
@@ -134,6 +133,17 @@ func (m Model) trackHints(msg tea.Msg) func(*tea.Model, *tea.Cmd) {
 				return keyUsageSavedMsg{delta: delta, err: keybindings.AddUsage(dir, delta)}
 			})
 		}
+	}
+}
+
+// countHintKey counts key if a hint of the current context shows it.
+func (m Model) countHintKey(key tea.KeyMsg) {
+	if m.hints == nil {
+		return
+	}
+	context := m.hintContext()
+	if action := m.hintedAction(context, key.String()); action != "" {
+		m.hints.record(context, action)
 	}
 }
 

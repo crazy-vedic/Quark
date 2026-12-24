@@ -40,6 +40,8 @@ Loaded with merge semantics: only explicitly-set TOML fields override defaults (
 | `default_method` | `GET` | HTTP method for new requests |
 | `track_key_usage` | `true` | Count the shortcuts used in the TUI in `key-usage.json`, so key hints show the most used ones first. Action names and counts only; a missing or damaged file starts from zero |
 | `editor` | `$EDITOR` or `vim` | External editor for body editing (`Ctrl+O` in the body editor); may include arguments, e.g. `code --wait` |
+| `last_request_id` | unset | Request shown on the next start. Written by the TUI |
+| `open_tabs` | unset | IDs of the saved requests open in TUI tabs, in tab order. Written by the TUI, and absent with fewer than two |
 | `pager` | `$PAGER`, else `less` or `more` | Pager for the response body (`response_pager`, default `o`); may include arguments, e.g. `less -S` |
 | `sidebar_width` | `0` | Sidebar columns in the wide layout. `0` = default. Written by the TUI, like the two below |
 | `sidebar_share` | `0` | Sidebar's share of the height in the narrow layout, `0` (default size) to below `1` |
@@ -72,7 +74,7 @@ Loaded with merge semantics: only explicitly-set TOML fields override defaults (
 
 User keybinding overrides. Managed via `quark keybindings set/reset`. Saved by `config.SaveKeybindings` which preserves other config sections.
 
-All savers (`SaveTheme`, `SavePaneSizes`, `SaveKeybindings`, `SaveClientCertificates`, `SaveLastRequestID`) go through `updateConfig`, which edits the file text line by line (`tomledit.go`) so comments, blank lines and key order survive. The edited text is decoded and compared with the expected document; if it differs (an unusual layout such as a table built from dotted keys), the whole document is re-encoded instead. Writes are atomic and `0600` via `atomicfile.Write`.
+All savers (`SaveTheme`, `SavePaneSizes`, `SaveKeybindings`, `SaveClientCertificates`, `SaveLastRequestID`, `SaveOpenTabs`) go through `updateConfig`, which edits the file text line by line (`tomledit.go`) so comments, blank lines and key order survive. The edited text is decoded and compared with the expected document; if it differs (an unusual layout such as a table built from dotted keys), the whole document is re-encoded instead. Writes are atomic and `0600` via `atomicfile.Write`.
 
 ### Config API
 

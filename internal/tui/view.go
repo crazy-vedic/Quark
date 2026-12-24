@@ -195,11 +195,13 @@ func (m Model) View() string {
 		case overdueRunsMode:
 			out = m.viewOverdueRunsModal()
 		case jumpMode:
-			out = m.viewJumpMode()
+			out = m.withTabBar(m.viewJumpMode())
+		case tabConfirmMode:
+			out = m.viewTabConfirm()
 		case saveBodyMode:
 			out = m.viewSaveBodyModal()
 		default:
-			out = m.viewByDim()
+			out = m.withTabBar(m.viewByDim())
 		}
 	}
 

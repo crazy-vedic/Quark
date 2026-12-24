@@ -108,7 +108,7 @@ func (m Model) jumpTargets() []jumpTarget {
 	var out []jumpTarget
 	// add records a target whose label fits on screen, and reports whether it did.
 	add := func(x, y int, pane paneID, action string) bool {
-		if x < 0 || y < 0 || x >= m.width || y >= m.height-1 {
+		if x < 0 || y < 0 || x >= m.width || y >= m.paneHeight()-1 {
 			return false
 		}
 		out = append(out, jumpTarget{x: x, y: y, pane: pane, action: action})
