@@ -13,6 +13,7 @@ import (
 
 	"github.com/crazy-vedic/quark/internal/config"
 	"github.com/crazy-vedic/quark/internal/domain"
+	"github.com/crazy-vedic/quark/internal/exec"
 	"github.com/crazy-vedic/quark/internal/keybindings"
 )
 
@@ -268,4 +269,103 @@ func TestHintSets_PaneSizesFollowLayoutAndFocus(t *testing.T) {
 			}
 		}
 	}
+}
+
+// The save, pager and fold keys of the response pane are offered only when
+// they do something for the body shown.
+func TestHintSets_ResponseBodyActions(t *testing.T) {
+	const wide = 1000
+	json := `{"a":[1]}`
+	stored := func(ex domain.Execution) func(*Model) {
+		ex.ID = "run"
+		return func(m *Model) { m.response.executions = []*domain.Execution{&ex} }
+	}
+	live := func(r exec.ExecuteResult) func(*Model) {
+		return func(m *Model) { m.response.result = &r }
+	}
+	for name, tt := range map[string]struct {
+		set               func(*Model)
+		save, pager, fold bool
+	}{
+		"no response":     {func(*Model) {}, false, false, false},
+		"empty body":      {live(exec.ExecuteResult{Body: []byte{}}), false, false, false},
+		"JSON":            {live(exec.ExecuteResult{Body: []byte(" " + json)}), true, true, true},
+		"JSON array":      {live(exec.ExecuteResult{Body: []byte("[ -1 ]")}), true, true, true},
+		"empty object":    {live(exec.ExecuteResult{Body: []byte("{ }")}), true, true, false},
+		"text":            {live(exec.ExecuteResult{Body: []byte("[info] hello")}), true, true, false},
+		"binary":          {live(exec.ExecuteResult{Body: []byte("\x89PNG\x00")}), true, false, false},
+		"temp file":       {live(exec.ExecuteResult{TempPath: "/x"}), true, true, false},
+		"history":         {stored(domain.Execution{ResponseBody: json}), true, true, true},
+		"history empty":   {stored(domain.Execution{}), false, false, false},
+		"history loading": {stored(domain.Execution{BodyOmitted: true}), false, false, false},
+		"history cut":     {stored(domain.Execution{ResponseBody: json, ResponseBodyTruncated: true}), true, true, false},
+		"cut but complete": {func(m *Model) {
+			stored(domain.Execution{ResponseBody: json[:4], ResponseBodyTruncated: true})(m)
+			live(exec.ExecuteResult{Body: []byte(json), ExecutionID: "run"})(m)
+		}, true, true, true},
+		"streaming": {func(m *Model) {
+			live(exec.ExecuteResult{Body: []byte(json)})(m)
+			m.response.streaming = true
+		}, false, false, false},
+	} {
+		m := hintModel(120, 40)
+		m.focus = responsePane
+		tt.set(&m)
+		hints := m.paneHints(responsePane, wide)
+		assert.Equal(t, tt.save, strings.Contains(hints, "[w] save"), "%s: %s", name, hints)
+		assert.Equal(t, tt.pager, strings.Contains(hints, "[o] pager"), "%s: %s", name, hints)
+		assert.Equal(t, tt.fold, strings.Contains(hints, "[z] fold"), "%s: %s", name, hints)
+	}
+}
+
+// bodyHintModel shows a response with body and has the default keys.
+func bodyHintModel(body string) Model {
+	m := hintModel(100, 30).WithResponse(&exec.ExecuteResult{Body: []byte(body)})
+	m.focus = responsePane
+	return m
+}
+
+func TestHintSets_ViewerBodyActions(t *testing.T) {
+	const wide = 1000
+	m := bodyHintModel(foldBody).openViewerForResponse()
+	hints := m.modalHints(wide)
+	for _, want := range []string{
+		"[w] save", "[o] pager", "[z] fold  ", "[Z] fold all", "[k/j] fold line",
+	} {
+		assert.Contains(t, hints, want)
+	}
+	assert.False(t, m.viewer.foldsBuilt, "drawing hints must not build the fold state")
+
+	m.cfg.Keybindings.ResponseSave = "ctrl+s"
+	m.editKeys = nil // built from the config once, at startup
+	assert.Contains(t, m.modalHints(wide), "[Ctrl+S] save", "remapped keys are shown")
+
+	m.viewer.filter.active = true
+	m.viewer.setBody("1\n2", "1\n2", 100)
+	assert.NotContains(t, m.modalHints(wide), "fold")
+	m.viewer.setBody("1\n{\n  \"a\": 1\n}", "", 100)
+	assert.Contains(t, m.modalHints(wide), "[z] fold")
+
+	other := hintModel(120, 40).openViewer("a request", "a request")
+	hints = other.modalHints(wide)
+	assert.NotContains(t, hints, "save")
+	assert.NotContains(t, hints, "fold")
+	assert.Contains(t, hints, "[o] pager")
+
+	// The guess is corrected once the fold state is built.
+	odd := hintModel(120, 40).openViewer("{\n  not json\n}", "")
+	assert.Contains(t, odd.modalHints(wide), "[z] fold")
+	odd = odd.toggleFold()
+	assert.NotContains(t, odd.modalHints(wide), "[z] fold")
+}
+
+func TestHintSets_SaveBodyStates(t *testing.T) {
+	const wide = 1000
+	m, _ := bodyHintModel("x").openSaveBody()
+	assert.Equal(t, "save_body", m.hintContext())
+	assert.Equal(t, "[Enter] save  [Esc] cancel", m.modalHints(wide))
+	m.saving.overwrite = "/x"
+	assert.Equal(t, "save_body.overwrite", m.hintContext())
+	assert.Equal(t, "[w] overwrite  [Esc] change path", m.modalHints(wide))
+	assert.Contains(t, stripANSI(m.View()), "[w] overwrite  [Esc] change path")
 }

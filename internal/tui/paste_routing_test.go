@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/crazy-vedic/quark/internal/exec"
 	"github.com/crazy-vedic/quark/internal/tui"
 	"github.com/crazy-vedic/quark/internal/tui/textedit"
 )
@@ -314,6 +315,16 @@ var routingCases = []routeCase{
 		open:    func(*testing.T) tui.Model { return pasteFixture("").WithImportInputEdit("") },
 		deliver: deliver,
 		value:   tui.Model.ImportInputValue,
+	},
+	{
+		name: "saving.input",
+		open: func(t *testing.T) tui.Model {
+			m := newModelWithCurl().WithFocus(tui.ResponsePane).
+				WithResponse(&exec.ExecuteResult{StatusCode: 200, Body: []byte("b")})
+			return callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}})
+		},
+		deliver: deliver,
+		value:   tui.Model.SaveBodyPath,
 	},
 	{
 		name:    "ws.input",

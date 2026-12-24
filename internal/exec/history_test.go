@@ -34,6 +34,29 @@ func executeForHistory(t *testing.T, body string, opts ...exec.Option) *recordin
 	return writer
 }
 
+// The result names its history entry, so the UI can tell that a truncated entry
+// is the run whose full body it still has.
+func TestHistory_ResultCarriesExecutionID(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, "ok")
+	}))
+	t.Cleanup(srv.Close)
+	transport := &http.Transport{}
+	t.Cleanup(transport.CloseIdleConnections)
+	writer := &recordingExecutionWriter{}
+
+	saved := newTestExecutor(transport, exec.WithExecutionWriter(writer))
+	result, err := saved.Execute(context.Background(), newTestRequest("GET", srv.URL, ""))
+	require.NoError(t, err)
+	require.Len(t, writer.executions, 1)
+	assert.Equal(t, writer.executions[0].ID, result.ExecutionID)
+
+	unsaved := newTestExecutor(transport)
+	result, err = unsaved.Execute(context.Background(), newTestRequest("GET", srv.URL, ""))
+	require.NoError(t, err)
+	assert.Empty(t, result.ExecutionID)
+}
+
 func TestHistory_InMemoryBodyOverLimitIsTruncated(t *testing.T) {
 	body := strings.Repeat("a", 100)
 	writer := executeForHistory(t, body, exec.WithHistoryBodyLimit(40))

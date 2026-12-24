@@ -231,7 +231,8 @@ func evalViewerFilter(
 
 // applyViewerFilterResult shows a result if it belongs to the latest edit.
 func (m Model) applyViewerFilterResult(msg viewerFilterResultMsg) Model {
-	if m.mode != viewerMode || msg.seq != m.viewer.filter.seq {
+	// The save prompt covers an open viewer; the result still belongs to it.
+	if (m.mode != viewerMode && m.mode != saveBodyMode) || msg.seq != m.viewer.filter.seq {
 		return m
 	}
 	m.viewer.filter.pending = false

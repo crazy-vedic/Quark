@@ -60,6 +60,7 @@ const (
 	jumpMode
 	collectionSettingsMode
 	openAPIImportMode
+	saveBodyMode
 )
 
 // promptType identifies which collection prompt is active.
@@ -291,6 +292,7 @@ type Model struct {
 	// --- Request pane state ---
 	activeRequest *domain.Request // currently selected request (template)
 	execProcess   execProcessFunc // nil = tea.ExecProcess; tests run the editor synchronously
+	pagerBusy     bool            // the pager is being prepared or running
 
 	// --- Response state ---
 	response            responseState
@@ -326,6 +328,7 @@ type Model struct {
 	prompt     promptState
 	schedule   scheduleState
 	certs      clientCertEditor
+	saving     saveBodyState
 
 	// --- Request editor ---
 	editor requestEditor
@@ -585,6 +588,7 @@ func New(deps Deps) Model {
 		postman: postmanState{path: postmanPath},
 		openAPI: newOpenAPIState(),
 		prompt:  promptState{input: promptInput},
+		saving:  saveBodyState{input: newSaveBodyInput()},
 		curlImport: curlImportState{
 			name:  importName,
 			input: importTA,

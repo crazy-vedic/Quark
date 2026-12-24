@@ -88,6 +88,10 @@ func (m Model) hintSubState() string {
 		case m.viewer.findOpen:
 			return "find"
 		}
+	case saveBodyMode:
+		if m.saving.overwrite != "" {
+			return "overwrite"
+		}
 	case importMode:
 		if m.curlImport.preview != nil {
 			return "preview"

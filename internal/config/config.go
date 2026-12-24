@@ -42,6 +42,7 @@ type UI struct {
 	Theme         string `toml:"theme"`                     // built-in or themes/<name>.toml
 	DefaultMethod string `toml:"default_method"`            // GET
 	Editor        string `toml:"editor"`                    // empty = $EDITOR, fallback vim
+	Pager         string `toml:"pager"`                     // empty = $PAGER, fallback less or more
 	LastRequestID string `toml:"last_request_id,omitempty"` // last request opened in the TUI
 	// TrackKeyUsage counts the shortcuts used in the TUI, in key-usage.json in
 	// the config dir, so that the key hints show the most used ones first.
@@ -200,6 +201,7 @@ func Default(configDir string) Config {
 			Theme:         "auto",
 			DefaultMethod: "GET",
 			Editor:        editor,
+			Pager:         os.Getenv("PAGER"),
 			TrackKeyUsage: true,
 		},
 		HTTP: HTTP{
@@ -267,6 +269,9 @@ func LoadWithWarnings(configDir string) (Config, []string, error) {
 	}
 	if md.IsDefined("ui", "editor") {
 		cfg.UI.Editor = override.UI.Editor
+	}
+	if md.IsDefined("ui", "pager") && override.UI.Pager != "" {
+		cfg.UI.Pager = override.UI.Pager
 	}
 	if md.IsDefined("ui", "last_request_id") {
 		cfg.UI.LastRequestID = override.UI.LastRequestID

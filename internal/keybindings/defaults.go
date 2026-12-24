@@ -165,6 +165,11 @@ func DefaultKeybindings() Keybindings {
 		TabNext:       KeyRight,
 		TabPrev:       KeyLeft,
 
+		ResponseSave:    "w",
+		ResponseFold:    "z",
+		ResponseFoldAll: "Z",
+		ResponsePager:   "o",
+
 		// Search modal
 		SearchSelect: KeyEnter,
 		SearchDown:   "down",

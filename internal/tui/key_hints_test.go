@@ -276,6 +276,26 @@ func TestViewerFooter_StaysOnOneRow(t *testing.T) {
 	}
 }
 
+// A notice leads the footer, cut to one row, and still leaves the close key.
+func TestViewerFooter_ShowsNoticeOnOneRow(t *testing.T) {
+	const height = 12
+	for width := MinTerminalWidth; width <= 140; width++ {
+		m := hintModel(width, height).openViewer("text", "text")
+		m = m.notify("error", "Save failed: "+strings.Repeat("a long path/", 20)+"\nsecond line")
+		lines := strings.Split(stripANSI(m.View()), "\n")
+		require.Len(t, lines, height, "width %d", width)
+		require.LessOrEqual(t, lipgloss.Width(lines[height-1]), width)
+		require.Contains(t, lines[height-1], "Save fail", "width %d", width)
+		require.Contains(t, lines[height-1], "Esc", "width %d", width)
+	}
+	m := hintModel(120, height).openViewer("text", "text")
+	m.viewer.filter.open = true
+	m = m.notify("success", "Saved 4 bytes to x")
+	assert.Contains(t, m.View(), "Saved 4 bytes to x  jq: ")
+	m, _ = sendKey(t, m, runeKey('.'))
+	assert.NotContains(t, m.View(), "Saved 4 bytes", "the next key clears the notice")
+}
+
 // These views reserve one row for their hints, so long remapped keys must not
 // make them taller.
 func TestFixedHeightModals_KeepHintsOnOneRow(t *testing.T) {

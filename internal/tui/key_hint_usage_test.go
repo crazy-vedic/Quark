@@ -199,3 +199,24 @@ func (m Model) withUsage(context, action string) Model {
 	m.hints.record(context, action)
 	return m
 }
+
+// Viewer keys are read from the text keymap and not the resolver, but count and
+// rank like the others.
+func TestTrackHints_CountsResponseToolKeys(t *testing.T) {
+	m := bodyHintModel(foldBody).openViewerForResponse()
+	m.hints, _ = newHintTracker("", time.Now())
+	m = pressKeys(t, m, "zzjk")
+	m, _ = sendKey(t, m, runeKey('w'))
+	require.Equal(t, saveBodyMode, m.mode)
+	m = pressKeys(t, m, "wzo") // typed text is not counted
+	m, _ = sendKey(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	assert.Equal(t, map[string]int{
+		keybindings.ActionResponseFold: 2, "viewer_fold_line": 2, keybindings.ActionResponseSave: 1,
+	}, m.hints.live["viewer"])
+	assert.Equal(t, map[string]int{keybindings.ActionImportCancel: 1}, m.hints.live["save_body"])
+
+	m = m.closeViewer()
+	m.focus = responsePane
+	m, _ = sendKey(t, m, runeKey('w'))
+	assert.Equal(t, 1, m.hints.live[ctxResponse][keybindings.ActionResponseSave])
+}

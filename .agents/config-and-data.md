@@ -40,6 +40,7 @@ Loaded with merge semantics: only explicitly-set TOML fields override defaults (
 | `default_method` | `GET` | HTTP method for new requests |
 | `track_key_usage` | `true` | Count the shortcuts used in the TUI in `key-usage.json`, so key hints show the most used ones first. Action names and counts only; a missing or damaged file starts from zero |
 | `editor` | `$EDITOR` or `vim` | External editor for body editing (`Ctrl+O` in the body editor); may include arguments, e.g. `code --wait` |
+| `pager` | `$PAGER`, else `less` or `more` | Pager for the response body (`response_pager`, default `o`); may include arguments, e.g. `less -S` |
 | `sidebar_width` | `0` | Sidebar columns in the wide layout. `0` = default. Written by the TUI, like the two below |
 | `sidebar_share` | `0` | Sidebar's share of the height in the narrow layout, `0` (default size) to below `1` |
 | `request_share` | `0` | Request pane's share of the request + response height, `0` (default split) to below `1` |
@@ -93,6 +94,7 @@ In the TUI, config.toml writes (theme, pane sizes, keybindings, client certifica
 | Variable | Used by | Purpose |
 |---|---|---|
 | `$EDITOR` | `config.Default` | External editor fallback |
+| `$PAGER` | `config.Default` | Response pager fallback |
 | `$QUARK_THEME` | `cmd/quark/main.go` | TUI theme override; below `--theme`, above config.toml |
 | `$GITHUB_TOKEN` | `install.sh` | Private repo download auth |
 | `$GITHUB_ACCESS_TOKEN` | `install.sh` | Alternative to GITHUB_TOKEN |
