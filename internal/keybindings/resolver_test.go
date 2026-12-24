@@ -760,6 +760,7 @@ func TestResolver_RequestTabs(t *testing.T) {
 		{tea.KeyMsg{Type: tea.KeyCtrlPgUp}, ActionRequestTabPrev},
 		{tea.KeyMsg{Type: tea.KeyCtrlPgDown}, ActionRequestTabNext},
 	}
+	assert.Empty(t, Validate(DefaultKeybindings()), "the default keys must not clash")
 	for _, pane := range []Pane{PaneSidebar, PaneRequest, PaneResponse} {
 		for _, k := range keys {
 			action, ok := r.Resolve(ModeNormal, pane, k.msg)

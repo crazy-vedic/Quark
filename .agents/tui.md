@@ -75,7 +75,13 @@ moves them back. Rules for new code:
   of a callback, as in `external_editor.go`.
 - Use `m.paneHeight()`, not `m.height`, for pane geometry. The tab bar takes the
   top row when several tabs are open; `View` adds it and `handleMouse` takes it
-  off the mouse position.
+  off the mouse position. A border drag keeps its press relative to the panes.
+- Dialogs, the viewer, saves, the pager, imports and pane sizes belong to the
+  program, not to a tab. The shown tab can close under an open dialog, so a
+  dialog keeps what it shows (`viewer.body`, a `HoldTempFile`) and does not read
+  `m.response` later.
+- End the program with `m.quit()`, which asks about unsaved edits and running
+  saves. `ReleaseResponses` frees the response files of all tabs and dialogs.
 - `config.SaveOpenTabs` runs after an update that changed the open tabs.
 
 ## Dependencies (`tui.Deps`)

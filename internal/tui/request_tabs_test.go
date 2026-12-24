@@ -546,3 +546,210 @@ func TestTabs_ReboundKeyIsUsed(t *testing.T) {
 	m, _ = updateModel(t, m, tea.KeyMsg{Type: tea.KeyF5})
 	assert.Equal(t, "a", m.activeRequest.ID)
 }
+
+func TestTabs_ToggledRowIsAnUnsavedEdit(t *testing.T) {
+	for key, field := range map[string]requestField{"h": headersField, "p": paramsField} {
+		m := twoTabs(t)
+		m.activeRequest.Headers = `{"X-A":["1"]}`
+		m.activeRequest.URL += "?q=1"
+		m.editor.url.SetValue(m.activeRequest.URL)
+		m = press1(t, m, key)
+		require.Equal(t, field, m.editor.field)
+		require.NotEmpty(t, m.pairs.items)
+		assert.False(t, m.tabUnsaved(1))
+
+		m = press1(t, m, "t")
+		require.True(t, m.pairs.items[0].Disabled)
+		assert.True(t, m.tabUnsaved(1), "key %s", key)
+		m, _ = m.switchTab(0)
+		assert.True(t, m.tabUnsaved(1), "key %s, parked", key)
+		m, _ = m.switchTab(1)
+		m = press1(t, m, "t")
+		assert.False(t, m.tabUnsaved(1), "switched back on")
+	}
+}
+
+func TestTabs_QuitChecksSavesAndEdits(t *testing.T) {
+	quits := func(cmd tea.Cmd) bool {
+		if cmd == nil {
+			return false
+		}
+		_, ok := cmd().(tea.QuitMsg)
+		return ok
+	}
+	m := twoTabs(t)
+	m.saving.running = 1
+	warned, cmd := m.quit()
+	assert.Nil(t, cmd)
+	assert.Contains(t, warned.statusErr, "Still saving")
+	_, cmd = warned.quit()
+	assert.True(t, quits(cmd), "the second time abandons the save")
+
+	m = press1(t, m, "u")
+	m.editor.url.SetValue("changed")
+	m, _ = m.switchTab(0)
+	m, cmd = updateModel(t, m, runeKey('q'))
+	assert.False(t, quits(cmd))
+	require.Equal(t, tabConfirmMode, m.mode)
+	assert.Contains(t, stripANSI(m.View()), "running save")
+
+	finished, _ := updateModel(t, m, saveBodyDoneMsg{path: "out", body: &responseBody{}})
+	assert.NotContains(t, stripANSI(finished.View()), "running save")
+
+	back, _ := updateModel(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	assert.Equal(t, normalMode, back.mode)
+	_, cmd = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	assert.True(t, quits(cmd), "one answer covers both")
+}
+
+// The question returns to the dialog it was asked from.
+func TestTabs_QuitFromADialogReturnsThere(t *testing.T) {
+	m := twoTabs(t)
+	m = press1(t, m, "u")
+	m.editor.url.SetValue("changed")
+	m, _ = m.switchTab(0)
+	m.mode = overdueRunsMode
+	m, _ = updateModel(t, m, tea.KeyMsg{Type: tea.KeyCtrlC})
+	require.Equal(t, tabConfirmMode, m.mode)
+	m, _ = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	assert.Equal(t, overdueRunsMode, m.mode)
+}
+
+func TestTabs_OpenHoldsKeepTheirFile(t *testing.T) {
+	open := map[string]func(Model) Model{
+		"viewer":      func(m Model) Model { return m.openViewerForResponse() },
+		"save prompt": func(m Model) Model { m, _ = m.openSaveBody(); return m },
+		"viewer and save prompt": func(m Model) Model {
+			m, _ = m.openViewerForResponse().openSaveBody()
+			return m
+		},
+	}
+	for name, open := range open {
+		t.Run(name, func(t *testing.T) {
+			start := func() (Model, string) {
+				m, result := twoTabs(t), fileResult(t)
+				m.response = m.response.setResult(result)
+				path := result.TempPath
+				m = open(m)
+				require.NotEqual(t, normalMode, m.mode)
+				return m, path
+			}
+
+			// The shown tab goes away under the dialog.
+			m, path := start()
+			mode := m.mode
+			m, _ = m.closeTab(1)
+			assert.Equal(t, mode, m.mode)
+			require.FileExists(t, path)
+			for m.mode != normalMode {
+				m, _ = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+			}
+			assert.NoFileExists(t, path)
+
+			// Its response is replaced while it is parked.
+			m, path = start()
+			tag := tabTag{tab: m.activeTabID()}
+			m, _ = m.switchTab(0)
+			m, _ = updateModel(t, m, httpResponseMsg{
+				tabTag: tag, requestID: "b", result: &exec.ExecuteResult{Body: []byte("next")},
+			})
+			assert.Equal(t, mode, m.mode)
+			require.FileExists(t, path)
+			for m.mode != normalMode {
+				m, _ = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+			}
+			assert.NoFileExists(t, path)
+
+			// The program ends with the dialog open.
+			m, path = start()
+			m.ReleaseResponses()
+			assert.NoFileExists(t, path)
+		})
+	}
+}
+
+func TestTabs_AbandonedSaveLeavesNoFile(t *testing.T) {
+	m, result := twoTabs(t), fileResult(t)
+	path := result.TempPath
+	m.response = m.response.setResult(result)
+	m, _ = m.openSaveBody()
+	m, save := m.startSaveBody(filepath.Join(t.TempDir(), "out"), false)
+	require.NotNil(t, save) // never runs
+	m, _ = m.closeTab(1)
+	require.FileExists(t, path)
+	m.ReleaseResponses()
+	assert.NoFileExists(t, path)
+}
+
+// Save, pager and import results belong to the program: they leave every tab's
+// response alone and are reported in the shown tab.
+func TestTabs_ProgramResultsAfterASwitch(t *testing.T) {
+	m, result := twoTabs(t), fileResult(t)
+	m.response = m.response.setResult(result)
+	target := filepath.Join(t.TempDir(), "out")
+	m, _ = m.openSaveBody()
+	m, save := m.startSaveBody(target, false)
+	m, _ = m.switchTab(0)
+	m, _ = updateModel(t, m, save())
+	assert.Contains(t, m.statusSuccess, "Saved 4 bytes")
+	assert.Nil(t, m.response.result)
+	assert.Zero(t, m.saving.running)
+	got, err := os.ReadFile(target)
+	require.NoError(t, err)
+	assert.Equal(t, "data", string(got), "the body of the tab it was started in")
+
+	m.pagerBusy = true
+	m, _ = updateModel(t, m, pagerReadyMsg{err: errors.New("disk full")})
+	assert.Contains(t, m.statusErr, "disk full")
+	assert.False(t, m.pagerBusy)
+
+	// A response for a parked tab does not disturb the import dialog.
+	m = m.openOpenAPIImportModal()
+	m.openAPI.busy = true
+	m, _ = updateModel(t, m, httpErrMsg{
+		tabTag: tabTag{tab: m.tabs.items[1].id}, requestID: "b", err: errors.New("refused"),
+	})
+	assert.True(t, m.openAPI.busy)
+	m, _ = updateModel(t, m, openAPIImportResultMsg{err: errors.New("bad document")})
+	assert.Equal(t, openAPIImportMode, m.mode)
+	assert.Contains(t, m.openAPI.errMsg, "bad document")
+	assert.Equal(t, "a", m.activeRequest.ID)
+	require.NoError(t, m.err)
+}
+
+// The full body is rendered from what the viewer shows, not from the response
+// of the tab that is shown when the command runs.
+func TestTabs_FullViewerBodyIsTheOneInTheViewer(t *testing.T) {
+	m := twoTabs(t)
+	m.response = m.response.setResult(&exec.ExecuteResult{
+		Body: []byte(`{"tab":"b"}`), ExecutionID: "run",
+	})
+	truncated := []*domain.Execution{{
+		ID: "run", ResponseBody: `{"tab`, ResponseBodyTruncated: true, ResponseSize: 11,
+	}}
+	m.response.executions = truncated
+	m = m.openViewerForResponse()
+	m, _ = m.closeTab(1)
+	m.response = m.response.setResult(&exec.ExecuteResult{
+		Body: []byte(`{"tab":"a"}`), ExecutionID: "run",
+	})
+	m.response.executions = truncated
+
+	m, cmd := m.loadFullViewerBody(nil)
+	require.NotNil(t, cmd)
+	m, _ = updateModel(t, m, cmd())
+	assert.Contains(t, viewerText(m), `"b"`)
+	assert.NotContains(t, viewerText(m), `"a"`)
+	assert.JSONEq(t, `{"tab":"b"}`, m.viewer.copyText)
+}
+
+// The WebSocket dialog of the next tab waits until the open dialog is closed.
+func TestTabs_WebSocketDialogWaitsForAnOpenDialog(t *testing.T) {
+	m := twoTabs(t)
+	m.tabs.items[0].wsOpen = true
+	m = m.openViewer("text", "text")
+	m, _ = m.closeTab(1)
+	assert.Equal(t, viewerMode, m.mode)
+	m, _ = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	assert.Equal(t, wsMode, m.mode)
+}

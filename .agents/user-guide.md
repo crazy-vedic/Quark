@@ -723,7 +723,8 @@ than one tab is open.
   fine: the response goes to the tab that sent it.
 - When the tabs do not fit, `‹` and `›` show how many are hidden on each side.
 - Closing a tab with unsaved edits asks first. So does quitting while one of
-  several tabs has unsaved edits. Closing a tab cancels its running request.
+  several tabs has unsaved edits; the question also names a response body that is
+  still being saved. Closing a tab cancels its running request.
 - Deleting a request closes its tab. The last tab always stays open.
 - Open tabs are saved in `config.toml` and come back on the next start. Requests
   that no longer exist are skipped. Unsaved edits and responses are not saved.

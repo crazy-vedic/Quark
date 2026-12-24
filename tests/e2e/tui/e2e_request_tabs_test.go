@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -562,4 +564,59 @@ func TestE2E_RequestTabs_BracketKeyAfterMouseMotion(t *testing.T) {
 	j.send(tuitestRunes("9;8M"))
 	j.settle(held)
 	assert.Equal(t, "Alpha", j.active(), "a mouse report is not the tab key")
+}
+
+// Borders are dragged where they are drawn, below the tab bar, and every tab
+// has the same sizes.
+func TestE2E_RequestTabs_DragPaneBorders(t *testing.T) {
+	j := newTabJourney(t, 120, 40)
+	j.openInNewTab("Beta")
+	corners := drawnCorners(j.m)
+	require.Len(t, corners, 3)
+	request, response := corners[1], corners[2]
+	require.Equal(t, 1, request[1], "the panes start below the bar")
+
+	j.m = dragPaneBorder(t, j.m, request[0], 10, 14, 0)
+	j.m = dragPaneBorder(t, j.m, response[0]+20, response[1], 0, 6)
+	want := [][2]int{{0, 1}, {request[0] + 14, 1}, {request[0] + 14, response[1] + 6}}
+	assert.Equal(t, want, drawnCorners(j.m), "the borders follow the pointer")
+	j.keys("[")
+	require.Equal(t, "Alpha", j.active())
+	assert.Equal(t, want, drawnCorners(j.m))
+
+	j.start(120, 40)
+	assert.Contains(t, j.bar(), "Beta")
+	assert.Equal(t, want, drawnCorners(j.m), "tabs and sizes are both restored")
+}
+
+// Quitting asks once about unsaved edits and a save that still runs.
+func TestE2E_RequestTabs_QuitWithSaveAndEdits(t *testing.T) {
+	j := newTabJourney(t, 120, 40)
+	j.keys("2s")
+	target := filepath.Join(t.TempDir(), "out.json")
+	j.keys("w")
+	j.key(tea.KeyCtrlA)
+	j.send(tuitestRunes(target))
+	save := j.hold(tea.KeyMsg{Type: tea.KeyEnter})
+	require.NotNil(t, save)
+
+	j.openInNewTab("Beta")
+	j.keys("bX")
+	j.key(tea.KeyCtrlPgUp)
+	j.keys("q")
+	assertViewContains(t, j.m, "Quit Quark?")
+	assertViewContains(t, j.m, "Unsaved edits and a running save will be lost")
+	assertViewContains(t, j.m, "[Enter] quit")
+	j.key(tea.KeyEsc)
+
+	j.settle(save)
+	body, err := os.ReadFile(target)
+	require.NoError(t, err)
+	assert.Contains(t, string(body), "from /alpha")
+	assertViewContains(t, j.m, "Saved ")
+	j.keys("q")
+	assert.NotContains(t, j.view(), "running save")
+	assertViewContains(t, j.m, "Unsaved edits will be lost")
+	assert.IsType(t, tea.QuitMsg{}, runCmd(t, j.hold(tea.KeyMsg{Type: tea.KeyEnter})))
+	j.m.ReleaseResponses()
 }

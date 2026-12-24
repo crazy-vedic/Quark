@@ -11,6 +11,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/crazy-vedic/quark/internal/exec"
 )
 
 // JSON folding in the viewer. The viewer shows pretty-printed JSON, where an
@@ -571,8 +573,12 @@ func (m Model) loadFullViewerBody(afterLoad func(Model) Model) (Model, tea.Cmd) 
 	m.viewer.notice = "Loading the full body…"
 	m.viewer.afterLoad = afterLoad
 	width, _ := m.viewerTextSize()
+	// Render the body of the viewer. The model's response can be another one by
+	// now: a new run finished, or the tab under the viewer was closed.
+	shown := m
+	shown.response.result = &exec.ExecuteResult{Body: body.data}
 	return m, func() tea.Msg {
-		content := m.viewResponseBody()
+		content := shown.viewResponseBody()
 		folds := newJSONFolds(content, false, m.styles.mutedStyle)
 		if folds != nil {
 			folds.rowsAt(width)

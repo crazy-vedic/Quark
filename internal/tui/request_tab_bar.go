@@ -255,21 +255,25 @@ func (m Model) viewTabConfirm() string {
 			names = []string{m.tabTitle(idx)}
 		}
 	}
-	width := max(10, min(m.width-4, 60))
-	// Small terminals have no room for padding and blank lines.
-	gap, padding := "\n\n", 1
-	if m.height < 16 {
-		gap, padding = "\n", 0
+	// Small terminals have no room for margins, padding and blank lines.
+	width, padX := min(m.width-4, 60), 2
+	if m.width < 40 {
+		width, padX = m.width-2, 1
 	}
-	inner := width - 4
+	width = max(10, width)
+	gap, padY := "\n\n", 1
+	if m.height < 16 {
+		gap, padY = "\n", 0
+	}
+	inner := width - 2*padX
 	text := m.styles.titleStyle.Render(title) + gap +
 		m.styles.warnStyle.Render(softWrap(lost, inner)) + "\n" +
 		truncate(strings.Join(names, ", "), inner) + gap +
-		m.modalHintRow(inner)
+		m.modalHints(inner)
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(m.styles.warning).
-		Padding(padding, 2).
+		Padding(padY, padX).
 		Width(width).
 		Render(text)
 	return clipToRows(

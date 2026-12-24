@@ -83,6 +83,7 @@ type tabsState struct {
 type tabConfirm struct {
 	quit bool
 	tab  uint64 // the tab to close, when not quitting
+	from modeID // where to go back to on cancel
 }
 
 const firstTabID uint64 = 1
@@ -753,7 +754,7 @@ func (m Model) tabUnsaved(idx int) bool {
 // requestCloseTab closes a tab, asking first when it has unsaved edits.
 func (m Model) requestCloseTab(idx int) (Model, tea.Cmd) {
 	if m.tabUnsaved(idx) {
-		m.tabs.confirm = tabConfirm{tab: m.tabs.items[idx].id}
+		m.tabs.confirm = tabConfirm{tab: m.tabs.items[idx].id, from: m.mode}
 		m.mode = tabConfirmMode
 		return m, nil
 	}
@@ -766,7 +767,7 @@ func (m Model) requestCloseTab(idx int) (Model, tea.Cmd) {
 // the file. With a single tab the quit key only works while no field is open.
 func (m Model) quit() (Model, tea.Cmd) {
 	if len(m.tabs.items) > 1 && len(m.unsavedTabTitles()) > 0 {
-		m.tabs.confirm = tabConfirm{quit: true}
+		m.tabs.confirm = tabConfirm{quit: true, from: m.mode}
 		m.mode = tabConfirmMode
 		return m, nil
 	}
@@ -794,7 +795,7 @@ func (m Model) handleTabConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	)
 	switch action {
 	case keybindings.ActionCancel:
-		m.mode = normalMode
+		m.mode = m.tabs.confirm.from
 		m.tabs.confirm = tabConfirm{}
 	case keybindings.ActionConfirm:
 		confirm := m.tabs.confirm

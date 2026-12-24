@@ -56,9 +56,9 @@ func (m Model) openSaveBody() (Model, tea.Cmd) {
 	if err != nil {
 		return m.notify("error", "Save: "+err.Error()), nil
 	}
-	m.saving.body = body
+	release := body.acquire()
 	m.endSaveHold()
-	m.saving.release = body.acquire()
+	m.saving.body, m.saving.release = body, release
 	m.saving.returnTo = m.mode
 	m.saving.overwrite = ""
 	m.saving.errMsg = ""

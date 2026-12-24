@@ -97,13 +97,20 @@ func TestTabBar_ConfirmFitsSmallTerminals(t *testing.T) {
 	m := twoTabs(t)
 	m = press1(t, m, "u")
 	m.editor.url.SetValue("changed")
-	m, _ = m.requestCloseTab(1)
+	closing, _ := m.requestCloseTab(1)
+	quitting, _ := m.quit()
+	quitting.saving.running = 1
 	for _, size := range [][2]int{{120, 40}, {40, 12}, {dimTinyMinW, dimTinyMinH}} {
-		m.width, m.height = size[0], size[1]
-		view := m.View()
-		assert.LessOrEqual(t, lipgloss.Height(view), m.height)
-		assert.LessOrEqual(t, lipgloss.Width(view), m.width)
-		assert.Contains(t, stripANSI(view), "Close tab?", "%v", size)
-		assert.Contains(t, stripANSI(view), "[Esc] cancel", "%v", size)
+		for text, m := range map[string]Model{
+			"Close tab? close": closing, "Quit Quark? running save quit": quitting,
+		} {
+			m.width, m.height = size[0], size[1]
+			view := stripANSI(m.View())
+			assert.LessOrEqual(t, lipgloss.Height(view), m.height)
+			assert.LessOrEqual(t, lipgloss.Width(view), m.width)
+			for _, word := range append(strings.Fields(text), "b", "Esc", "cancel") {
+				assert.Contains(t, view, word, "%v", size)
+			}
+		}
 	}
 }
