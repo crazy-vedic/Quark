@@ -435,6 +435,9 @@ func launchTUI(
 			fmt.Fprintf(os.Stderr, "quark: warning: save pane sizes: %v\n", saveErr)
 		}
 	}
+	if saveErr := model.SaveKeyUsage(); saveErr != nil {
+		fmt.Fprintf(os.Stderr, "quark: warning: %v\n", saveErr)
+	}
 
 	if timingEnabled {
 		// Print the opt-in timing summary after the alternate screen is closed.

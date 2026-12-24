@@ -120,7 +120,8 @@ func (m Model) logDroppedKey(km tea.KeyMsg) {
 //
 // Update routes a message. A paste request (Ctrl+V) takes a new ticket so that
 // results are applied in request order; see paste_routing.go.
-func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m Model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
+	defer m.trackHints(msg)(&next, &cmd)
 	if mm, ok := msg.(tea.MouseMsg); ok {
 		if mm.Action == tea.MouseActionMotion {
 			m.lastMouseAt = m.now()
@@ -156,6 +157,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		), nil
 	case clipboardErrorMsg:
 		return m.status("error", "Clipboard: "+msg.err.Error()), nil
+	case keyUsageSavedMsg:
+		return m.handleKeyUsageSaved(msg), nil
 	case themeWatchTickMsg:
 		return m.handleThemeWatchTick()
 

@@ -56,7 +56,7 @@ func TestE2E_Viewer_DoubleClickIsFullscreenAndKeepsHelpAtBottom(t *testing.T) {
 	assert.Equal(t, tui.ViewerMode, m.Mode())
 	assertViewContains(t, m, "[f] find")
 	assertViewContains(t, m, "[c] copy body")
-	assertViewContains(t, m, "[shift+click] terminal select")
+	assertViewContains(t, m, "[Shift+Click] terminal select")
 	assertViewNotContains(t, m, "Collections")
 	assertViewNotContains(t, m, "Request")
 	assertViewNotContains(t, m, "Response")

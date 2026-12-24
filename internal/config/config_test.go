@@ -31,6 +31,28 @@ func TestDefault_HasSensibleValues(t *testing.T) {
 	assert.Equal(t, 50, cfg.History.KeepLast, "history keeps 50 runs per request by default")
 }
 
+func TestLoad_TrackKeyUsage(t *testing.T) {
+	for name, tc := range map[string]struct {
+		content string
+		want    bool
+	}{
+		"omitted": {content: "[ui]\ntheme = \"dark\"\n", want: true},
+		"on":      {content: "[ui]\ntrack_key_usage = true\n", want: true},
+		"off":     {content: "[ui]\ntrack_key_usage = false\n", want: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			require.NoError(t, os.WriteFile(
+				filepath.Join(dir, "config.toml"), []byte(tc.content), 0o600,
+			))
+			cfg, warnings, err := config.LoadWithWarnings(dir)
+			require.NoError(t, err)
+			assert.Empty(t, warnings)
+			assert.Equal(t, tc.want, cfg.UI.TrackKeyUsage)
+		})
+	}
+}
+
 func TestLoad_HistoryKeepLast(t *testing.T) {
 	for name, tc := range map[string]struct {
 		content string

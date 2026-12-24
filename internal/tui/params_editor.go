@@ -135,7 +135,5 @@ func (m Model) viewParamsPreview(w int) string {
 		preview.WriteString(m.viewTogglePair(p, i == m.pairs.cursor, "=", w))
 		preview.WriteString("\n")
 	}
-	preview.WriteString(m.viewTogglePairHints(w))
-	preview.WriteString("\n")
 	return preview.String()
 }

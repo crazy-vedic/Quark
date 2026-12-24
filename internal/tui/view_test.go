@@ -216,7 +216,11 @@ func TestView_RequestHints_UseConfiguredBindingsAndAliasPolicy(t *testing.T) {
 		"windows": "[Ctrl+S/Alt+Enter] send",
 	}
 	for goos, sendLabel := range sendLabels {
-		m := tui.New(tui.Deps{Config: cfg, GOOS: goos}).WithFocus(tui.RequestPane)
+		m := tui.New(tui.Deps{Config: cfg, GOOS: goos}).
+			WithFocus(tui.RequestPane).
+			WithCollections([]*domain.Collection{{ID: "col", Name: "API"}}).
+			WithActiveRequest(&domain.Request{ID: "req", CollectionID: "col"}).
+			WithURLValue("https://example.test")
 		// Render the request pane wide enough that responsive hint truncation does not
 		// clip the configured bindings under test (full View at 120px still truncates).
 		pane := m.ViewRequestPaneForTest(140, 20)
@@ -302,6 +306,7 @@ func TestView_ResponseHints_UseConfiguredBindings(t *testing.T) {
 
 	m := newModel(cfg).
 		WithFocus(tui.ResponsePane).
+		WithURLValue("https://example.test").
 		WithResponse(&exec.ExecuteResult{StatusCode: 200, Status: "200 OK", Body: []byte(`{"ok":true}`), Duration: 5 * time.Millisecond, Size: 11})
 	m = callUpdate(t, m, tea.WindowSizeMsg{Width: 140, Height: 40})
 

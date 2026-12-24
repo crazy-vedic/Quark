@@ -225,33 +225,26 @@ func (m Model) openAPIModalSize() openAPIModalSize {
 type openAPIResultLayout struct {
 	width, rows int
 	total       int // rows of the whole text
-	hints       string
 }
+
+func (l openAPIResultLayout) scrolls() bool { return l.total > l.rows }
 
 func (m Model) openAPIResultLayout() openAPIResultLayout {
 	size := m.openAPIModalSize()
 	layout := openAPIResultLayout{
 		width: size.width,
 		total: len(m.openAPI.result.lines(size.width)),
-		hints: m.renderHints([]hintItem{openAPICloseHint}),
 	}
+	// The title and the hints take one row each.
 	gaps := 2 * size.padY // one blank row above and below the text
 	fits := func(extra int) int {
-		return max(1, size.rows-1-gaps-visualRows(layout.hints, size.width)-extra)
+		return max(1, size.rows-2-gaps-extra)
 	}
 	layout.rows = fits(0)
-	if layout.total > layout.rows {
-		layout.hints = m.renderHints([]hintItem{
-			{Label: "scroll", Actions: []string{"help_up", "help_down"}},
-			openAPICloseHint,
-		})
+	if layout.scrolls() {
 		layout.rows = fits(1) // the position line
 	}
 	return layout
-}
-
-var openAPICloseHint = hintItem{
-	Label: helpLabelClose, Actions: []string{keybindings.ActionImportCancel},
 }
 
 func (m Model) viewOpenAPIImportModal() string {
@@ -259,13 +252,10 @@ func (m Model) viewOpenAPIImportModal() string {
 		return m.viewOpenAPIResult()
 	}
 	size := m.openAPIModalSize()
-	hints := m.renderHints([]hintItem{
-		{Label: "import", Actions: []string{keybindings.ActionImportConfirm}},
-		{Label: helpLabelCancel, Actions: []string{keybindings.ActionImportCancel}},
-	})
+	hints := m.modalHintRow(size.width) // empty while the import runs
 	message := m.openAPI.errMsg
 	if m.openAPI.busy {
-		hints, message = "", "Importing…"
+		message = "Importing…"
 	}
 
 	rows := []string{
@@ -294,7 +284,7 @@ func (m Model) viewOpenAPIImportModal() string {
 	}
 	if hints != "" {
 		gap()
-		rows = append(rows, m.styles.mutedStyle.Render(softWrap(hints, size.width)))
+		rows = append(rows, hints)
 	}
 	return m.renderOpenAPIModal(size, rows)
 }
@@ -309,7 +299,7 @@ func (m Model) viewOpenAPIResult() string {
 		rows = append(rows, "")
 	}
 	rows = append(rows, m.openAPI.result.View(layout.width, layout.rows))
-	if layout.total > layout.rows {
+	if layout.scrolls() {
 		first := m.openAPI.result.offset + 1
 		position := fmt.Sprintf("Lines %d-%d of %d (PgUp/PgDn)",
 			first, first+layout.rows-1, layout.total)
@@ -318,7 +308,7 @@ func (m Model) viewOpenAPIResult() string {
 	if size.padY > 0 {
 		rows = append(rows, "")
 	}
-	rows = append(rows, m.styles.mutedStyle.Render(softWrap(layout.hints, size.width)))
+	rows = append(rows, m.modalHintRow(size.width))
 	return m.renderOpenAPIModal(size, rows)
 }
 

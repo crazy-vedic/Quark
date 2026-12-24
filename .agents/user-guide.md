@@ -101,6 +101,9 @@ retry_after_failure = "1h"         # Retry interval on failure (default 1h)
 [format]
 json_on_save = false               # Disable JSON auto-formatting (default: enabled)
 
+[ui]
+track_key_usage = false            # Do not count used shortcuts (default: enabled)
+
 [http]
 cookie_jar = true                  # Keep response cookies for the TUI session (default: false)
 max_download = "1GB"               # Largest response body to accept (bytes or KB/MB/GB; 0 = no limit)
@@ -638,6 +641,21 @@ select_line_up = "shift+up"
 | `viewer_find` / `viewer_copy` / `viewer_filter` / `viewer_close` | `f` / `c` / `\|` / `esc` | Response viewer find, copy, jq filter, close |
 
 Key labels follow your platform. On macOS, hints show `⌘` and `⌥`, `find_open` also accepts `cmd+f`, and the send hint reads `⌘+Enter`. On Windows and Linux, hints show `Ctrl` and `Alt` only, and no `cmd` binding is active by default; the send alias is `Alt+Enter`.
+
+### Key hints
+
+The status bar, the panes and the dialogs show the keys that work right now.
+They change with the focused pane, the open dialog and its state, and leave out
+actions that would do nothing. Save and cancel come first in editors, then the
+shortcuts you use most in that place, then a default order. When space is short,
+the least useful hints are left out; `?` always opens the full list. The order
+stays the same while a pane or dialog is open and is updated the next time you
+enter it.
+
+To know what you use most, Quark counts actions in `~/.quark/key-usage.json`.
+The file stays on your computer and holds only action names and counts, never
+what you type. Delete it to start over, or turn counting off with
+`track_key_usage = false` under `[ui]`.
 
 ## Themes
 

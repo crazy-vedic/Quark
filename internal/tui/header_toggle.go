@@ -87,17 +87,6 @@ func (m Model) viewTogglePair(p headerPair, selected bool, separator string, w i
 	return style.Bold(selected).Render(truncate(cursor+check+p.Key+separator+p.Value, w-4))
 }
 
-// viewTogglePairHints renders the key hints below such a list.
-func (m Model) viewTogglePairHints(w int) string {
-	return m.styles.mutedStyle.Render(truncate(m.renderHints([]hintItem{
-		{Label: "toggle", Actions: []string{"param_toggle"}},
-		{Label: "add", Actions: []string{actionHeaderAdd}},
-		{Label: "edit", Actions: []string{"header_edit"}},
-		{Label: "delete", Actions: []string{"header_delete"}},
-		{Label: "save", Actions: []string{"header_save"}},
-	}), w-4))
-}
-
 // headerListActive reports whether the request pane shows the header list, as
 // opposed to one header being edited or the "no headers" text.
 func (m Model) headerListActive() bool {
@@ -114,20 +103,17 @@ func (m Model) headerListStart(rows int) int {
 }
 
 // viewHeaderList renders the request's headers in at most maxRows lines,
-// disabled ones dimmed. The key hints are left out when there is no room.
+// disabled ones dimmed. The request pane draws the key hints below it.
 func (m Model) viewHeaderList(maxRows, width int) string {
 	if maxRows < 1 {
 		return ""
 	}
 	start := m.headerListStart(maxRows)
 	end := min(len(m.pairs.items), start+maxRows)
-	lines := make([]string, 0, maxRows)
+	lines := make([]string, 0, end-start)
 	for i := start; i < end; i++ {
 		row := m.viewTogglePair(m.pairs.items[i], i == m.pairs.cursor, ": ", width+2)
 		lines = append(lines, row)
-	}
-	if len(lines) < maxRows {
-		lines = append(lines, m.viewTogglePairHints(width+2))
 	}
 	return strings.Join(lines, "\n")
 }

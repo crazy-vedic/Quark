@@ -14,6 +14,7 @@ Created with mode `0700` (owner-only) because it holds credentials.
 <config-dir>/
 ├── config.toml       # Optional user configuration
 ├── themes/           # Optional custom theme TOML files
+├── key-usage.json    # How often each TUI action was used (orders the key hints)
 ├── quark.db          # SQLite database (WAL mode)
 └── backup/           # Auto-backup copies of quark.db
     └── quark.db.YYYY-MM-DD-NNN
@@ -37,6 +38,7 @@ Loaded with merge semantics: only explicitly-set TOML fields override defaults (
 |---|---|---|
 | `theme` | `auto` | Built-in (`auto`, `dark`, `light`, `transparent`) or a name from `themes/<name>.toml` |
 | `default_method` | `GET` | HTTP method for new requests |
+| `track_key_usage` | `true` | Count the shortcuts used in the TUI in `key-usage.json`, so key hints show the most used ones first. Action names and counts only; a missing or damaged file starts from zero |
 | `editor` | `$EDITOR` or `vim` | External editor for body editing (`Ctrl+O` in the body editor); may include arguments, e.g. `code --wait` |
 | `sidebar_width` | `0` | Sidebar columns in the wide layout. `0` = default. Written by the TUI, like the two below |
 | `sidebar_share` | `0` | Sidebar's share of the height in the narrow layout, `0` (default size) to below `1` |

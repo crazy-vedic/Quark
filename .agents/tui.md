@@ -24,6 +24,9 @@ The interactive terminal UI is built with bubbletea (Elm architecture: Model / U
 | `openapi_import.go` | OpenAPI import dialog: path prompt, then a scrollable result with every warning |
 | `mouse.go` | Normal-mode mouse hit-testing and handlers |
 | `layout.go` | Shared pane geometry for view + mouse |
+| `key_hints.go` | Contextual key hints: current context, ranking, fitting to a width |
+| `key_hint_sets.go` | The registered hints of every pane, modal and field editor |
+| `key_hint_usage.go` | Counts hinted actions, freezes the hint order, schedules saves |
 | `pane_resize.go` | User pane sizes: clamping, size keys, border drag, saving |
 | `overflow_debug.go` | Visual overflow detection + `--debug` logging |
 
@@ -105,11 +108,52 @@ Exact keys are configurable — see keybindings section.
 | `entries.go` | Grouped listing for help/CLI |
 | `resolver.go` | Resolve key press → action |
 | `modes.go` | `Mode` / `Pane` constants passed to `Resolver.Resolve` (`ModeNormal`, `ModeSearch`, ..., `PaneSidebar`, ...) |
-| `hints.go` | Footer hint strings |
+| `hints.go` | Key labels for hints (aliases, platform names) |
+| `usage.go` | Load and save the key usage counts (`key-usage.json`) |
 
 User overrides stored in `config.toml` `[keybindings]` section. Managed via `quark keybindings` CLI commands (not in-TUI).
 
 `keybindings.NewResolver(cfg.Keybindings)` passed to TUI at launch.
+
+## Key Hints
+
+The status bar, the pane hint lines and the modal footers share one component.
+A **hint context** names what has the keyboard: a pane (`request`), a modal
+(`env`) or a field editor (`headers`), plus an optional sub-state (`env.edit`).
+`Model.hintContext()` returns it.
+
+Ranking: `Required` hints first (save, cancel, close, and `?` in normal mode),
+then the actions used most in that context, then `Rank` and listed order. Hints
+that do not fit are left out whole. Required ones lose their brackets, then use
+short key names (`↵`, `^S`), before anything is cut.
+
+To add hints:
+
+- **New action in an existing context:** add one line to its set in `hintSets`
+  (`key_hint_sets.go`). Global normal-mode keys go in the `ctxGlobal` set.
+- **New modal:** add one line to `modeHintContexts`, add its set to `hintSets`,
+  and draw `m.modalHints(innerWidth)` in its view, or `m.modalHintRow` if the
+  view budgets one row for hints.
+- **New field editor:** add one line to `fieldHintContexts` and its set. The
+  request pane draws the hints, so the editor draws none itself.
+- **A state with other keys** (for example a row being edited): name it in
+  `hintSubState` and add a `"<context>.<state>"` set.
+
+`hintItem` fields: `Actions` are keybinding names, so remapped keys are shown.
+Use `Keys` for fixed keys, and `When` to hide an action that would do nothing.
+`TestHintSets_AreComplete` reads the `modeID` and `requestField` constants from
+`model.go`, so it fails for any modal or editor without hints, and for an unknown
+action name.
+
+A key press counts when it matches an available hint of the current context.
+Only the context and action names are kept, never the key or typed text. The
+order is refreshed when a pane, modal or editor is entered and stays frozen
+until then. The counts are read once in `tui.New`, saved at most once a minute
+in a `tea.Cmd`, and saved again by `Model.SaveKeyUsage` at exit. Rendering does
+no disk IO. `[ui] track_key_usage = false` turns counting off.
+
+The request pane shows the open editor's keys. When it is too short for that
+(`requestHintMinRows`), the status bar shows them instead.
 
 ## Response Rendering
 

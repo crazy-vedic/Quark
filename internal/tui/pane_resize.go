@@ -186,6 +186,17 @@ func (l normalLayout) borderSize(border paneBorder) int {
 // far as the minimum sizes allow. ok is false when nothing moved; the stored
 // preference is then kept, even if the terminal is too small to show it.
 func (m Model) setBorderSize(border paneBorder, size int) (Model, bool) {
+	sizes, fitted := m.fitBorderSize(border, size)
+	if fitted == m.currentLayout().borderSize(border) {
+		return m, false
+	}
+	m.panes.sizes = sizes
+	return m.paneSizesChanged(), true
+}
+
+// fitBorderSize returns the preference that gives border the wanted size, and
+// the size it gets within the limits.
+func (m Model) fitBorderSize(border paneBorder, size int) (config.PaneSizes, int) {
 	l := m.currentLayout()
 	sizes := m.panes.sizes
 	set := func(size int) {
@@ -201,12 +212,8 @@ func (m Model) setBorderSize(border paneBorder, size int) (Model, bool) {
 	// 0 would mean "not set", so the smallest size to ask for is 1.
 	set(max(1, size))
 	fitted := applyPaneSizes(m.defaultLayout(), sizes).borderSize(border)
-	if fitted == l.borderSize(border) {
-		return m, false
-	}
 	set(fitted) // store what is shown, not how far past the limit it was pulled
-	m.panes.sizes = sizes
-	return m.paneSizesChanged(), true
+	return sizes, fitted
 }
 
 // paneSizesChanged refits what depends on the pane geometry.
@@ -220,9 +227,8 @@ func (m Model) paneSizesChanged() Model {
 
 // handlePaneSizeAction runs a pane size key. ok is false when action is not one.
 func (m Model) handlePaneSizeAction(action string) (next Model, cmd tea.Cmd, ok bool) {
-	// border and delta describe the change as seen by the pane before the
-	// border; the pane after it grows when that one shrinks.
-	var border paneBorder
+	// delta is the change as seen by the pane before the border; the pane
+	// after it grows when that one shrinks.
 	delta := paneHeightStep
 	limit := ""
 	switch action {
@@ -249,13 +255,8 @@ func (m Model) handlePaneSizeAction(action string) (next Model, cmd tea.Cmd, ok 
 		return m.status("warn", "Panes are stacked, only their height can change"), nil, true
 	case dim == DimWide && !width && m.focus == sidebarPane:
 		return m.status("warn", "The sidebar always has full height here"), nil, true
-	case width:
-		border = borderSidebarMain
-	case m.focus == sidebarPane:
-		border = borderSidebarRequest
-	default:
-		border = borderRequestResponse
 	}
+	border := m.paneSizeBorder(width)
 	if (width && m.focus != sidebarPane) || (!width && m.focus == responsePane) {
 		delta = -delta
 	}
@@ -268,19 +269,39 @@ func (m Model) handlePaneSizeAction(action string) (next Model, cmd tea.Cmd, ok 
 	return m, cmd, true
 }
 
-// paneSizeHints are the status-bar hints for the size keys that apply to the
-// focused pane in the wide layout.
-func (m Model) paneSizeHints() []hintItem {
-	hints := []hintItem{{Label: "width", Actions: []string{
-		keybindings.ActionPaneNarrower, keybindings.ActionPaneWider,
-	}}}
-	if m.focus != sidebarPane {
-		hints = append(hints, hintItem{Label: "height", Actions: []string{
-			keybindings.ActionPaneShorter, keybindings.ActionPaneTaller,
-		}})
+// paneSizeBorder returns the border that the width or height keys move for the
+// focused pane, or 0 when the current layout has none.
+func (m Model) paneSizeBorder(width bool) paneBorder {
+	switch dim := m.effectiveDim(); {
+	case dim == DimWide && width:
+		return borderSidebarMain
+	case dim == DimNarrow && !width && m.focus == sidebarPane:
+		return borderSidebarRequest
+	case (dim == DimWide || dim == DimNarrow) && !width && m.focus != sidebarPane:
+		return borderRequestResponse
 	}
-	return hints
+	return 0
 }
+
+func (m Model) canResizeWidth() bool { return m.canMoveBorder(m.paneSizeBorder(true)) }
+
+func (m Model) canResizeHeight() bool { return m.canMoveBorder(m.paneSizeBorder(false)) }
+
+// canMoveBorder reports whether the terminal leaves room to move border.
+func (m Model) canMoveBorder(border paneBorder) bool {
+	if border == 0 {
+		return false
+	}
+	size := m.currentLayout().borderSize(border)
+	for _, to := range []int{size - paneWidthStep, size + paneWidthStep} {
+		if _, fitted := m.fitBorderSize(border, to); fitted != size {
+			return true
+		}
+	}
+	return false
+}
+
+func (m Model) hasPaneSizes() bool { return m.panes.sizes != config.PaneSizes{} }
 
 func (m Model) resetPaneSizes() (Model, tea.Cmd) {
 	if m.panes.sizes == (config.PaneSizes{}) {

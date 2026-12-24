@@ -359,9 +359,7 @@ func (m Model) viewWSModal() string {
 	sb.WriteString("\n")
 	sb.WriteString(m.ws.input.View())
 	sb.WriteString("\n")
-	sb.WriteString(m.styles.mutedStyle.Render(
-		"Enter send · PgUp/PgDn scroll · End latest · Esc close",
-	))
+	sb.WriteString(m.modalHintRow(width - 4))
 
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
