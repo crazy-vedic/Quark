@@ -70,7 +70,7 @@ func (m Model) handleOpenAPIImportKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case keybindings.ActionConfirm:
 		path := strings.TrimSpace(m.openAPI.path.Value())
 		if path == "" {
-			m.openAPI.errMsg = "Enter the path to an OpenAPI document."
+			m.openAPI.errMsg = "Enter the path to an OpenAPI or Swagger document."
 			return m, nil
 		}
 		if m.openAPIImporter == nil {
@@ -278,7 +278,7 @@ func (m Model) viewOpenAPIImportModal() string {
 	}
 	gap()
 	rows = append(rows,
-		truncate("JSON or YAML file:", size.width),
+		truncate("OpenAPI 3.x or Swagger 2.0 file (JSON or YAML):", size.width),
 		textedit.RenderInput(&m.openAPI.path, m.openAPI.selection, m.styles.selectionStyle),
 	)
 	gap()

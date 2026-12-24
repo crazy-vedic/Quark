@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -20,7 +19,7 @@ import (
 	"github.com/crazy-vedic/quark/internal/exec"
 	"github.com/crazy-vedic/quark/internal/fileformat"
 	"github.com/crazy-vedic/quark/internal/insomnia"
-	"github.com/crazy-vedic/quark/internal/openapi"
+	"github.com/crazy-vedic/quark/internal/keybindings"
 	"github.com/crazy-vedic/quark/internal/store"
 	"github.com/crazy-vedic/quark/internal/tui"
 )
@@ -43,9 +42,20 @@ type importedApp struct {
 // openImported saves trees as the CLI importers do, then opens the TUI.
 func openImported(t *testing.T, trees ...*fileformat.Collection) *importedApp {
 	t.Helper()
+	st := setupStore(t)
+	for _, tree := range trees {
+		_, err := fileformat.Apply(context.Background(), st, tree, fileformat.ActionDuplicate)
+		require.NoError(t, err)
+	}
+	return openStored(t, st)
+}
+
+// openStored opens the TUI on st with a test server to send to.
+func openStored(t *testing.T, st *store.Store) *importedApp {
+	t.Helper()
 	ctx := context.Background()
 	app := &importedApp{
-		st: setupStore(t), got: make(chan arrived, 1), requests: map[string]*domain.Request{},
+		st: st, got: make(chan arrived, 1), requests: map[string]*domain.Request{},
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/token" {
@@ -59,10 +69,6 @@ func openImported(t *testing.T, trees ...*fileformat.Collection) *importedApp {
 	}))
 	t.Cleanup(srv.Close)
 	app.url = srv.URL
-	for _, tree := range trees {
-		_, err := fileformat.Apply(ctx, app.st, tree, fileformat.ActionDuplicate)
-		require.NoError(t, err)
-	}
 	transport := &http.Transport{}
 	t.Cleanup(transport.CloseIdleConnections)
 	app.m = resize(t, newE2EModel(t, app.st, exec.New(transport)), 130, 42)
@@ -233,31 +239,25 @@ func TestE2E_InsomniaImport_Version4Workspaces(t *testing.T) {
 	assert.Equal(t, "/books/7?lang=en", got.uri)
 }
 
-// openAPITree gives a converted document the form that openImported saves.
-func openAPITree(c *openapi.Collection) *fileformat.Collection {
-	tree := &fileformat.Collection{Name: c.Name, Requests: c.Requests}
-	if c.Vars != nil {
-		tree.Environments = []fileformat.Environment{{Name: "default", Vars: c.Vars}}
-	}
-	for _, child := range c.Children {
-		tree.Children = append(tree.Children, openAPITree(child))
-	}
-	return tree
-}
-
-// A Swagger 2.0 document gives requests that can be sent once baseUrl and the
-// credentials are set.
-func TestE2E_SwaggerImport_BrowseAndSend(t *testing.T) {
-	data, err := os.ReadFile(
+// A Swagger 2.0 file imports through the OpenAPI dialog, and its requests can be
+// sent once baseUrl and the credentials are set.
+func TestE2E_SwaggerImport_DialogImportsAndRequestsAreSent(t *testing.T) {
+	st := setupStore(t)
+	spec, err := filepath.Abs(
 		filepath.Join("..", "..", "..", "internal", "openapi", "testdata", "swagger.json"))
 	require.NoError(t, err)
-	res, err := openapi.Convert(data)
-	require.NoError(t, err)
-	app := openImported(t, openAPITree(res.Collection))
-	assertViewContains(t, app.m, "Depot")
-	assertViewContains(t, app.m, "Print label")
-	assertViewContains(t, app.m, "crates")
-	app.setVars(t, res.Collection.Name, map[string]string{
+	m := openAPIModel(t, st, keybindings.DefaultKeybindings())
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'O'}})
+	assertViewContains(t, m, "OpenAPI 3.x or Swagger 2.0 file")
+	m = importOpenAPIPath(t, m, spec)
+	assertViewContains(t, m, "Imported 8 requests (1 folder) into")
+	assertViewContains(t, m, `file field "image" has no file`)
+	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	assertViewContains(t, m, "Depot")
+
+	app := openStored(t, st)
+	const root = "Depot \U0001F4E6"
+	app.setVars(t, root, map[string]string{
 		"baseUrl": app.url, "apiKey": "k-1", "username": "ada", "password": "pw",
 	})
 
@@ -269,11 +269,11 @@ func TestE2E_SwaggerImport_BrowseAndSend(t *testing.T) {
 	assert.JSONEq(t, `{"label":"Apples","weight":12.5,"lid":{"open":false}}`, got.body)
 	assert.Equal(t, "Basic YWRhOnB3", got.header.Get("Authorization"))
 
-	got = app.send(t, res.Collection.Name+"/Print label")
+	got = app.send(t, root+"/Print label")
 	assert.Equal(t, "text=Top+%26+bottom&copies=2", got.body)
 	assert.Equal(t, "application/x-www-form-urlencoded", got.header.Get("Content-Type"))
 
-	got = app.send(t, res.Collection.Name+"/Upload label")
+	got = app.send(t, root+"/Upload label")
 	assert.Contains(t, got.header.Get("Content-Type"), "multipart/form-data; boundary=")
 	assert.Contains(t, got.body, `name="note"`)
 }

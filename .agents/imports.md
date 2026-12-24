@@ -188,7 +188,7 @@ quark import-insomnia <file> [--collection-name <name>] [--on-duplicate replace|
 `openapiimport.Service.Import` reads the file, resolves a name conflict
 (`duplicate`, `replace` or `skip`) and writes everything in one transaction. The
 `import-openapi` command and the TUI dialog (`internal/tui/openapi_import.go`)
-both call it and format its `Result`. The TUI always uses `duplicate`. See
+both call it and format its `Result`. The TUI always uses `duplicate`. A file may hold 64 MiB; a pipe such as `<(curl ...)` works too. See
 [cli-commands.md](cli-commands.md) for the mapping.
 
 `openapi.Convert(data)` accepts OpenAPI 3.x and Swagger 2.0. `swagger.go` rewrites a Swagger 2.0 document in memory to the OpenAPI 3 form, and the same converter then builds the requests. `definitions` and `parameters` stay in place, so local `$ref`s resolve. A `collectionFormat` other than `csv` is reported, since the values are joined with commas.
