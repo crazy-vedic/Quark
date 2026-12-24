@@ -73,7 +73,7 @@ func TestOpenAPIImportKeyRunsImporterAndShowsResult(t *testing.T) {
 	m = openAPIUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'O'}})
 	require.Equal(t, openAPIImportMode, m.mode)
 	require.True(t, m.openAPI.path.Focused())
-	assert.Contains(t, m.View(), "JSON or YAML file:")
+	assert.Contains(t, m.View(), "OpenAPI 3.x or Swagger 2.0 file (JSON or YAML):")
 	assert.Contains(t, m.View(), "imported as a numbered copy")
 
 	m.openAPI.path.SetValue("  shop.yaml  ")

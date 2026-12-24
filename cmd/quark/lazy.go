@@ -243,6 +243,18 @@ func lazyExportCmd(rt func() (*runtime, error)) *cobra.Command {
 	return lazyCommand(rt, func(r *runtime) *cobra.Command { return cli.NewExportCmd(r.st) })
 }
 
+func lazyImportBrunoCmd(rt func() (*runtime, error)) *cobra.Command {
+	return lazyCommand(rt, func(r *runtime) *cobra.Command {
+		return cli.NewImportBrunoCmd(r.st, cli.NewDebugLogger(nil))
+	})
+}
+
+func lazyImportInsomniaCmd(rt func() (*runtime, error)) *cobra.Command {
+	return lazyCommand(rt, func(r *runtime) *cobra.Command {
+		return cli.NewImportInsomniaCmd(r.st, cli.NewDebugLogger(nil))
+	})
+}
+
 func lazyImportPostmanCmd(rt func() (*runtime, error)) *cobra.Command {
 	return lazyCommand(rt, func(r *runtime) *cobra.Command {
 		return cli.NewImportPostmanCmd(r.st, cli.NewDebugLogger(nil))

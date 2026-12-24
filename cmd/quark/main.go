@@ -206,6 +206,8 @@ func runWithArgs(args []string) error {
 	root.AddCommand(lazyExportPostmanCmd(runtimeOnce))
 	root.AddCommand(lazyExportHARCmd(runtimeOnce))
 	root.AddCommand(lazyImportOpenAPICmd(runtimeOnce))
+	root.AddCommand(lazyImportBrunoCmd(runtimeOnce))
+	root.AddCommand(lazyImportInsomniaCmd(runtimeOnce))
 	root.AddCommand(lazyEnvCmd(runtimeOnce))
 	root.AddCommand(lazyClientCertCmd())
 	root.AddCommand(lazyKeybindingsCmd())

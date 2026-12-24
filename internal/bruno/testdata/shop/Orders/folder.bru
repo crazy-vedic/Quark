@@ -1,0 +1,22 @@
+meta {
+  name: Order desk
+  seq: 1
+}
+
+auth {
+  mode: apikey
+}
+
+auth:apikey {
+  key: X-Shop-Key
+  value: {{shopKey}}
+  placement: header
+}
+
+headers {
+  X-Desk: orders
+}
+
+vars:pre-request {
+  shopKey: desk-key
+}

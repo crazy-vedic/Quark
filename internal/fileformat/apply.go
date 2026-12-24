@@ -199,10 +199,16 @@ func (a *applier) apply(
 			Name:        name,
 			Description: c.Description,
 			Meta:        c.Meta,
+			AuthType:    c.AuthType,
+			AuthConfig:  c.AuthConfig,
+			Headers:     c.Headers,
 		}
 		if err := a.tx.SaveCollection(ctx, col); err != nil {
 			return fmt.Errorf("save collection %q: %w", name, err)
 		}
+	} else if c.hasDefaults() {
+		res.Warnings = append(res.Warnings, fmt.Sprintf(
+			"%s: the existing collection keeps its own auth and default headers", col.Name))
 	}
 	state := a.state(col.ID)
 	res.Warnings = append(res.Warnings, c.Ignored...)

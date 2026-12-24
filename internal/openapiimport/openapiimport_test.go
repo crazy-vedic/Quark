@@ -3,14 +3,17 @@ package openapiimport
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/crazy-vedic/quark/internal/domain"
+	"github.com/crazy-vedic/quark/internal/importkit"
 	"github.com/crazy-vedic/quark/internal/store"
 )
 
@@ -182,4 +185,33 @@ func TestFailedReplaceKeepsTheExistingCollection(t *testing.T) {
 	after := roots(t, st)
 	require.Len(t, after, 1)
 	assert.Equal(t, original, after["Pets"].ID, "the transaction is rolled back")
+}
+
+func TestImportLimitsTheFileSize(t *testing.T) {
+	st := newStore(t)
+	path := writeDocument(t, petsSpec)
+	require.NoError(t, os.Truncate(path, importkit.MaxFileSize+1))
+	_, err := New(st).Import(context.Background(), path, Options{})
+	require.ErrorIs(t, err, importkit.ErrFileTooLarge)
+	assert.Empty(t, roots(t, st))
+}
+
+// quark import-openapi <(curl ...) passes a pipe, which has no size.
+func TestImportReadsAPipe(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("needs /dev/fd")
+	}
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	defer r.Close()
+	go func() {
+		_, _ = w.WriteString(petsSpec)
+		_ = w.Close()
+	}()
+	st := newStore(t)
+	result, err := New(
+		st,
+	).Import(context.Background(), fmt.Sprintf("/dev/fd/%d", r.Fd()), Options{})
+	require.NoError(t, err)
+	assert.Equal(t, 3, result.Requests)
 }

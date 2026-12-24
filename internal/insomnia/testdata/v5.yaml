@@ -1,0 +1,207 @@
+type: collection.insomnia.rest/5.0
+schema_version: "5.1"
+name: Garden
+meta:
+  id: wrk_garden
+  created: 1700000000000
+  description: Everything about plants
+headers:
+  - name: X-Client
+    value: quark
+  - name: X-Old
+    value: hidden-old-value
+    disabled: true
+authentication:
+  type: bearer
+  token: "{{ _.apiToken }}"
+scripts:
+  preRequest: insomnia.environment.set("a", 1);
+collection:
+  - name: Beds
+    meta:
+      id: fld_beds
+      sortKey: -10
+      description: Raised beds
+    headers:
+      - name: X-Zone
+        value: "{{ _.zone }}"
+    authentication:
+      type: apikey
+      key: X-Garden-Key
+      value: "{{ _.keys.garden }}"
+      addTo: header
+    environment:
+      zone: north
+      keys:
+        garden: bed-key
+    children:
+      - url: "{{ _.baseUrl }}/beds/:bed/plants"
+        name: List plants
+        meta:
+          id: req_list
+          sortKey: 2
+        method: GET
+        parameters:
+          - name: page
+            value: "1"
+          - name: q
+            value: "red & green"
+          - name: debug
+            value: "true"
+            disabled: true
+        pathParameters:
+          - name: bed
+            value: "{{ _['bed-id'] }}"
+        settings:
+          renderRequestBody: true
+          encodeUrl: true
+          followRedirects: "off"
+          cookies:
+            send: true
+            store: true
+          rebuildPath: true
+      - url: "{{ _.baseUrl }}/beds"
+        name: Add bed
+        meta:
+          id: req_add
+          sortKey: 1
+          description: Adds one bed
+        method: POST
+        headers:
+          - name: Content-Type
+            value: application/json
+          - name: x-zone
+            value: south
+          - name: X-Trace
+            value: hidden-trace-value
+            disabled: true
+          - name: X-When
+            value: "{% now 'iso-8601', '' %}"
+        body:
+          mimeType: application/json
+          text: |-
+            {
+              "id": "{% uuid 'v4' %}",
+              "name": "{{ _.names[1] }}"{# a note #}
+            }
+        authentication:
+          type: none
+        scripts:
+          afterResponse: insomnia.test("ok", () => {});
+      - name: Deep
+        meta:
+          id: fld_deep
+        children:
+          - url: "{{ _.baseUrl }}/graphql"
+            name: Count
+            meta:
+              id: req_count
+            method: POST
+            headers:
+              - name: Content-Type
+                value: application/graphql
+            body:
+              mimeType: application/graphql
+              text: '{"query":"query Count($bed: ID!) { count(bed: $bed) }","variables":{"bed":"{{ _[''bed-id''] }}"},"operationName":"Count"}'
+            authentication:
+              type: oauth2
+              grantType: client_credentials
+              accessTokenUrl: "{{ _.baseUrl }}/token"
+              clientId: garden
+              clientSecret: "{{ _.clientSecret }}"
+              scope: read
+              credentialsInBody: true
+              audience: plants
+  - url: "{{ _.baseUrl }}/login"
+    name: Log in
+    meta:
+      id: req_login
+      sortKey: -20
+    method: POST
+    body:
+      mimeType: application/x-www-form-urlencoded
+      params:
+        - name: user
+          value: ada & co
+        - name: otp
+          value: "000000"
+          disabled: true
+    authentication:
+      type: basic
+      username: ada
+      password: hidden-password
+      useISO88591: true
+  - url: "{{ _.baseUrl }}/photos"
+    name: Upload photo
+    meta:
+      id: req_photo
+      sortKey: -15
+    method: PUT
+    headers:
+      - name: Content-Type
+        value: multipart/form-data
+    body:
+      mimeType: multipart/form-data
+      params:
+        - name: caption
+          value: Roses
+          type: text
+        - name: photo
+          type: file
+          fileName: /srv/photos/rose.png
+        - name: extra
+          type: file
+        - name: draft
+          value: "1"
+          disabled: true
+    authentication:
+      type: bearer
+      token: abc
+      prefix: Token
+  - url: ws://garden.test/live
+    name: Live
+    meta:
+      id: ws-req_live
+      sortKey: -5
+    body:
+      value: hello
+      mode: application/json
+  - url: grpc.garden.test
+    name: Watch
+    meta:
+      id: greq_watch
+    protoMethodName: /garden.Beds/Watch
+    body: {}
+  - url: http://garden.test
+    name: Chat
+    meta:
+      id: socketio-req_chat
+cookieJar:
+  name: Default Jar
+  cookies:
+    - key: session
+      value: hidden-cookie
+certificates:
+  - host: garden.test
+testSuites:
+  - name: Suite
+environments:
+  name: Base Environment
+  data:
+    baseUrl: http://garden.test
+    bed-id: b-1
+    names: [Herbs, Roses]
+    planted: 2024-05-01
+    ratio: 1.50
+    active: true
+    __insomnia_vault:
+      apiToken: ••••••
+  subEnvironments:
+    - name: Local
+      data:
+        baseUrl: http://127.0.0.1:8080
+        callback: "{{ _.baseUrl }}/hook"
+      kvPairData:
+        - name: unused
+          value: x
+          enabled: false

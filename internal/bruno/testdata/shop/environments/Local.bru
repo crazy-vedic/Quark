@@ -1,0 +1,17 @@
+vars {
+  baseUrl: http://127.0.0.1:8080
+  @description('Printed on receipts')
+  shopName: Corner: Shop
+  @object
+  limits: '''
+    {
+      "max": 5
+    }
+  '''
+  ~unused: x
+}
+vars:secret [
+  apiToken,
+  ~oldToken
+]
+color: #2E8A54

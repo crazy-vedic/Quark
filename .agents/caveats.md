@@ -89,6 +89,28 @@ Never reorder or remove entries in `internal/store/migrations.go`. Add new migra
 - Some body modes partially supported (formdata, urlencoded)
 - Variables preserved as `{{VAR}}` — require environment setup post-import
 
+### Bruno
+
+- `.bru` collections only; the YAML format (`opencollection.yml`) is refused with a hint to export it as Postman
+- Scripts, tests, assertions, post-response and request variables, tags and saved examples are not imported
+- Secret variables have no value in the files, so they are imported empty
+- gRPC and app requests, AWS, NTLM, WSSE and OAuth 1.0 auth are not supported
+- `{{process.env.NAME}}` becomes `{{NAME}}`; the value must be added to an environment
+- Links and files outside the collection directory are never read
+
+### Insomnia
+
+- Export versions 4 and 5 only. A file with only a global environment, a mock server or an MCP client is refused
+- Scripts, tests, cookies, client certificates, API specifications and saved examples are not imported
+- Template tags other than `uuid` and `now`, and expressions with filters, stay in the text and are reported
+- Vault variables have no value in the file, so they are imported empty
+- gRPC, Socket.IO and MCP requests, and OAuth 1.0, Hawk, AWS, NTLM, ASAP and netrc auth are not supported
+- A header set by both a folder and a request is sent once, with the request's value; Insomnia joins both
+
+### Values of variables
+
+- Quark does not expand a `{{name}}` inside the value of a variable. Importers report each one
+
 ## HTTP Execution
 
 - 4xx/5xx responses are **success** from `Execute()` — check `StatusCode`

@@ -270,9 +270,9 @@ func TestConvertRejectsUnsupportedDocuments(t *testing.T) {
 		doc     string
 		wantErr string
 	}{
-		"swagger 2": {
-			doc:     `{"swagger": "2.0", "paths": {"/a": {"get": {}}}}`,
-			wantErr: "swagger 2.0 is not supported",
+		"swagger 1": {
+			doc:     `{"swagger": "1.2", "paths": {"/a": {"get": {}}}}`,
+			wantErr: `unsupported Swagger version "1.2"`,
 		},
 		"unknown version": {
 			doc:     `{"openapi": "4.0.0", "paths": {"/a": {"get": {}}}}`,

@@ -32,6 +32,8 @@ quark import dir <dir> [--collection-name <name>] [--on-duplicate <action>]
 quark export <collection> <dir>
 quark export-postman <collection>
 quark export-har <Collection/Request>
+quark import-bruno <dir> [--collection-name <name>] [--on-duplicate <action>]
+quark import-insomnia <file> [--collection-name <name>] [--on-duplicate <action>]
 quark import-openapi <file> [--collection-name <name>] [--on-duplicate <action>]
 quark env list [<collection-id>]
 quark env create <collection-id> <name>
@@ -238,12 +240,42 @@ Prints the execution history of one saved request as a HAR 1.2 document on stdou
 quark import-openapi <file.json|file.yaml>
 ```
 
-Imports an OpenAPI 3.x document (JSON or YAML). Swagger 2.0 is rejected. The root collection is named after `info.title`; each tag becomes a sub-collection (untagged operations stay at the root). The first server becomes `baseUrl` in the default environment, path parameters become `{{name}}` placeholders with their example values as defaults, and required query and header parameters are added with example values. JSON request bodies are generated from `example`, `examples` or the schema. Bearer, basic and API key security are mapped to Quark auth with `{{token}}`, `{{username}}`, `{{password}}` and `{{apiKey}}` placeholders; OAuth2 and OpenID Connect are not mapped, and each unmapped construct is printed as a warning.
+Imports an OpenAPI 3.x or Swagger 2.0 document (JSON or YAML). The root collection is named after `info.title`; each tag becomes a sub-collection (untagged operations stay at the root). The first server becomes `baseUrl` in the default environment, path parameters become `{{name}}` placeholders with their example values as defaults, and required query and header parameters are added with example values. JSON request bodies are generated from `example`, `examples` or the schema. Bearer, basic and API key security are mapped to Quark auth with `{{token}}`, `{{username}}`, `{{password}}` and `{{apiKey}}` placeholders; OAuth2 and OpenID Connect are not mapped, and each unmapped construct is printed as a warning. A Swagger 2.0 document is first rewritten to the OpenAPI 3 form (`internal/openapi/swagger.go`): `host`, `basePath` and `schemes` become the server (https is preferred), `body` parameters become the JSON body, and `formData` parameters become a form or multipart body.
 
 | Flag | Default | Description |
 |---|---|---|
 | `--collection-name`, `-n` | `info.title` | Override the collection name |
 | `--on-duplicate` | `duplicate` | Action when a root collection of that name exists: `duplicate` (saved as `Name 1`), `replace`, or `skip` |
+
+## import-bruno
+
+**Source:** `internal/cli/import_bruno.go` (command, with `import_tree.go`), format in `internal/bruno/`
+
+```
+quark import-bruno <directory>
+```
+
+Imports a Bruno collection, the directory that holds `bruno.json`. Folders become sub-collections and keep their auth, headers and variables; files in `environments/` become environments. Everything that cannot be mapped is printed to stderr as a warning that names the request. The import is saved in one transaction, and nothing outside the directory is read. See [imports.md](imports.md) for the mapping.
+
+| Flag | Default | Description |
+|---|---|---|
+| `--collection-name`, `-n` | name in `bruno.json` | Override the collection name |
+| `--on-duplicate` | `duplicate` | Action when a root collection of that name exists: `replace`, `duplicate`, `merge` or `skip`. Without the flag, a terminal is asked |
+
+## import-insomnia
+
+**Source:** `internal/cli/import_insomnia.go` (command, with `import_tree.go`), format in `internal/insomnia/`
+
+```
+quark import-insomnia <file>
+```
+
+Imports an Insomnia export: version 4 (JSON or YAML) or version 5 (YAML). Each workspace becomes a collection, the base environment becomes its `default` environment, and sub environments keep their names. Everything that cannot be mapped is printed to stderr as a warning that names the request. Each workspace is saved in its own transaction. See [imports.md](imports.md) for the mapping.
+
+| Flag | Default | Description |
+|---|---|---|
+| `--collection-name`, `-n` | workspace name | Override the collection name. An error if the file holds several workspaces |
+| `--on-duplicate` | `duplicate` | Action when a root collection of that name exists: `replace`, `duplicate`, `merge` or `skip`. Without the flag, a terminal is asked |
 
 ## env
 
@@ -320,6 +352,8 @@ Used when `lazyCommand` (`cmd/quark/lazy.go`) mirrors the real commands.
 | Environments | `env` commands | Env mode (`e`) |
 | Import cURL | `import curl` | Import modal |
 | Import Postman | `import-postman` | `I` in the sidebar |
+| Import Bruno | `import-bruno` | Not available in TUI |
+| Import Insomnia | `import-insomnia` | Not available in TUI |
 | Import OpenAPI | `import-openapi` | `O` in the sidebar |
 | Search | `search` | Search mode (`s`) |
 | Schedule | `schedule` commands | Schedule mode |

@@ -201,7 +201,7 @@ func TestImportOpenAPIRejectsBadInput(t *testing.T) {
 	_, _, err := runOpenAPICmd(t, st, filepath.Join(t.TempDir(), "missing.yaml"))
 	require.ErrorContains(t, err, "import-openapi:")
 
-	bad := writeOpenAPISpec(t, "swagger: '2.0'\npaths: {}\n")
+	bad := writeOpenAPISpec(t, "swagger: '1.2'\npaths: {}\n")
 	_, _, err = runOpenAPICmd(t, st, bad)
-	require.ErrorContains(t, err, "swagger 2.0 is not supported")
+	require.ErrorContains(t, err, "unsupported Swagger version")
 }

@@ -1,0 +1,23 @@
+meta {
+  name: Upload
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/orders/files
+  body: multipartForm
+  auth: basic
+}
+
+auth:basic {
+  username: clerk
+  password: {{clerkPassword}}
+}
+
+body:multipart-form {
+  note: hello world
+  scan: @file(Orders/assets/scan.txt) @contentType(text/plain)
+  stolen: @file(../../outside.txt)
+  ~draft: yes
+}

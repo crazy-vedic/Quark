@@ -234,3 +234,31 @@ func TestParseDuplicateAction(t *testing.T) {
 	_, err := ParseDuplicateAction("overwrite")
 	require.ErrorContains(t, err, "invalid --on-duplicate")
 }
+
+func TestApplySavesInheritedDefaultsAndKeepsThemOnMerge(t *testing.T) {
+	st := newStore(t)
+	ctx := context.Background()
+	tree := func(token string) *Collection {
+		return &Collection{
+			Name: "Shop", AuthType: domain.AuthTypeBearer,
+			AuthConfig: `{"token":"` + token + `"}`, Headers: `{"X-A":"` + token + `"}`,
+		}
+	}
+	res, err := Apply(ctx, st, tree("one"), ActionDuplicate)
+	require.NoError(t, err)
+	assert.Empty(t, res.Warnings)
+	res, err = Apply(ctx, st, tree("two"), ActionMerge)
+	require.NoError(t, err)
+	assert.Equal(
+		t,
+		[]string{"Shop: the existing collection keeps its own auth and default headers"},
+		res.Warnings,
+	)
+
+	cols, err := st.ListCollections(ctx)
+	require.NoError(t, err)
+	require.Len(t, cols, 1)
+	assert.Equal(t, domain.AuthTypeBearer, cols[0].AuthType)
+	assert.JSONEq(t, `{"token":"one"}`, cols[0].AuthConfig)
+	assert.JSONEq(t, `{"X-A":"one"}`, cols[0].Headers)
+}

@@ -1,0 +1,8 @@
+{
+  "version": "1",
+  "name": "Shop API",
+  "type": "collection",
+  "ignore": ["scratch"],
+  "clientCertificates": {"enabled": true, "certs": [{"domain": "shop.test"}]},
+  "proxy": {"enabled": true, "hostname": "proxy.test"}
+}

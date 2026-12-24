@@ -40,19 +40,21 @@ func TestLazyCommandsExposeExactlyTheRealCommands(t *testing.T) {
 	tests := map[string]struct {
 		lazy func(func() (*runtime, error)) *cobra.Command
 	}{
-		"collection":     {lazyCollectionCmd},
-		"request":        {lazyRequestCmd},
-		"run":            {lazyRunCmd},
-		"history":        {lazyHistoryCmd},
-		"search":         {lazySearchCmd},
-		"schedule":       {lazyScheduleCmd},
-		"import":         {lazyImportCmd},
-		"import-postman": {lazyImportPostmanCmd},
-		"export-postman": {lazyExportPostmanCmd},
-		"export-har":     {lazyExportHARCmd},
-		"import-openapi": {lazyImportOpenAPICmd},
-		"env":            {lazyEnvCmd},
-		"export":         {lazyExportCmd},
+		"collection":      {lazyCollectionCmd},
+		"request":         {lazyRequestCmd},
+		"run":             {lazyRunCmd},
+		"history":         {lazyHistoryCmd},
+		"search":          {lazySearchCmd},
+		"schedule":        {lazyScheduleCmd},
+		"import":          {lazyImportCmd},
+		"import-postman":  {lazyImportPostmanCmd},
+		"export-postman":  {lazyExportPostmanCmd},
+		"export-har":      {lazyExportHARCmd},
+		"import-openapi":  {lazyImportOpenAPICmd},
+		"import-bruno":    {lazyImportBrunoCmd},
+		"import-insomnia": {lazyImportInsomniaCmd},
+		"env":             {lazyEnvCmd},
+		"export":          {lazyExportCmd},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {

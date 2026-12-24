@@ -107,6 +107,9 @@ If `*Store` stops implementing any interface, **this file fails to compile**.
 | `openapiimport` | OpenAPI import orchestration (read, name conflicts, transaction) on top of the `openapi` converter; returns a structured `Result` for the CLI and TUI to format | `domain`, `openapi`, `store` |
 | `curl` | Parse cURL commands → structured request | `domain` |
 | `postman` | Parse Postman Collection v2.1, map auth/env | `domain` |
+| `bruno` | Read a Bruno collection directory (`.bru` files) into a `fileformat.Collection` | `importkit`, `domain`, `fileformat` |
+| `insomnia` | Read an Insomnia v4 or v5 export file into `fileformat.Collection` trees | `importkit`, `domain`, `fileformat` |
+| `importkit` | Shared by the app importers: size limits, warnings, and mapping of headers, queries, forms and auth | `domain`, `fileformat` |
 | `search` | Fuzzy search over requests | `domain`, store interface |
 | `keybindings` | Defaults, resolver, action→key mapping, hints | — |
 | `config` | Load/merge/save `config.toml` | `keybindings` |

@@ -129,6 +129,9 @@ Registered in `main.go` (all lazy except warp-completion):
 | `lazyScheduleCmd(runtimeOnce)` | Yes |
 | `lazyImportCmd(runtimeOnce)` | Yes |
 | `lazyImportPostmanCmd(runtimeOnce)` | Yes |
+| `lazyImportOpenAPICmd(runtimeOnce)` | Yes |
+| `lazyImportBrunoCmd(runtimeOnce)` | Yes |
+| `lazyImportInsomniaCmd(runtimeOnce)` | Yes |
 | `lazyEnvCmd(runtimeOnce)` | Yes |
 | `lazyKeybindingsCmd()` | Config only |
 | `tui` command | Yes |

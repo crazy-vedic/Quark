@@ -1,0 +1,21 @@
+meta {
+  name: Find order
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/orders/:id/lines?page=1&sort=asc
+  body: none
+  auth: inherit
+}
+
+params:query {
+  page: 1
+  sort: asc
+  ~verbose: true
+}
+
+params:path {
+  id: {{orderId}}
+}
