@@ -24,7 +24,7 @@ func TestImportBrunoStoresAWorkingCollection(t *testing.T) {
 	cmd.SetArgs([]string{brunoShop, "-n", "Mine"})
 	require.NoError(t, cmd.Execute())
 	assert.Equal(t, "Imported 6 requests and 4 environments into \"Mine\"\n", out.String())
-	assert.Contains(t, errOut.String(), `Warning: request "Log in": header "X-Trace" is disabled`)
+	assert.Contains(t, errOut.String(), `Warning: collection: header "X-Debug" is disabled`)
 
 	// Folder auth, headers and variables reach the request that is sent.
 	ctx := context.Background()

@@ -209,7 +209,9 @@ func TestImportReadsAPipe(t *testing.T) {
 		_ = w.Close()
 	}()
 	st := newStore(t)
-	result, err := New(st).Import(context.Background(), fmt.Sprintf("/dev/fd/%d", r.Fd()), Options{})
+	result, err := New(
+		st,
+	).Import(context.Background(), fmt.Sprintf("/dev/fd/%d", r.Fd()), Options{})
 	require.NoError(t, err)
 	assert.Equal(t, 3, result.Requests)
 }

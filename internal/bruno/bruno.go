@@ -333,7 +333,7 @@ func (im *importer) defaults(c *fileformat.Collection, dir string, blocks []bloc
 			}
 		}
 	}
-	c.Headers = importkit.Headers(&im.warnings, owner, headers)
+	c.Headers = importkit.FolderHeaders(&im.warnings, owner, headers)
 	im.skippedFeatures(owner, skipped)
 }
 

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -185,6 +186,38 @@ func TestE2E_BrunoImport_DisabledQueryCanBeSwitchedOn(t *testing.T) {
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}})
 	assertViewContains(t, m, "verbose")
 	assertViewContains(t, m, "sort")
+}
+
+// Headers switched off in Bruno and Insomnia arrive switched off. Switching one
+// on in the header editor sends it.
+func TestE2E_AppImport_DisabledHeadersCanBeSwitchedOn(t *testing.T) {
+	app := openImported(t, brunoFixture(t).Collection, insomniaFixture(t, "v5.yaml").Collections[0])
+	for _, root := range []string{"Shop API", "Garden"} {
+		app.setVars(t, root, map[string]string{"baseUrl": app.url, "HOSTNAME": "box"})
+	}
+	for name, want := range map[string]string{
+		"Shop API/Log in": "secret-trace-value", "Beds/Add bed": "hidden-trace-value",
+	} {
+		req := app.requests[name]
+		m := app.m.WithFocus(tui.RequestPane).WithActiveRequest(req).
+			WithMethod(req.Method).WithURLValue(req.URL)
+		m = runePress(t, m, "h")
+		assertViewContains(t, m, "[ ] X-Trace: "+want)
+		for i, pair := range m.HeaderPairs() {
+			if pair.Key == "X-Trace" {
+				m = runePress(t, m, strings.Repeat("j", i)+"t")
+			}
+		}
+		assertViewContains(t, m, "[x] X-Trace: "+want)
+		m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+		require.NotNil(t, cmd)
+		executeCmdUpdate(t, m, cmd)
+
+		saved, err := app.st.GetRequest(context.Background(), req.ID)
+		require.NoError(t, err)
+		app.requests[name] = saved
+		assert.Equal(t, want, app.send(t, name).header.Get("X-Trace"))
+	}
 }
 
 func insomniaFixture(t *testing.T, name string) *insomnia.Result {

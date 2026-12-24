@@ -58,7 +58,7 @@ func TestE2E_ImportBrunoAndRun(t *testing.T) {
 	require.Zero(t, code, errOut)
 	assert.Contains(t, out, `Imported 6 requests and 4 environments into "Shop API"`)
 	for _, want := range []string{
-		`request "Log in": header "X-Trace" is disabled and was not imported`,
+		`collection: header "X-Debug" is disabled and was not imported`,
 		`request "Orders/Stream": grpc requests are not supported; skipped`,
 		`environment "Local": secret variable "apiToken" has no value`,
 		`request "Orders/Upload": the file it sends is outside the collection directory`,
@@ -67,6 +67,10 @@ func TestE2E_ImportBrunoAndRun(t *testing.T) {
 	}
 	assert.NotContains(t, errOut, "secret-trace-value")
 	assert.NotContains(t, errOut, "pw-digest")
+
+	assert.NotContains(t, errOut, "X-Trace", "a disabled request header is kept, not dropped")
+	assert.JSONEq(t, `{"disabled_headers":[{"key":"X-Trace","value":"secret-trace-value"}]}`,
+		importedRequests(t, home, "Shop API")["Log in"].Params)
 
 	_, errOut, code = runQuarkWithHome(t, home, "run", "Shop API/Order desk/Find order",
 		"--var", "baseUrl="+srv.URL, "--var", "orderId=o-1")

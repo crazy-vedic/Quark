@@ -57,12 +57,12 @@ func (im *importer) request(
 	req.URL, params.DisabledQuery = importkit.AddQuery(rawURL, im.fields(owner, it.Parameters))
 	params.PathValues = importkit.PathValues(&im.warnings, owner, req.URL,
 		im.fields(owner, it.PathParameters))
-	req.Params = params.String()
 
 	headers := im.fields(owner, it.Headers)
 	im.joinedHeaders(owner, headers, inherited)
 	headers = im.body(owner, it, req, headers)
-	req.Headers = importkit.Headers(&im.warnings, owner, headers)
+	req.Headers, params.DisabledHeaders = importkit.RequestHeaders(headers)
+	req.Params = params.String()
 
 	auth := im.auth(owner, it.Authentication)
 	req.AuthType, req.AuthConfig = domain.NormalizeAuthType(auth.Type), auth.Config

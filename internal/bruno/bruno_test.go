@@ -104,7 +104,6 @@ func TestReadReportsEverythingItDrops(t *testing.T) {
 		`environment "Staging": "vars:externalsecrets:vault" block`,
 		`environment "Staging": the value of variable "callback" uses another variable`,
 		`request "Log in": comments were removed`,
-		`request "Log in": header "X-Trace" is disabled`,
 		`request "Log in": not imported: assertions, documentation, post-response script, ` +
 			`post-response variables, saved examples, tags, tests`,
 		`request "Log in": reads process.env.HOSTNAME`,
@@ -118,7 +117,7 @@ func TestReadReportsEverythingItDrops(t *testing.T) {
 	} {
 		assert.Contains(t, all, want)
 	}
-	assert.Len(t, res.Warnings, 22)
+	assert.Len(t, res.Warnings, 21)
 	for _, secret := range []string{"secret-trace-value", "pw-digest", "desk-key", "path/to/secret"} {
 		assert.NotContains(t, all, secret)
 	}

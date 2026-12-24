@@ -316,7 +316,7 @@ func (im *importer) folder(
 	im.scripts(owner, it)
 	headers := im.fields(owner, it.Headers)
 	im.joinedHeaders(owner, headers, inherited)
-	c.Headers = importkit.Headers(&im.warnings, owner, headers)
+	c.Headers = importkit.FolderHeaders(&im.warnings, owner, headers)
 	if c.Headers == "{}" {
 		c.Headers = ""
 	}

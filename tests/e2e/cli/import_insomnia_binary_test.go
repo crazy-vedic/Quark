@@ -32,12 +32,14 @@ func TestE2E_ImportInsomniaAndRun(t *testing.T) {
 	assert.Contains(t, out, `Imported 6 requests and 3 environments into "Garden"`)
 	for _, want := range []string{
 		`request "Watch": gRPC requests are not supported; skipped`,
-		`request "Beds/Add bed": header "X-Trace" is disabled and was not imported`,
+		`collection: header "X-Old" is disabled and was not imported`,
 		`base environment: secret variable "vault.apiToken" has no value in the file`,
 	} {
 		assert.Contains(t, errOut, want)
 	}
 	assert.NotContains(t, errOut, "hidden-")
+	assert.JSONEq(t, `{"disabled_headers":[{"key":"X-Trace","value":"hidden-trace-value"}]}`,
+		importedRequests(t, home, "Garden")["Add bed"].Params)
 
 	_, errOut, code = runQuarkWithHome(t, home, "run", "Garden/Beds/List plants",
 		"--var", "baseUrl="+srv.URL)

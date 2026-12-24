@@ -44,21 +44,26 @@ func TestWarningsAreDistinctAndSorted(t *testing.T) {
 }
 
 func TestHeaders(t *testing.T) {
-	var w Warnings
-	got := Headers(&w, "request \"x\"", []Field{
+	rows := []Field{
 		{Name: "X-A", Value: "1"},
 		{Name: "x-a", Value: "2"},
 		{Name: "X-At", Value: "@file"},
 		{Name: " ", Value: "no name"},
 		{Name: "X-Off", Value: "s3cret", Disabled: true},
-	})
+		{Name: "X-Off", Value: "@s3cret", Disabled: true},
+		{Name: "", Value: "no name", Disabled: true},
+	}
+	got, disabled := RequestHeaders(rows)
 	assert.JSONEq(t, `{"X-A":["1","2"],"X-At":"@@file"}`, got)
-	assert.Equal(
-		t,
-		[]string{`request "x": header "X-Off" is disabled and was not imported`},
-		w.List(),
-	)
-	assert.Equal(t, "{}", Headers(&w, "", nil))
+	assert.Equal(t, []domain.DisabledHeader{
+		{Key: "X-Off", Value: "s3cret"}, {Key: "X-Off", Value: "@@s3cret"},
+	}, disabled, "each value is kept, and none is read as a file")
+
+	var w Warnings
+	assert.Equal(t, got, FolderHeaders(&w, `folder "x"`, rows))
+	assert.Equal(t, []string{`folder "x": header "X-Off" is disabled and was not imported`},
+		w.List())
+	assert.Equal(t, "{}", FolderHeaders(&w, "", nil))
 }
 
 func TestContentTypeRows(t *testing.T) {
@@ -68,6 +73,7 @@ func TestContentTypeRows(t *testing.T) {
 	off := []Field{{Name: "Content-Type", Value: "a/b", Disabled: true}}
 	assert.Len(t, WithContentType(off, "c/d"), 2, "a disabled header does not count")
 	assert.Equal(t, []Field{{Name: "Content-Type", Value: "c/d"}}, ReplaceContentType(rows, "c/d"))
+	assert.Len(t, ReplaceContentType(off, "c/d"), 2, "a disabled header is kept")
 }
 
 func TestNormalizeURL(t *testing.T) {

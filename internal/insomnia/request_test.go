@@ -62,6 +62,10 @@ func TestRequestBodies(t *testing.T) {
 	assert.JSONEq(t, `{"id":"{{$guid}}","name":"{{names[1]}}"}`, add.Body)
 	assert.JSONEq(t, `{"Content-Type":"application/json","x-zone":"south",`+
 		`"X-When":"{{$isoTimestamp}}"}`, add.Headers)
+	params, err := domain.ParseRequestParams(add.Params)
+	require.NoError(t, err)
+	assert.Equal(t, []domain.DisabledHeader{{Key: "X-Trace", Value: "hidden-trace-value"}},
+		params.DisabledHeaders)
 
 	login := findRequest(root, "Log in")
 	assert.Equal(t, domain.BodyTypeFormURLEncoded, login.BodyType)

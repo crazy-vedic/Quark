@@ -153,7 +153,7 @@ quark import-bruno <directory> [--collection-name <name>] [--on-duplicate replac
 
 **Untrusted input:** the directory is read through `os.Root`. Links and special files are skipped, and an upload that points outside the directory is dropped, each with a warning. A `.bru` file may hold 16 MiB, a collection 256 MiB in 50,000 files, and folders may nest 64 deep. Parse errors give the file and line, never the content.
 
-**Disabled headers** are left out with a warning. All app importers do this in one place, `importkit.Headers`.
+**Disabled headers** of a request go to `Params.disabled_headers`, for both Bruno and Insomnia (`importkit.RequestHeaders`). Collections and folders cannot hold them, so those are left out with a warning (`importkit.FolderHeaders`).
 
 ## Insomnia Import (`internal/insomnia/`)
 

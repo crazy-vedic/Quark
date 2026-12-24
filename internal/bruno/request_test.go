@@ -63,6 +63,10 @@ func TestRequestURLParamsAndOptions(t *testing.T) {
 	assert.Equal(t, "{{baseUrl}}/login", login.URL, "spaces inside {{ }} are removed")
 	assert.JSONEq(t, `{"X-Request-Id":"{{$guid}}","X-Machine":"{{HOSTNAME}}","X-Quoted":"kept"}`,
 		login.Headers)
+	params, err = domain.ParseRequestParams(login.Params)
+	require.NoError(t, err)
+	assert.Equal(t, []domain.DisabledHeader{{Key: "X-Trace", Value: "secret-trace-value"}},
+		params.DisabledHeaders)
 	require.NotNil(t, login.Options.FollowRedirects)
 	assert.False(t, *login.Options.FollowRedirects)
 	require.NotNil(t, login.Options.MaxRedirects)

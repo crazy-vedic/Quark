@@ -539,7 +539,8 @@ import, look at these:
 - **`{{process.env.NAME}}`** becomes `{{NAME}}`. Add `NAME` to an environment.
 - **Scripts, tests, assertions and post-response variables** are not imported.
   Rebuild what you need with Quark's assertions, extraction rules and hooks.
-- **Disabled headers** are left out.
+- **Disabled headers** of a request are imported switched off (see
+  [Headers](#headers)). Those of the collection or a folder are left out.
 
 Collections in Bruno's YAML format (with an `opencollection.yml`) are not
 supported. Export one from Bruno as a Postman collection and use
@@ -571,7 +572,9 @@ import, look at these:
   for example with an extraction rule.
 - **Files to upload** keep their path. If you got the export from someone else,
   check the listed paths before you send these requests.
-- **Scripts, tests, cookies and disabled headers** are not imported.
+- **Scripts, tests and cookies** are not imported.
+- **Disabled headers** of a request are imported switched off (see
+  [Headers](#headers)). Those of a workspace or folder are left out.
 
 ## Import an OpenAPI Document
 

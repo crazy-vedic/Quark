@@ -97,7 +97,6 @@ func TestReadReportsEverythingItDrops(t *testing.T) {
 			`collection: not imported: tests`,
 			`environment "Local": the value of variable "callback" uses another variable`,
 			`environment "Local": variable "unused" is disabled`,
-			`request "Beds/Add bed": header "X-Trace" is disabled`,
 			`request "Beds/Add bed": header "x-zone" is also set by a parent folder`,
 			`request "Beds/Add bed": not imported: after-response script`,
 			`request "Beds/Add bed": not imported: description`,

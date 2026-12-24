@@ -106,21 +106,36 @@ type Field struct {
 	Disabled bool
 }
 
-// Headers encodes rows for Request.Headers or Collection.Headers. owner names
-// the request or folder in warnings. A repeated name keeps every value.
-func Headers(w *Warnings, owner string, rows []Field) string {
+// RequestHeaders encodes the enabled rows for Request.Headers and returns the
+// others for RequestParams.DisabledHeaders. A repeated name keeps every value.
+func RequestHeaders(rows []Field) (string, []domain.DisabledHeader) {
+	var disabled []domain.DisabledHeader
+	for _, row := range rows {
+		if row.Disabled && strings.TrimSpace(row.Name) != "" {
+			disabled = append(disabled, domain.DisabledHeader{
+				Key: row.Name, Value: domain.EscapeFileRef(row.Value),
+			})
+		}
+	}
+	return encodeHeaders(rows), disabled
+}
+
+// FolderHeaders encodes the enabled rows for Collection.Headers. A collection
+// has no place for the others, so they are reported.
+func FolderHeaders(w *Warnings, owner string, rows []Field) string {
+	for _, row := range rows {
+		if row.Disabled && strings.TrimSpace(row.Name) != "" {
+			w.Addf("%s: header %q is disabled and was not imported", owner, row.Name)
+		}
+	}
+	return encodeHeaders(rows)
+}
+
+func encodeHeaders(rows []Field) string {
 	values := map[string][]string{}
 	names := map[string]string{} // canonical form to the first spelling
 	for _, row := range rows {
-		if strings.TrimSpace(row.Name) == "" {
-			continue
-		}
-		if row.Disabled {
-			// DISABLED HEADERS: Quark cannot store a header that is switched
-			// off, so it is left out. This is the only place importkit users
-			// drop them; once requests can hold disabled headers (issue
-			// #328), return them from here instead of warning.
-			w.Addf("%s: header %q is disabled and was not imported", owner, row.Name)
+		if row.Disabled || strings.TrimSpace(row.Name) == "" {
 			continue
 		}
 		key := http.CanonicalHeaderKey(row.Name)
@@ -164,11 +179,12 @@ func WithContentType(rows []Field, value string) []Field {
 	return append(rows, Field{Name: contentTypeHeader, Value: value})
 }
 
-// ReplaceContentType drops every Content-Type row and adds one with value.
+// ReplaceContentType drops every enabled Content-Type row and adds one with
+// value.
 func ReplaceContentType(rows []Field, value string) []Field {
 	out := make([]Field, 0, len(rows)+1)
 	for _, row := range rows {
-		if !strings.EqualFold(row.Name, contentTypeHeader) {
+		if row.Disabled || !strings.EqualFold(row.Name, contentTypeHeader) {
 			out = append(out, row)
 		}
 	}
