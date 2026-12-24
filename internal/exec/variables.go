@@ -167,6 +167,14 @@ func InterpolateRequestWithOverrides(
 	positionals []string,
 	named, colEnv, globalEnv map[string]string,
 ) (*domain.Request, error) {
+	return Interpolate(req, Variables{
+		Positionals: positionals, Named: named, Collection: colEnv, Global: globalEnv,
+	})
+}
+
+// Interpolate is InterpolateRequestWithOverrides for all variable sources. The
+// result records which of its values must not be stored (domain.Request.External).
+func Interpolate(req *domain.Request, vars Variables) (*domain.Request, error) {
 	if req == nil {
 		return nil, errors.New("interpolate: nil request")
 	}
@@ -177,13 +185,15 @@ func InterpolateRequestWithOverrides(
 	}
 	req = withPath
 
-	resolve := newPlaceholderResolver(positionals, named, colEnv, globalEnv)
-	out, err := interpolateFields(req, resolve)
-	if err != nil && errors.Is(err, ErrUnresolvedVariable) &&
-		len(positionals) == 0 && len(named) == 0 && len(colEnv) == 0 && len(globalEnv) == 0 {
-		return nil, fmt.Errorf("%w (no environments active)", err)
+	external := newExternalTokens()
+	out, err := interpolateFields(req, newPlaceholderResolver(vars, external))
+	if err != nil {
+		if errors.Is(err, ErrUnresolvedVariable) && vars.empty() {
+			return nil, fmt.Errorf("%w (no environments active)", err)
+		}
+		return nil, err
 	}
-	return out, err
+	return external.fill(out), nil
 }
 
 // interpolateFields returns a copy of req with URL, body, headers and auth
@@ -228,10 +238,9 @@ func interpolateFields(req *domain.Request, resolve placeholderResolver) (*domai
 
 type placeholderResolver func(expr string) (string, bool)
 
-func newPlaceholderResolver(
-	positionals []string,
-	named, colEnv, globalEnv map[string]string,
-) placeholderResolver {
+// newPlaceholderResolver resolves placeholders from vars. An external value is
+// not returned itself: external gives a token for it.
+func newPlaceholderResolver(vars Variables, external *externalTokens) placeholderResolver {
 	return func(expr string) (string, bool) {
 		candidates := strings.Split(expr, "|")
 		for i, candidate := range candidates {
@@ -242,21 +251,18 @@ func newPlaceholderResolver(
 				continue
 			}
 			if idx, ok := parsePositionalIndex(candidate); ok {
-				if idx <= len(positionals) {
-					return positionals[idx-1], true
+				if idx <= len(vars.Positionals) {
+					return vars.Positionals[idx-1], true
 				}
 				continue
 			}
 			if gen, ok := dynamicVariables[candidate]; ok {
 				return gen(), true
 			}
-			if val, ok := named[candidate]; ok {
-				return val, true
-			}
-			if val, ok := colEnv[candidate]; ok {
-				return val, true
-			}
-			if val, ok := globalEnv[candidate]; ok {
+			if val, isExternal, ok := vars.lookup(candidate); ok {
+				if isExternal {
+					return external.add(candidate, val), true
+				}
 				return val, true
 			}
 		}

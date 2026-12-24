@@ -123,10 +123,14 @@ the escape, so `C:\{{dir}}` sends `C:{{dir}}`. Only `\{{` is special.
 
 ### Resolution Precedence
 
+`exec.Variables` lists the sources in this order; `Interpolate` uses it.
+
 1. Positional overrides (if any)
-2. Named variables from positional map
-3. Collection environment (active env vars)
-4. Global environment vars
+2. Named variables (`--var`)
+3. `.env` files (`--env-file`, later files win)
+4. Collection environment (active env vars)
+5. Global environment vars
+6. Shell variables (`--shell-env`, off by default)
 
 `ResolveEnvVars(ctx, st, collectionID)` walks root-to-child and implements the chain:
 
@@ -138,6 +142,20 @@ More-specific child values override parent values. Global values remain the
 fallback for variables not defined by any collection layer.
 
 Unresolved variables → `ErrUnresolvedVariable`.
+
+### External Variables (`external_vars.go`, `dotenv.go`)
+
+Values from `.env` files and the shell must never be stored. `Interpolate` puts a
+unique token in place of each one and fills the tokens in twice: with the values
+for the request to send, and with `{{NAME}}` for the request to record
+(`domain.Request.External`). `recordedRequest` builds the history snapshot from
+that. In fields that a pre-request script changed, and in error texts, it looks
+for the values themselves. The snapshot lists the names in `external_vars`, and
+the TUI retry fills them in again with `RestoreExternal`.
+
+A new caller that sends requests should build `exec.Variables` and call
+`Interpolate`, not merge the values into the environment maps: merged values
+would be recorded.
 
 ## Authentication (`auth.go`)
 

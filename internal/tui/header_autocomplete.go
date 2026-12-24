@@ -86,6 +86,9 @@ func (m Model) urlSuggestion(input string) string {
 
 func (m Model) variableNames() []string {
 	seen := make(map[string]bool)
+	for _, name := range m.externalNames {
+		seen[name] = true
+	}
 	add := func(value string) {
 		for start := strings.Index(value, "{{"); start >= 0; {
 			value = value[start+2:]

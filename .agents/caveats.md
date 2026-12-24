@@ -96,7 +96,7 @@ Never reorder or remove entries in `internal/store/migrations.go`. Add new migra
 - Scripts, tests, assertions, post-response and request variables, tags and saved examples are not imported
 - Secret variables have no value in the files, so they are imported empty
 - gRPC and app requests, AWS, NTLM, WSSE and OAuth 1.0 auth are not supported
-- `{{process.env.NAME}}` becomes `{{NAME}}`; the value must be added to an environment
+- `{{process.env.NAME}}` becomes `{{NAME}}`; the value must be added to an environment, or come from `--env-file` or `--shell-env`
 - Links and files outside the collection directory are never read
 
 ### Insomnia

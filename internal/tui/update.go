@@ -392,6 +392,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.reader,
 			m.executor,
 			m.envReader,
+			m.external,
 			m.now,
 			m.schedule.deferred,
 		)
@@ -978,11 +979,11 @@ func (m Model) handleResponseAction(action string, parent ...*timing.Span) (tea.
 		if m.loading || m.executor == nil {
 			return m, nil
 		}
-		req, err := m.retryableRawRequest()
+		req, externalVars, err := m.retryableRawRequest()
 		if err != nil {
 			return m.status("error", err.Error()), nil
 		}
-		return m.startRawRequest(req)
+		return m.startRawRequest(req, externalVars)
 	case actionTabBody:
 		m.response.tab = bodyTab
 	case actionTabHeaders:
@@ -1006,27 +1007,31 @@ type executionRequestSnapshot struct {
 	Body       string                 `json:"body"`
 	BodyType   string                 `json:"body_type,omitempty"`
 	Options    *domain.RequestOptions `json:"options,omitempty"`
+	// ExternalVars names the {{variables}} whose values are not stored.
+	ExternalVars []string `json:"external_vars,omitempty"`
 }
 
-func (m Model) retryableRawRequest() (*domain.Request, error) {
+// retryableRawRequest returns the request to send again, and the names of the
+// external variables that history left in it.
+func (m Model) retryableRawRequest() (*domain.Request, []string, error) {
 	if ex := m.selectedExecution(); ex != nil {
-		req, err := snapshotRequest(ex)
+		req, externalVars, err := snapshotRequest(ex)
 		if err != nil {
-			return nil, fmt.Errorf("retry unavailable: invalid execution snapshot")
+			return nil, nil, fmt.Errorf("retry unavailable: invalid execution snapshot")
 		}
 
 		if m.activeRequest != nil {
 			req.CollectionID = m.activeRequest.CollectionID
 			req.Name = m.activeRequest.Name
 		}
-		return req, nil
+		return req, externalVars, nil
 	}
 
 	req := m.activePaneRequest()
 	if req == nil || strings.TrimSpace(req.URL) == "" {
-		return nil, fmt.Errorf("retry unavailable: no request to replay")
+		return nil, nil, fmt.Errorf("retry unavailable: no request to replay")
 	}
-	return req, nil
+	return req, nil, nil
 }
 
 // --- Request pane ---

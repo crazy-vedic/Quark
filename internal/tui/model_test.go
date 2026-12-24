@@ -228,7 +228,8 @@ func TestExecuteDueScheduledRuns_RefusesDisabledRequest(t *testing.T) {
 		}, nil
 	})
 	msg := executeDueScheduledRunsCmd(
-		ctx, st, st, st, exec.New(transport), st, func() time.Time { return now }, nil,
+		ctx, st, st, st, exec.New(transport), st, exec.ExternalSources{},
+		func() time.Time { return now }, nil,
 	)()
 
 	result, ok := msg.(scheduledRunBackgroundResultMsg)
@@ -240,6 +241,49 @@ func TestExecuteDueScheduledRuns_RefusesDisabledRequest(t *testing.T) {
 	run, err := st.GetScheduledRun(ctx, "run")
 	require.NoError(t, err)
 	assert.Equal(t, domain.ScheduledRunFailed, run.Status)
+}
+
+// The error of a failed scheduled run is saved, so it must not show a value from
+// a .env file.
+func TestExecuteDueScheduledRuns_SavedErrorHasNoExternalValue(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.New(filepath.Join(t.TempDir(), "quark.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = st.Close() })
+	require.NoError(t, st.SaveCollection(ctx, &domain.Collection{ID: "col", Name: "API"}))
+	require.NoError(t, st.SaveRequest(ctx, &domain.Request{
+		ID: "req", CollectionID: "col", Name: "keyed", Method: http.MethodGet,
+		URL: "https://example.test/?key={{API_KEY}}",
+	}))
+	now := time.Date(2026, 6, 25, 15, 0, 0, 0, time.UTC)
+	require.NoError(t, st.SaveScheduledRun(ctx, &domain.ScheduledRun{
+		ID: "run", RequestID: "req", RunAt: now.Add(-time.Minute),
+		Status: domain.ScheduledRunPending,
+	}))
+	envFile := filepath.Join(t.TempDir(), ".env")
+	require.NoError(t, os.WriteFile(envFile, []byte("API_KEY=top-secret"), 0o600))
+	offline := errors.New("offline")
+	var sent string
+	transport := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		sent = r.URL.Query().Get("key")
+		return nil, offline
+	})
+
+	msg := executeDueScheduledRunsCmd(
+		ctx, st, st, st, exec.New(transport), st,
+		exec.ExternalSources{Files: []string{envFile}},
+		func() time.Time { return now }, nil,
+	)()
+
+	result, ok := msg.(scheduledRunBackgroundResultMsg)
+	require.True(t, ok)
+	require.Len(t, result.failed, 1)
+	assert.ErrorIs(t, result.failed[0].err, offline)
+	assert.Equal(t, "top-secret", sent)
+	run, err := st.GetScheduledRun(ctx, "run")
+	require.NoError(t, err)
+	assert.Contains(t, run.LastError, "{{API_KEY}}")
+	assert.NotContains(t, run.LastError, "top-secret")
 }
 
 // resultExecutor answers every request with the same result.
@@ -376,7 +420,7 @@ func TestStartRequest_RefusesDisabled(t *testing.T) {
 	assert.False(t, sent.loading)
 	assert.Contains(t, sent.statusErr, "disabled")
 
-	sent, cmd = m.startRawRequest(&domain.Request{ID: "r", Method: "GET"})
+	sent, cmd = m.startRawRequest(&domain.Request{ID: "r", Method: "GET"}, nil)
 	assert.Nil(t, cmd)
 	assert.Contains(t, sent.statusErr, "disabled")
 }

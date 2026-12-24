@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/crazy-vedic/quark/internal/exec"
 	"github.com/crazy-vedic/quark/internal/runner"
 )
 
@@ -14,6 +15,7 @@ import (
 func NewTestCmd(st runner.Store, ex runner.Executor) *cobra.Command {
 	var format string
 	var bail bool
+	var external exec.ExternalSources
 
 	cmd := &cobra.Command{
 		Use:   "test <collection>",
@@ -34,7 +36,11 @@ Formats: text (default), junit (JUnit XML for CI) and tap (TAP version 13).`,
 			default:
 				return fmt.Errorf("test: unknown format %q (use text, junit or tap)", format)
 			}
-			results, err := runner.Run(cmd.Context(), st, ex, args[0], runner.Options{Bail: bail})
+			opts := runner.Options{Bail: bail}
+			if err := external.Load(&opts.Vars); err != nil {
+				return fmt.Errorf("test: %w", err)
+			}
+			results, err := runner.Run(cmd.Context(), st, ex, args[0], opts)
 			if err != nil {
 				return fmt.Errorf("test: %w", err)
 			}
@@ -50,5 +56,6 @@ Formats: text (default), junit (JUnit XML for CI) and tap (TAP version 13).`,
 	cmd.Flags().StringVar(&format, "format", runner.FormatText,
 		"report format: text, junit or tap")
 	cmd.Flags().BoolVar(&bail, "bail", false, "stop after the first failing request")
+	AddExternalSourceFlags(cmd, &external)
 	return cmd
 }

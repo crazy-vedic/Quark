@@ -29,6 +29,9 @@ type requestSnapshot struct {
 	// BodyType says how Body is sent; a snapshot without it replays as raw.
 	BodyType string                 `json:"body_type,omitempty"`
 	Options  *domain.RequestOptions `json:"options,omitempty"`
+	// ExternalVars names the {{variables}} left in the snapshot because their
+	// values came from a .env file or the shell. A replay fills them in again.
+	ExternalVars []string `json:"external_vars,omitempty"`
 }
 
 func (e *Executor) recordExecution(
@@ -71,15 +74,17 @@ func buildExecution(
 	if !req.Options.IsZero() {
 		options = &req.Options
 	}
+	shown, externalVars := recordedRequest(req)
 	snapshotBytes, err := json.Marshal(requestSnapshot{
-		Method:     req.Method,
-		URL:        req.URL,
-		Headers:    req.Headers,
-		AuthType:   req.AuthType,
-		AuthConfig: req.AuthConfig,
-		Body:       req.Body,
-		BodyType:   req.BodyType,
-		Options:    options,
+		Method:       shown.Method,
+		URL:          shown.URL,
+		Headers:      shown.Headers,
+		AuthType:     shown.AuthType,
+		AuthConfig:   shown.AuthConfig,
+		Body:         shown.Body,
+		BodyType:     shown.BodyType,
+		Options:      options,
+		ExternalVars: externalVars,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("marshal request snapshot: %w", err)
@@ -117,7 +122,8 @@ func buildExecution(
 	}
 
 	if execErr != nil {
-		ex.Error = execErr.Error()
+		// An error can quote the URL.
+		ex.Error = MaskExternalError(req, execErr).Error()
 	}
 
 	return ex, nil

@@ -101,7 +101,7 @@ In the TUI, config.toml writes (theme, pane sizes, keybindings, client certifica
 | `$GITHUB_TOKEN` | `install.sh` | Private repo download auth |
 | `$GITHUB_ACCESS_TOKEN` | `install.sh` | Alternative to GITHUB_TOKEN |
 
-HTTP env vars for requests come from Quark's environment system (SQLite), not OS env — except CLI runs resolve via the store's env chain.
+HTTP env vars for requests come from Quark's environment system (SQLite), not OS env, unless `--shell-env` or `--env-file` is given. Those values are never written to the database.
 
 Custom theme files live in `<config-dir>/themes/`, declare `extends = "dark"` or
 `"light"`, and optionally override semantic colors under `[colors]`. The

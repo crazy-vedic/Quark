@@ -187,6 +187,8 @@ Output and variable flags for `quark run`:
 - `--env <name>` uses the environment with that name for this run only, in each collection
   of the hierarchy that has one; the stored active environment is not changed
 - `-v, --var key=value` overrides one variable for this run
+- `--env-file <path>` and `--shell-env` read variables from outside Quark; see
+  [Variables from .env files and the shell](#variables-from-env-files-and-the-shell)
 
 The status summary always goes to stderr, so `quark run ... > out.json` captures
 only the body.
@@ -199,6 +201,46 @@ A `text/event-stream` response is printed one event per line as it arrives,
 and runs until the server closes the stream or you press Ctrl+C (the summary
 still prints). In the TUI the events appear in the response pane as they
 arrive, and Esc stops the stream. Other content types are handled as before.
+
+## Variables from .env files and the shell
+
+`quark run`, `quark test` and the TUI can use values that already live in a
+`.env` file or in shell variables, without copying them into an environment:
+
+```
+quark run API/Login --env-file .env
+quark test API --env-file .env --env-file .env.ci   # later files win
+quark --env-file .env                               # the TUI, also: quark tui --env-file .env
+TOKEN=abc quark run API/Me --shell-env
+```
+
+Shell variables are only used with `--shell-env`. When several sources define a
+name, the first of these wins:
+
+1. `--var` (`quark run`), and positional arguments for `{{1}}`, `{{2}}`, ...
+2. `--env-file`, the last file first
+3. The collection's environments: the active one, then `default`, then those of
+   the parent collections
+4. The Global environment
+5. The shell, with `--shell-env`
+
+The shell comes last on purpose: a shell variable such as `USER` never replaces a
+value you stored. To force one, use `--var name="$NAME"`.
+
+Quark does not write these values to its database. History, HAR exports and past
+runs in the TUI show `{{NAME}}` instead, and sending a past run again fills in the
+current value. Two things can still end up there: a response that contains the
+value, and what your own scripts or extraction rules save. Values given with
+`--var` are recorded as before.
+
+The TUI reads the files again for each send, so an edit applies at once. Runs
+that you schedule also need the value when they are sent: `quark schedule run-due`
+does not read `.env` files.
+
+A `.env` file has one `NAME=value` per line. `#` starts a comment, `export` before
+the name is ignored, and values can be in single quotes (taken as written) or
+double quotes (with `\n`, `\t`, `\"`, `\\` and `\$`), also over several lines.
+`$NAME` inside a value is not expanded.
 
 ## Request history
 
@@ -433,6 +475,7 @@ quark test API                          # text report
 quark test API --format junit > out.xml # JUnit XML for CI
 quark test API --format tap             # TAP version 13
 quark test API --bail                   # stop at the first failure
+quark test API --env-file .env.ci       # variables from a file
 ```
 
 ## Scripts
@@ -592,7 +635,8 @@ import, look at these:
 
 - **Secret variables** have no value in Bruno's files. They are imported empty,
   so fill them in the environment editor.
-- **`{{process.env.NAME}}`** becomes `{{NAME}}`. Add `NAME` to an environment.
+- **`{{process.env.NAME}}`** becomes `{{NAME}}`. Add `NAME` to an environment, or
+  start Quark with `--env-file` or `--shell-env`.
 - **Scripts, tests, assertions and post-response variables** are not imported.
   Rebuild what you need with Quark's assertions, extraction rules and hooks.
 - **Disabled headers** of a request are imported switched off (see

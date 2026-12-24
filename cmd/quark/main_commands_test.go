@@ -310,26 +310,39 @@ func TestLaunchTUIValidationAndRunnerResults(t *testing.T) {
 	t.Cleanup(func() { newTeaProgram = newTeaProgramOld })
 	ctx := context.Background()
 	dimFlag = "bad"
-	require.Error(t, launchTUI(ctx, st, nil, nil, nil, nil, cfg, nil, dir))
+	require.Error(t, launchTUI(ctx, st, nil, nil, nil, nil, cfg, exec.ExternalSources{}, nil, dir))
 	dimFlag = ""
 	timingMode = "bad"
-	require.Error(t, launchTUI(ctx, st, nil, nil, nil, nil, cfg, nil, dir))
+	require.Error(t, launchTUI(ctx, st, nil, nil, nil, nil, cfg, exec.ExternalSources{}, nil, dir))
 	timingMode = "off"
 	debugMode = false
 	newTeaProgram = func(model tea.Model, _ ...tea.ProgramOption) teaProgramRunner { return &fakeTeaRunner{model: model} }
-	require.NoError(t, launchTUI(ctx, st, nil, nil, nil, nil, cfg, nil, dir))
+	require.NoError(
+		t,
+		launchTUI(ctx, st, nil, nil, nil, nil, cfg, exec.ExternalSources{}, nil, dir),
+	)
 	debugMode = true
 	timingMode = "flat"
-	require.NoError(t, launchTUI(ctx, st, nil, nil, nil, nil, cfg, nil, dir))
+	require.NoError(
+		t,
+		launchTUI(ctx, st, nil, nil, nil, nil, cfg, exec.ExternalSources{}, nil, dir),
+	)
 	debugMode = false
 	newTeaProgram = func(model tea.Model, _ ...tea.ProgramOption) teaProgramRunner {
 		return &fakeTeaRunner{model: model, err: tea.ErrProgramKilled}
 	}
-	require.NoError(t, launchTUI(ctx, st, nil, nil, nil, nil, cfg, nil, dir))
+	require.NoError(
+		t,
+		launchTUI(ctx, st, nil, nil, nil, nil, cfg, exec.ExternalSources{}, nil, dir),
+	)
 	newTeaProgram = func(model tea.Model, _ ...tea.ProgramOption) teaProgramRunner {
 		return &fakeTeaRunner{model: model, err: errors.New("terminal")}
 	}
-	require.ErrorContains(t, launchTUI(ctx, st, nil, nil, nil, nil, cfg, nil, dir), "tui: terminal")
+	require.ErrorContains(
+		t,
+		launchTUI(ctx, st, nil, nil, nil, nil, cfg, exec.ExternalSources{}, nil, dir),
+		"tui: terminal",
+	)
 }
 
 func TestDebugLogAndConfigDirHelpers(t *testing.T) {
@@ -386,7 +399,21 @@ func TestLaunchTUISavesPaneSizesChangedJustBeforeQuitting(t *testing.T) {
 		return &fakeTeaRunner{model: model}
 	}
 	cfg := config.Default(dir)
-	require.NoError(t, launchTUI(context.Background(), st, nil, nil, nil, nil, cfg, nil, dir))
+	require.NoError(
+		t,
+		launchTUI(
+			context.Background(),
+			st,
+			nil,
+			nil,
+			nil,
+			nil,
+			cfg,
+			exec.ExternalSources{},
+			nil,
+			dir,
+		),
+	)
 	saved, err := config.Load(dir)
 	require.NoError(t, err)
 	require.Equal(t, config.PaneSizes{SidebarWidth: 28}, saved.UI.PaneSizes())

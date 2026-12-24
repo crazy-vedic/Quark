@@ -216,7 +216,8 @@ func runWithArgs(args []string) error {
 	root.AddCommand(newUpdateCmd())
 	root.AddCommand(cli.NewCompletionCmd(root))
 
-	root.AddCommand(&cobra.Command{
+	var external exec.ExternalSources
+	tuiCmd := &cobra.Command{
 		Use:   "tui",
 		Short: "Launch the interactive TUI",
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -225,9 +226,12 @@ func runWithArgs(args []string) error {
 				return err
 			}
 			return launchTUI(ctx, rt.st, rt.executor, rt.transport, rt.searcher,
-				rt.importer, rt.cfg, debugLog, configDir)
+				rt.importer, rt.cfg, external, debugLog, configDir)
 		},
-	})
+	}
+	cli.AddExternalSourceFlags(tuiCmd, &external)
+	cli.AddExternalSourceFlags(root, &external)
+	root.AddCommand(tuiCmd)
 
 	// Default: launch TUI when no subcommand is given.
 	// cobra.NoArgs ensures unknown positional arguments produce an error
@@ -246,6 +250,7 @@ func runWithArgs(args []string) error {
 			rt.searcher,
 			rt.importer,
 			rt.cfg,
+			external,
 			debugLog,
 			configDir,
 		)
@@ -369,9 +374,14 @@ func launchTUI(
 	searcher *search.Searcher,
 	importer *curl.Importer,
 	cfg config.Config,
+	external exec.ExternalSources,
 	debugLog *os.File,
 	configDir string,
 ) error {
+	// Report a wrong --env-file now, not when the first request is sent.
+	if err := external.Load(&exec.Variables{}); err != nil {
+		return err
+	}
 	if _, err := theme.Resolve(configDir, cfg.UI.Theme, lipgloss.HasDarkBackground()); err != nil {
 		return err
 	}
@@ -402,6 +412,7 @@ func launchTUI(
 		PostmanImporter:    tuiPostmanImporter{st: st},
 		OpenAPIImporter:    openapiimport.New(st),
 		EnvReader:          st,
+		External:           external,
 		EnvWriter:          st,
 		ActiveEnvStore:     st,
 		Scheduler:          st,

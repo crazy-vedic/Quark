@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -261,6 +263,8 @@ type Model struct {
 	postmanImporter PostmanImporter
 	openAPIImporter OpenAPIImporter
 	envReader       EnvironmentHierarchyReader // narrow interface; *store.Store satisfies this
+	external        exec.ExternalSources       // .env files and shell variables
+	externalNames   []string                   // names in the .env files at startup, for completion
 	envWriter       store.EnvironmentWriter    // narrow interface; *store.Store satisfies this
 	activeEnvStore  store.ActiveEnvironmentStore
 	scheduler       store.ScheduledRunStore
@@ -428,6 +432,9 @@ type Deps struct {
 	ColWriter       store.CollectionWriter // for add/rename/delete collections
 	ExecutionReader store.ExecutionReader
 	EnvReader       EnvironmentHierarchyReader
+	// External names the .env files and shell variables that requests can use.
+	// They are read again for each send.
+	External        exec.ExternalSources
 	EnvWriter       store.EnvironmentWriter
 	ActiveEnvStore  store.ActiveEnvironmentStore
 	Scheduler       store.ScheduledRunStore
@@ -599,6 +606,8 @@ func New(deps Deps) Model {
 		forceDim:           deps.ForceDim,
 		resolver:           resolverOrDefault(deps.Resolver, deps.Config),
 		envReader:          deps.EnvReader,
+		external:           deps.External,
+		externalNames:      envFileNames(deps.External),
 		envNameCache:       &envNameCache{},
 		envWriter:          deps.EnvWriter,
 		activeEnvStore:     deps.ActiveEnvStore,
@@ -1144,6 +1153,7 @@ func executeDueScheduledRunsCmd(
 	reader store.RequestReader,
 	executor RequestExecutor,
 	envReader EnvironmentHierarchyReader,
+	external exec.ExternalSources,
 	now func() time.Time,
 	skip map[string]bool,
 ) tea.Cmd {
@@ -1153,6 +1163,7 @@ func executeDueScheduledRunsCmd(
 		reader:    reader,
 		executor:  executor,
 		envReader: envReader,
+		external:  external,
 	}
 	skip = cloneRunIDSet(skip)
 	return func() tea.Msg {
@@ -1183,6 +1194,7 @@ type scheduledRunner struct {
 	reader    store.RequestReader
 	executor  RequestExecutor
 	envReader EnvironmentHierarchyReader
+	external  exec.ExternalSources
 }
 
 func (m Model) scheduledRunner() scheduledRunner {
@@ -1192,6 +1204,7 @@ func (m Model) scheduledRunner() scheduledRunner {
 		reader:    m.reader,
 		executor:  m.executor,
 		envReader: m.envReader,
+		external:  m.external,
 	}
 }
 
@@ -1269,6 +1282,7 @@ func (r scheduledRunner) send(
 	execReq, err := interpolateScheduledRequest(
 		ctx,
 		r.envReader,
+		r.external,
 		req,
 	)
 	if err != nil {
@@ -1276,7 +1290,8 @@ func (r scheduledRunner) send(
 	}
 	result, err := r.executor.Execute(ctx, execReq)
 	if err != nil {
-		return nil, nil, err
+		// The run is saved with this error.
+		return nil, nil, exec.MaskExternalError(execReq, err)
 	}
 	if result != nil && result.StatusCode >= http.StatusInternalServerError {
 		return nil, nil, errors.Join(fmt.Errorf("HTTP %d", result.StatusCode), result.Cleanup())
@@ -1287,6 +1302,7 @@ func (r scheduledRunner) send(
 func interpolateScheduledRequest(
 	ctx context.Context,
 	envReader EnvironmentHierarchyReader,
+	external exec.ExternalSources,
 	req *domain.Request,
 ) (*domain.Request, error) {
 	if envReader == nil {
@@ -1296,11 +1312,11 @@ func interpolateScheduledRequest(
 	if err != nil {
 		return nil, fmt.Errorf("collection defaults: %w", err)
 	}
-	colEnv, globalEnv, err := exec.ResolveEnvVars(ctx, envReader, req.CollectionID)
+	vars, err := loadVariables(ctx, envReader, external, req.CollectionID)
 	if err != nil {
 		return nil, fmt.Errorf("resolve environments: %w", err)
 	}
-	return exec.InterpolateRequest(req, colEnv, globalEnv)
+	return exec.Interpolate(req, vars)
 }
 
 func markScheduledRunFailed(
@@ -1352,14 +1368,16 @@ func (m Model) startRequest(req *domain.Request) (Model, tea.Cmd) {
 		ctx,
 		m.executor,
 		m.envReader,
+		m.external,
 		req,
 		m.response.streamSeq,
 	)
 }
 
 // startRawRequest dispatches a request without mutating or interpolating the
-// editable request template shown in the request pane.
-func (m Model) startRawRequest(req *domain.Request) (Model, tea.Cmd) {
+// editable request template shown in the request pane. externalVars names the
+// variables that history kept as {{NAME}} because their values are not stored.
+func (m Model) startRawRequest(req *domain.Request, externalVars []string) (Model, tea.Cmd) {
 	// A replayed history snapshot has no flag of its own: the saved request
 	// decides whether sending is allowed.
 	if err := m.activeRequest.CheckEnabled(); err != nil {
@@ -1379,7 +1397,40 @@ func (m Model) startRawRequest(req *domain.Request) (Model, tea.Cmd) {
 	if req != nil {
 		m = m.clearRequestValidationErr(req.ID)
 	}
-	return m, dispatchCmd(ctx, m.executor, req, m.response.streamSeq)
+	return m, m.replayCmd(ctx, req, externalVars)
+}
+
+// replayCmd sends a recorded request after filling in its external variables.
+func (m Model) replayCmd(
+	ctx context.Context,
+	req *domain.Request,
+	externalVars []string,
+) tea.Cmd {
+	executor, envReader, external := m.executor, m.envReader, m.external
+	seq := m.response.streamSeq
+	if len(externalVars) == 0 {
+		return dispatchCmd(ctx, executor, req, seq)
+	}
+	return func() tea.Msg {
+		vars, err := loadVariables(ctx, envReader, external, req.CollectionID)
+		if err != nil {
+			return httpErrMsg{requestID: req.ID, err: err}
+		}
+		filled, err := exec.RestoreExternal(req, externalVars, vars)
+		if err != nil {
+			return httpErrMsg{requestID: req.ID, err: err}
+		}
+		return dispatchRequest(ctx, executor, filled, seq)
+	}
+}
+
+// envFileNames lists the variables in the .env files. Shell variables are left
+// out: most of them are not meant for requests.
+func envFileNames(sources exec.ExternalSources) []string {
+	var vars exec.Variables
+	// A file that cannot be read is reported when a request needs it.
+	_ = exec.ExternalSources{Files: sources.Files}.Load(&vars)
+	return slices.Collect(maps.Keys(vars.Files))
 }
 
 // dispatchSearch cancels any stale search goroutine, then dispatches a new one.
