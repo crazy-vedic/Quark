@@ -101,7 +101,7 @@ Interactive TTY may prompt when flag not set and duplicate detected.
 
 Maps Postman collection items to Quark requests:
 
-- Methods, URLs, headers, bodies
+- Methods, URLs, headers, bodies. A header disabled in Postman goes to `Params.disabled_headers`; `--include-disabled` makes it active, with a warning
 - Auth types (with warnings for unsupported modes). Bearer, Basic and header API keys become headers; `digest` becomes request auth (`AuthType: digest`, username/password only — realm/nonce come from the server)
 - Folder structure → flat request list with names
 
@@ -182,9 +182,16 @@ quark import-insomnia <file> [--collection-name <name>] [--on-duplicate replace|
 
 **Untrusted input:** a file may hold 64 MiB and expand to 5 million values, which stops YAML alias bombs. Folders may nest 64 deep. A missing parent, a repeated ID or a loop of folders is an error, and nothing is saved.
 
-## OpenAPI and Swagger Import (`internal/openapi/`)
+## OpenAPI and Swagger Import (`internal/openapi/`, `internal/openapiimport/`)
 
-`openapi.Convert(data)` accepts OpenAPI 3.x and Swagger 2.0. `swagger.go` rewrites a Swagger 2.0 document in memory to the OpenAPI 3 form, and the same converter then builds the requests. `definitions` and `parameters` stay in place, so local `$ref`s resolve. A `collectionFormat` other than `csv` is reported, since the values are joined with commas. See [cli-commands.md](cli-commands.md#import-openapi) for the mapping.
+`openapi.Convert` turns a document into folders and requests and does no I/O.
+`openapiimport.Service.Import` reads the file, resolves a name conflict
+(`duplicate`, `replace` or `skip`) and writes everything in one transaction. The
+`import-openapi` command and the TUI dialog (`internal/tui/openapi_import.go`)
+both call it and format its `Result`. The TUI always uses `duplicate`. See
+[cli-commands.md](cli-commands.md) for the mapping.
+
+`openapi.Convert(data)` accepts OpenAPI 3.x and Swagger 2.0. `swagger.go` rewrites a Swagger 2.0 document in memory to the OpenAPI 3 form, and the same converter then builds the requests. `definitions` and `parameters` stay in place, so local `$ref`s resolve. A `collectionFormat` other than `csv` is reported, since the values are joined with commas.
 
 ## Shared Patterns
 

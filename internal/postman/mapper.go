@@ -130,23 +130,23 @@ func mapRequest(
 	}
 
 	// Extract headers as JSON object
-	// A header switched off in Postman is not sent there. Quark has no
-	// per-header switch, so it is left out unless the caller asked for it, and
-	// either way a warning names it (never its value, which may be a secret).
+	// A header switched off in Postman stays switched off, unless the caller
+	// asked for it to be active. A warning then names it (never its value, which
+	// may be a secret), because it will be sent.
 	headersMap := make(map[string]string)
+	var params domain.RequestParams
 	var warnings []string
 	for _, h := range req.Header {
+		if h.Disabled && !includeDisabledHeaders && h.Key != "" {
+			params.DisabledHeaders = append(params.DisabledHeaders, domain.DisabledHeader{
+				Key: h.Key, Value: domain.EscapeFileRef(h.Value.String()),
+			})
+			continue
+		}
 		if h.Key == "" || h.Value == "" {
 			continue
 		}
 		if h.Disabled {
-			if !includeDisabledHeaders {
-				warnings = append(warnings, fmt.Sprintf(
-					"request %q: header %q is disabled in Postman and was not imported "+
-						"(use --include-disabled to import it as an active header)",
-					name, h.Key))
-				continue
-			}
 			warnings = append(warnings, fmt.Sprintf(
 				"request %q: header %q is disabled in Postman but was imported as an active "+
 					"header because --include-disabled was given",
@@ -222,6 +222,7 @@ func mapRequest(
 		Method:     strings.ToUpper(req.Method),
 		URL:        requestURL,
 		Headers:    headersJSON,
+		Params:     params.String(),
 		Body:       body,
 		AuthType:   authType,
 		AuthConfig: authConfig,

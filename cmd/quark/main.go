@@ -25,6 +25,7 @@ import (
 	"github.com/crazy-vedic/quark/internal/curl"
 	"github.com/crazy-vedic/quark/internal/exec"
 	"github.com/crazy-vedic/quark/internal/keybindings"
+	"github.com/crazy-vedic/quark/internal/openapiimport"
 	"github.com/crazy-vedic/quark/internal/postmanimport"
 	"github.com/crazy-vedic/quark/internal/search"
 	"github.com/crazy-vedic/quark/internal/store"
@@ -399,6 +400,7 @@ func launchTUI(
 		Searcher:           searcher,
 		Importer:           importer,
 		PostmanImporter:    tuiPostmanImporter{st: st},
+		OpenAPIImporter:    openapiimport.New(st),
 		EnvReader:          st,
 		EnvWriter:          st,
 		ActiveEnvStore:     st,
@@ -429,7 +431,12 @@ func launchTUI(
 	)
 	resize.Bind(p.Send)
 	motion.Bind(p.Send)
-	_, err = p.Run()
+	final, err := p.Run()
+	if m, ok := final.(tui.Model); ok {
+		if saveErr := m.FlushPaneSizes(); saveErr != nil {
+			fmt.Fprintf(os.Stderr, "quark: warning: save pane sizes: %v\n", saveErr)
+		}
+	}
 
 	if timingEnabled {
 		// Print the opt-in timing summary after the alternate screen is closed.

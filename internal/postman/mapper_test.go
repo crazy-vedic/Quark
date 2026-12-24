@@ -53,20 +53,19 @@ const disabledHeaderCollection = `{
 	}]
 }`
 
-// A header the user switched off in Postman ("disabled": true) is not imported
-// by default, and a warning names it without printing its value.
-func TestMapper_SkipsDisabledHeaders(t *testing.T) {
+// A header the user switched off in Postman ("disabled": true) stays switched
+// off. Nothing is lost, so there is nothing to warn about.
+func TestMapper_KeepsDisabledHeadersDisabled(t *testing.T) {
 	result, err := NewImporter().Parse(strings.NewReader(disabledHeaderCollection))
-	assert.NoError(t, err)
-	assert.Len(t, result.Requests, 1)
-	assert.Contains(t, result.Requests[0].Headers, "X-Active")
-	assert.NotContains(t, result.Requests[0].Headers, "X-Debug-Token")
-	assert.NotContains(t, result.Requests[0].Headers, "old-secret")
-
-	assert.Equal(t, []string{
-		`request "Headers": header "X-Debug-Token" is disabled in Postman and was not imported ` +
-			`(use --include-disabled to import it as an active header)`,
-	}, result.Warnings)
+	require.NoError(t, err)
+	require.Len(t, result.Requests, 1)
+	assert.JSONEq(t, `{"X-Active":"yes"}`, result.Requests[0].Headers)
+	params, err := domain.ParseRequestParams(result.Requests[0].Params)
+	require.NoError(t, err)
+	assert.Equal(t, []domain.DisabledHeader{
+		{Key: "X-Debug-Token", Value: "old-secret"}, {Key: "X-Off-And-Empty"},
+	}, params.DisabledHeaders)
+	assert.Empty(t, result.Warnings)
 }
 
 // WithDisabledHeaders imports them as active and warns that it did.
@@ -76,6 +75,7 @@ func TestMapper_WithDisabledHeadersImportsThemAndWarns(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Len(t, result.Requests, 1)
 	assert.Contains(t, result.Requests[0].Headers, `"X-Debug-Token":"old-secret"`)
+	assert.Equal(t, "{}", result.Requests[0].Params)
 
 	assert.Equal(t, []string{
 		`request "Headers": header "X-Debug-Token" is disabled in Postman but was imported as an ` +

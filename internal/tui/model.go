@@ -59,6 +59,7 @@ const (
 	overdueRunsMode
 	jumpMode
 	collectionSettingsMode
+	openAPIImportMode
 )
 
 // promptType identifies which collection prompt is active.
@@ -251,6 +252,7 @@ type Model struct {
 	searcher        RequestSearcher // narrow interface; *search.Searcher satisfies this
 	importer        CurlImporter    // narrow interface; *curl.Importer satisfies this
 	postmanImporter PostmanImporter
+	openAPIImporter OpenAPIImporter
 	envReader       EnvironmentHierarchyReader // narrow interface; *store.Store satisfies this
 	envWriter       store.EnvironmentWriter    // narrow interface; *store.Store satisfies this
 	activeEnvStore  store.ActiveEnvironmentStore
@@ -276,6 +278,9 @@ type Model struct {
 	mode          modeID
 	forceDim      DimMode // DimAuto = choose from size; otherwise force that tier
 	stickyDim     DimMode // last auto-selected tier (DimAuto = unset); hysteresis sticky
+
+	// panes holds the user's pane sizes and a border drag in progress.
+	panes paneResize
 
 	// configSaving is true while a config.toml write runs in a tea.Cmd.
 	configSaving bool
@@ -317,6 +322,7 @@ type Model struct {
 	search     searchState
 	curlImport curlImportState
 	postman    postmanState
+	openAPI    openAPIState
 	prompt     promptState
 	schedule   scheduleState
 	certs      clientCertEditor
@@ -410,6 +416,7 @@ type Deps struct {
 	Searcher        RequestSearcher // accepts *search.Searcher or any fake
 	Importer        CurlImporter    // accepts *curl.Importer or any fake
 	PostmanImporter PostmanImporter
+	OpenAPIImporter OpenAPIImporter
 	Config          config.Config
 	// ConfigWarnings are shown once in the status bar at startup, for
 	// config.toml keys Quark does not recognise.
@@ -536,6 +543,7 @@ func New(deps Deps) Model {
 	}
 
 	m := Model{
+		panes:           paneResize{sizes: deps.Config.UI.PaneSizes()},
 		lister:          deps.Lister,
 		collDefaults:    deps.CollectionDefaults,
 		reader:          deps.Reader,
@@ -546,6 +554,7 @@ func New(deps Deps) Model {
 		searcher:        deps.Searcher,
 		importer:        deps.Importer,
 		postmanImporter: deps.PostmanImporter,
+		openAPIImporter: deps.OpenAPIImporter,
 		cfg:             deps.Config,
 		goos:            goos,
 		ctx:             rootCtx,
@@ -570,6 +579,7 @@ func New(deps Deps) Model {
 			text:   scrollableText{cache: &scrollableTextCache{}},
 		},
 		postman: postmanState{path: postmanPath},
+		openAPI: newOpenAPIState(),
 		prompt:  promptState{input: promptInput},
 		curlImport: curlImportState{
 			name:  importName,
@@ -1498,8 +1508,14 @@ func (m Model) applyDimSticky() Model {
 	return m
 }
 
-// currentLayout returns pane geometry for the active dim mode and focus.
+// currentLayout returns pane geometry for the active dim mode and focus, with
+// the user's pane sizes applied.
 func (m Model) currentLayout() normalLayout {
+	return applyPaneSizes(m.defaultLayout(), m.panes.sizes)
+}
+
+// defaultLayout is currentLayout without the user's pane sizes.
+func (m Model) defaultLayout() normalLayout {
 	return layoutFor(m.width, m.height, m.effectiveDim(), m.focus)
 }
 

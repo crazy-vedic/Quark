@@ -17,7 +17,7 @@ type Request struct {
     Options                  RequestOptions // per-request timeout, redirects, proxy, TLS verify
     Body                     string
     BodyType                 string  // none, raw, json, form-urlencoded, graphql, multipart (domain/body_type.go); "" means raw
-    Params                   string  // JSON RequestParams: disabled query params and path values (see request_params.go)
+    Params                   string  // JSON RequestParams: disabled query params, disabled headers and path values (see request_params.go)
     SortOrder                int
     Disabled                 bool   // zero value = enabled; run, schedule and TUI-scheduled runs refuse disabled requests
     CreatedAt, UpdatedAt     time.Time

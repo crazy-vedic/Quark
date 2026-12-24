@@ -12,10 +12,12 @@ or run `quark keybindings list` to see yours.
 - [Updates](#updates)
 - [Configuration](#configuration)
 - [Feature Notes](#feature-notes)
+- [Resize Panes](#resize-panes)
 - [Sending Requests From the CLI](#sending-requests-from-the-cli)
 - [Request history](#request-history)
 - [Edit a body in your own editor](#edit-a-body-in-your-own-editor)
 - [Cookies](#cookies)
+- [Headers](#headers)
 - [Query parameters](#query-parameters)
 - [Path parameters](#path-parameters)
 - [Request body types](#request-body-types)
@@ -113,7 +115,7 @@ Quark rejects invalid values (for example a negative `http.timeout` or a zero `u
 
 JSON formatting preserves the existing indent style (2-space, 4-space, tabs) and is applied when you save a request body that parses as valid JSON. Invalid JSON or non-JSON text is left unchanged.
 
-When Quark itself saves `config.toml` (theme, keybindings, client certificates,
+When Quark itself saves `config.toml` (theme, pane sizes, keybindings, client certificates,
 last opened request), it rewrites only the keys it changes; your comments,
 blank lines and key order are kept.
 
@@ -124,7 +126,7 @@ blank lines and key order are kept.
 - **Request auth** — Bearer, Basic, API key (header or query), and Digest (RFC 7616: MD5 and SHA-256, `qop=auth`; Quark answers the server's 401 challenge with one retry)
 - **OAuth 2.0** — Client credentials, and authorization code with PKCE (browser sign-in on a loopback redirect). Access tokens are cached in memory and refreshed when a refresh token is available; they are not saved to disk
 - **Scratch requests** — A request outside any collection. Select the Scratch section at the bottom of the sidebar (or run "New request outside any collection" from the command palette) and press `a` to add one. A scratch request sends with the Global environment only. Press `v` on a request to move it into a collection by name, or leave the name blank to take it out of one. `quark run` cannot address scratch requests, because they have no collection path
-- **Import** — cURL and Postman Collection v2.1 from the CLI or TUI; Bruno, Insomnia and OpenAPI from the CLI
+- **Import** — cURL, Postman Collection v2.1, OpenAPI 3.x and Swagger 2.0 from the CLI or TUI; Bruno and Insomnia from the CLI
 - **WebSocket** — `ws://` and `wss://` requests open a session in the TUI: message log, send a text message, close. Headers and client certificates apply to the handshake
 - **Response preview** — Syntax-highlighted JSON, streaming for large bodies and `text/event-stream` (Server-Sent Events) shown event by event; press `|` in the response viewer to filter a JSON body with a jq expression (e.g. `.items[].id`) and see the result as you type
 - **Execution history** — Runs of saved requests are recorded; history stores the first 1 MiB of each response body and marks larger bodies as truncated. In the response pane, `m` marks two runs (A, then B) and `D` compares their status, headers and body
@@ -132,10 +134,34 @@ blank lines and key order are kept.
 - **Themes** — Terminal-aware dark and light palettes, local custom themes, live preview and reload
 - **Fuzzy search** — `/` to search across everything
 - **Jump mode** — `g` labels the panes, URL, body, response tabs and sidebar rows; type a label to focus it, `esc` cancels. The key is `jump_mode` in `[keybindings]`
+- **Pane sizes** — `<` / `>` change the focused pane's width and `-` / `+` its height; `=` restores the default sizes. You can also drag a border between two panes with the mouse. See [Resize panes](#resize-panes)
 - **Auto-backup** — Last 10 backups in `~/.quark/backup/`
 - **History limit** — Last 50 runs per request kept; tune with `[history] keep_last` in `config.toml` (`0` keeps all)
 - **Signal-aware** — SIGINT cancels in-flight, restores terminal
 - **Scheduling** — Persist due times with `quark schedule add` (list with `quark schedule list`, drop a pending run with `quark schedule cancel <run-id>`); Quark is **not** a background daemon. Runs fire when you invoke `quark schedule run-due` (cron/systemd/CI) or while the TUI is open (in-app timer). Runs that became due while Quark was closed are not sent silently: on startup the TUI lists them and asks whether to run them all, skip them (mark cancelled), or decide later (keep them pending without running them this session; this is preselected)
+
+## Resize Panes
+
+| Key | Action in `[keybindings]` | Effect on the focused pane |
+| --- | --- | --- |
+| `>` / `<` | `pane_wider` / `pane_narrower` | Width, 2 columns at a time |
+| `+` / `-` | `pane_taller` / `pane_shorter` | Height, 1 row at a time |
+| `=` | `pane_reset` | All panes back to the default sizes |
+
+The command palette (`/`, then `>`) has the same actions. With the mouse, drag
+the border between two panes; an open editor stays open. If a pane already uses
+one of these keys in your config, your binding wins in that pane.
+
+- Side by side (wide terminal): the sidebar's width and the request/response
+  split can change. The sidebar is always full height.
+- Stacked (narrow terminal): only heights can change.
+- One pane at a time (tiny terminal): nothing can change.
+
+Sizes are saved in `config.toml` under `[ui]` when a drag ends or shortly after
+the last key press: `sidebar_width` in columns, `sidebar_share` (the sidebar's
+part of the height when stacked) and `request_share` (the request pane's part of
+the request and response height), both between 0 and 1. A terminal that is too
+small shows smaller panes but keeps your sizes for when it grows again.
 
 ## Sending Requests From the CLI
 
@@ -192,6 +218,14 @@ A request's cookies are its `Cookie` header, edited as name/value rows. Press `K
 Cookies that a response sets are listed above its raw headers in the Headers tab, with their domain, path, expiry and flags.
 
 Set `cookie_jar = true` in the `[http]` table to keep cookies from responses and send them on later requests in the same TUI session. The jar lives only in memory: quitting Quark discards it, and nothing is written to disk. Press `X` in the request pane to clear it. The jar is off by default, so requests behave as before unless you enable it. `quark run` is a single process per invocation, so the jar only applies to the requests of one invocation.
+
+## Headers
+
+Press `h` in the request pane to edit the request's headers as name/value rows. Press `t` on a row to switch it off: it stays in the list, dimmed and marked `[ ]`, and is saved with the request, but it is not sent and is left out of Copy as curl. Each value of a repeated header has its own row, so one value can be switched off alone. Press `Enter` to save or `Esc` to discard the changes.
+
+A switched-off header counts as not set. If the collection has a default for the same header, the default is sent; an inherited auth applies again when the request's own `Authorization` header is off.
+
+Switched-off headers are kept when you duplicate a request, export it to files (`disabled_headers` in the request's YAML; older Quark versions refuse such a file) and export it to Postman. The key is the `param_toggle` keybinding, shared with the query parameter editor. The cookie editor (`K`) shows and changes only the `Cookie` header that is sent.
 
 ## Query parameters
 
@@ -440,7 +474,7 @@ quark import-postman ./postman-export/ --on-duplicate merge
 
 **Headers switched off in Postman**
 
-Quark has no per-header on/off switch, so headers that are disabled in Postman are left out of the import and listed as warnings (header name only). Add `--include-disabled` to import them as active headers instead; the import still warns for each one.
+Headers that are disabled in Postman are imported switched off: they are saved with the request but not sent (see [Headers](#headers)). Add `--include-disabled` to import them as active headers instead; the import then warns for each one (header name only).
 ```bash
 quark import-postman ./MyCollection.postman_collection.json --include-disabled
 ```
@@ -556,6 +590,14 @@ OAuth2 and OpenID Connect security, cookie parameters, callbacks and non-JSON
 request bodies are not mapped; each one is printed as a warning. For Swagger 2.0,
 form parameters do become a form or multipart body. A file field has no file in
 the document, so add it in the body editor.
+
+In the TUI, press `O` in the sidebar, or run "Import OpenAPI document" from the
+command palette, and enter the path of the JSON or YAML file. A leading `~` is
+expanded to your home directory. Existing collection names are imported as
+numbered copies ("Shop 1"), and the new collection appears in the sidebar. The
+result lists every warning; scroll it with `j`/`k`, the arrow keys, `PgUp`/`PgDn`
+and `Home`/`End`, and close it with `Enter` or `Esc`. The key is
+`sidebar_import_openapi` in `[keybindings]`.
 
 ## Export a Collection
 

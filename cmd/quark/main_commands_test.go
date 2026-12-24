@@ -374,3 +374,20 @@ func TestDebugModeRunsPersistentPreRun(t *testing.T) {
 	require.NoError(t, runWithArgs([]string{"--debug", "--config", dir, "collection", "list"}))
 	require.True(t, opened)
 }
+
+// Quitting before the delayed save fires must not lose a new pane size.
+func TestLaunchTUISavesPaneSizesChangedJustBeforeQuitting(t *testing.T) {
+	_, st, dir := testRuntime(t)
+	old := newTeaProgram
+	t.Cleanup(func() { newTeaProgram = old })
+	newTeaProgram = func(model tea.Model, _ ...tea.ProgramOption) teaProgramRunner {
+		model, _ = model.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+		model, _ = model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'>'}})
+		return &fakeTeaRunner{model: model}
+	}
+	cfg := config.Default(dir)
+	require.NoError(t, launchTUI(context.Background(), st, nil, nil, nil, nil, cfg, nil, dir))
+	saved, err := config.Load(dir)
+	require.NoError(t, err)
+	require.Equal(t, config.PaneSizes{SidebarWidth: 28}, saved.UI.PaneSizes())
+}

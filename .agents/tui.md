@@ -12,6 +12,7 @@ The interactive terminal UI is built with bubbletea (Elm architecture: Model / U
 | `theme.go` | Model-owned semantic styles and widget styling |
 | `request_editors.go` | URL, method, headers, body editing |
 | `params_editor.go` | Query param editor (reuses the header pair editor; URL is the source of truth for enabled params) |
+| `header_toggle.go` | Switching request headers on and off; disabled ones live in `Params.disabled_headers`, not `Headers` |
 | `method_editor.go` | Typed HTTP method input (`edit_method`): validation, commit, cancel |
 | `path_editor.go` | Path param editor: one row per `:name` URL segment, values stored in `Params.path_values` |
 | `body_form_editor.go` | Body type cycling (`Y`) and the form-urlencoded field editor (reuses the header pair editor state) |
@@ -20,8 +21,10 @@ The interactive terminal UI is built with bubbletea (Elm architecture: Model / U
 | `list_viewport.go` | Scrollable list component |
 | `interfaces.go` | Narrow interfaces for executor, searcher, importer |
 | `test_api.go` | Test-only helpers exported for harness; behind the `quarktest` build tag so release builds omit it |
+| `openapi_import.go` | OpenAPI import dialog: path prompt, then a scrollable result with every warning |
 | `mouse.go` | Normal-mode mouse hit-testing and handlers |
 | `layout.go` | Shared pane geometry for view + mouse |
+| `pane_resize.go` | User pane sizes: clamping, size keys, border drag, saving |
 | `overflow_debug.go` | Visual overflow detection + `--debug` logging |
 
 ## Mouse Support
@@ -32,6 +35,7 @@ Enabled via `tea.WithMouseCellMotion()` in `launchTUI`. Mouse is active only in
 | Area | Mouse behavior |
 |---|---|
 | Sidebar | Click select/expand; wheel scroll |
+| Border between panes | Drag to resize; a click without moving focuses the pane |
 | Request pane | Method badge, URL, send, editors, body wheel |
 | Response pane | Tab bar clicks (Body/Headers/Raw); wheel cycles execution history; history popup row clicks when viewing older runs |
 
@@ -59,6 +63,8 @@ Scheduler                                   // scheduled runs
 Executor        RequestExecutor              // HTTP dispatch
 Searcher        RequestSearcher              // fuzzy search
 Importer        CurlImporter                 // cURL parse
+PostmanImporter PostmanImporter              // Postman import
+OpenAPIImporter OpenAPIImporter              // OpenAPI import
 Config          config.Config
 Resolver        *keybindings.Resolver
 Ctx             context.Context              // signal-aware
@@ -74,6 +80,8 @@ ConfigDir       string
 | Search | `s` | Esc | Fuzzy search across requests |
 | Help | `?` | `q` or Esc | Keybinding reference |
 | Import | import key | Esc | Paste cURL command |
+| Postman import | `I` (sidebar) | Esc | Path of a collection file or export directory |
+| OpenAPI import | `O` (sidebar) | Esc | Path of an OpenAPI document, then the import result |
 | Env | `e` | Esc | Manage environment variables |
 | Schedule | schedule key | Esc | View/manage scheduled runs |
 | Overdue runs | startup, when runs are overdue | Enter / Esc | Run, skip, or defer runs that were due before launch |
@@ -199,12 +207,21 @@ Layout notes: density tiers auto-select from terminal size (or `--dim`):
 - **tiny**: single focused pane (`1`/`2`/`3` switch); status shows `[tiny]`
 - **absurd** (&lt;24×8): “Terminal too small” screen
 
+User pane sizes (`Model.panes.sizes`, `[ui]` in config.toml) are applied in
+`currentLayout` by `applyPaneSizes`. It clamps to minimum sizes on every call and
+never stores the clamped value, so growing the terminal restores the preference.
+Always read geometry from `currentLayout`, not `layoutFor`. A border drag
+(`Model.panes.drag`) owns all mouse events until it ends: on release, a key, a
+terminal resize, a new press, motion without the button, or when a modal is
+open. config.toml is written when a drag ends or `paneSaveDelay` after the last
+size key; `FlushPaneSizes` covers quitting before that.
+
 `truncate` uses display columns (`lipgloss.Width`), not byte length. Force a tier
 with `quark --dim wide|narrow|tiny|absurd` (ignores size for mode selection).
 
 ## TUI vs CLI Gaps
 
-- Postman import: CLI only (`import-postman`)
+- Postman and OpenAPI import: `--on-duplicate` and `--collection-name` are CLI only; the TUI always imports a taken name as a numbered copy
 - Keybinding changes: CLI only (`keybindings set`)
 - `env active`: CLI persists active env used by both TUI and `quark run`
 - WebSocket sessions: TUI only. `quark run` rejects `ws://` and `wss://` URLs

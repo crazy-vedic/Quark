@@ -65,8 +65,9 @@ type exportURL struct {
 }
 
 type exportHeader struct {
-	Key   string `json:"key"`
-	Value string `json:"value"`
+	Key      string `json:"key"`
+	Value    string `json:"value"`
+	Disabled bool   `json:"disabled,omitempty"`
 }
 
 type exportBody struct {
@@ -177,6 +178,10 @@ func exportRequestOf(req *domain.Request) (*exportRequest, error) {
 	if err != nil {
 		return nil, fmt.Errorf("request %q: headers: %w", req.Name, err)
 	}
+	params, err := domain.ParseRequestParams(req.Params)
+	if err != nil {
+		return nil, fmt.Errorf("request %q: params: %w", req.Name, err)
+	}
 	out := &exportRequest{
 		Method: req.Method,
 		URL:    exportURL{Raw: req.URL},
@@ -190,6 +195,11 @@ func exportRequestOf(req *domain.Request) (*exportRequest, error) {
 		for _, v := range headers[name] {
 			out.Header = append(out.Header, exportHeader{Key: name, Value: exportValue(v)})
 		}
+	}
+	for _, h := range params.DisabledHeaders {
+		out.Header = append(out.Header, exportHeader{
+			Key: h.Key, Value: exportValue(h.Value), Disabled: true,
+		})
 	}
 	if req.Body != "" {
 		out.Body = &exportBody{Mode: "raw", Raw: exportValue(req.Body)}
@@ -220,7 +230,13 @@ func HasFileRef(req *domain.Request) bool {
 	if _, isFile, _ := domain.ParseFileRef(req.Body); isFile {
 		return true
 	}
-	// Unparsable headers are reported by ExportCollection.
+	// Unparsable headers and params are reported by ExportCollection.
+	params, _ := domain.ParseRequestParams(req.Params)
+	for _, h := range params.DisabledHeaders {
+		if _, isFile, _ := domain.ParseFileRef(h.Value); isFile {
+			return true
+		}
+	}
 	headers, _ := domain.ParseHeaders(req.Headers)
 	for _, values := range headers {
 		for _, v := range values {

@@ -97,6 +97,8 @@ type requestFile struct {
 	URL    string `yaml:"url"`
 	// Headers values are a string, or a list of strings for repeated headers.
 	Headers map[string]yaml.Node `yaml:"headers,omitempty"`
+	// DisabledHeaders are kept on the request but not sent. Same form as Headers.
+	DisabledHeaders map[string]yaml.Node `yaml:"disabled_headers,omitempty"`
 	// HeadersJSON holds stored headers that are not valid header JSON, so an
 	// export never loses them.
 	HeadersJSON text      `yaml:"headers_json,omitempty"`

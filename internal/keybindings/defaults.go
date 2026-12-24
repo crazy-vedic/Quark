@@ -22,6 +22,11 @@ func DefaultKeybindings() Keybindings {
 		PanePrev:      KeyShiftTab,
 		ImportCurl:    "i",
 		JumpMode:      "g",
+		PaneWider:     ">",
+		PaneNarrower:  "<",
+		PaneTaller:    "+",
+		PaneShorter:   "-",
+		PaneReset:     "=",
 
 		// Sidebar
 		SidebarDown:               "j",
@@ -33,6 +38,7 @@ func DefaultKeybindings() Keybindings {
 		SidebarRename:             "r",
 		SidebarAddRequest:         "a",
 		SidebarImportPostman:      "I",
+		SidebarImportOpenAPI:      "O",
 		SidebarCollectionSettings: "o",
 
 		// Request pane

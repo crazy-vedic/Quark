@@ -66,8 +66,8 @@ type Importer struct {
 type Option func(*Importer)
 
 // WithDisabledHeaders imports headers that are switched off in Postman as
-// active headers. Quark has no per-header switch, so by default they are left
-// out; either way the result carries a warning naming each one.
+// active headers, with a warning naming each one. By default they are imported
+// switched off.
 func WithDisabledHeaders() Option {
 	return func(im *Importer) { im.includeDisabledHeaders = true }
 }
@@ -126,21 +126,20 @@ func scoreRequestSecurity(req *domain.Request) SecurityLevel {
 		}
 	}
 
+	level := Safe
 	for key, val := range headers {
-		lowerKey := strings.ToLower(key)
-		lowerVal := strings.ToLower(val)
-		if domain.IsCredentialHeader(lowerKey) {
-			if lowerVal == "" || strings.Contains(lowerVal, "{{") {
-				// Variable placeholder or empty: Review (might be resolved at runtime)
-				return Review
-			}
-			// Actual credential value: Dangerous
-			return Dangerous
-		}
-		// Check for embedded tokens in values
-		if strings.Contains(lowerVal, "bearer ") && len(val) > 20 {
-			return Dangerous
-		}
+		level = max(level, scoreHeaderSecurity(key, val))
+	}
+	// A disabled header is not sent, but its value is stored all the same.
+	params, err := domain.ParseRequestParams(req.Params)
+	if err != nil {
+		return Review
+	}
+	for _, h := range params.DisabledHeaders {
+		level = max(level, scoreHeaderSecurity(h.Key, h.Value))
+	}
+	if level > Safe {
+		return level
 	}
 
 	// Check URL for credentials (e.g., https://user:pass@host.com)
@@ -154,6 +153,24 @@ func scoreRequestSecurity(req *domain.Request) SecurityLevel {
 		return Review
 	}
 
+	return Safe
+}
+
+// scoreHeaderSecurity checks one header for a credential.
+func scoreHeaderSecurity(key, val string) SecurityLevel {
+	lowerVal := strings.ToLower(val)
+	if domain.IsCredentialHeader(key) {
+		if lowerVal == "" || strings.Contains(lowerVal, "{{") {
+			// Variable placeholder or empty: Review (might be resolved at runtime)
+			return Review
+		}
+		// Actual credential value: Dangerous
+		return Dangerous
+	}
+	// Check for embedded tokens in values
+	if strings.Contains(lowerVal, "bearer ") && len(val) > 20 {
+		return Dangerous
+	}
 	return Safe
 }
 

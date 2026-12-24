@@ -1,24 +1,15 @@
 package cli
 
 import (
-	"context"
 	"fmt"
-	"os"
 
-	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 
-	"github.com/crazy-vedic/quark/internal/domain"
-	"github.com/crazy-vedic/quark/internal/importkit"
-	"github.com/crazy-vedic/quark/internal/openapi"
-	"github.com/crazy-vedic/quark/internal/store"
+	"github.com/crazy-vedic/quark/internal/openapiimport"
 )
 
 // ImportOpenAPIStore is what 'import-openapi' needs from the store.
-type ImportOpenAPIStore interface {
-	store.CollectionLister
-	BeginTransaction(ctx context.Context) (store.TransactionalWriter, error)
-}
+type ImportOpenAPIStore = openapiimport.Store
 
 // NewImportOpenAPICmd returns the 'quark import-openapi' command.
 func NewImportOpenAPICmd(st ImportOpenAPIStore) *cobra.Command {
@@ -33,27 +24,18 @@ func NewImportOpenAPICmd(st ImportOpenAPIStore) *cobra.Command {
 			"as warnings.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			action, err := parseOpenAPIDuplicate(onDuplicate)
-			if err != nil {
-				return err
+			action := openapiimport.Action(onDuplicate)
+			if !action.Valid() {
+				return fmt.Errorf(
+					"invalid --on-duplicate %q: must be duplicate, replace, or skip", onDuplicate,
+				)
 			}
-			data, err := readOpenAPIFile(args[0])
-			if err != nil {
-				return fmt.Errorf("import-openapi: %w", err)
-			}
-			res, err := openapi.Convert(data)
-			if err != nil {
-				return fmt.Errorf("import-openapi: %s: %w", args[0], err)
-			}
-			root := res.Collection
-			if collectionName != "" {
-				root.Name = collectionName
-			}
-			outcome, err := saveOpenAPICollection(cmd.Context(), st, root, action)
+			opts := openapiimport.Options{CollectionName: collectionName, OnDuplicate: action}
+			result, err := openapiimport.New(st).Import(cmd.Context(), args[0], opts)
 			if err != nil {
 				return fmt.Errorf("import-openapi: %w", err)
 			}
-			printOpenAPIResult(cmd, outcome, res.Warnings)
+			printOpenAPIResult(cmd, result)
 			return nil
 		},
 	}
@@ -69,181 +51,22 @@ func NewImportOpenAPICmd(st ImportOpenAPIStore) *cobra.Command {
 	return cmd
 }
 
-// readOpenAPIFile reads path, which may be a pipe such as <(curl ...).
-func readOpenAPIFile(path string) ([]byte, error) {
-	f, err := os.Open(path) //nolint:gosec // The user chose the file to import.
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return importkit.ReadLimited(f, importkit.MaxFileSize)
-}
-
-// openAPIDuplicate says what happens when a root collection has the same name.
-type openAPIDuplicate string
-
-const (
-	openAPIDuplicateCopy    openAPIDuplicate = "duplicate"
-	openAPIDuplicateReplace openAPIDuplicate = "replace"
-	openAPIDuplicateSkip    openAPIDuplicate = "skip"
-)
-
-func parseOpenAPIDuplicate(s string) (openAPIDuplicate, error) {
-	switch a := openAPIDuplicate(s); a {
-	case openAPIDuplicateCopy, openAPIDuplicateReplace, openAPIDuplicateSkip:
-		return a, nil
-	}
-	return "", fmt.Errorf("invalid --on-duplicate %q: must be duplicate, replace, or skip", s)
-}
-
-// openAPIOutcome summarises one import.
-type openAPIOutcome struct {
-	name     string
-	action   openAPIDuplicate // empty when no collection of that name existed
-	skipped  bool
-	requests int
-	folders  int
-}
-
-// saveOpenAPICollection writes root and its folders in one transaction.
-func saveOpenAPICollection(
-	ctx context.Context,
-	st ImportOpenAPIStore,
-	root *openapi.Collection,
-	action openAPIDuplicate,
-) (openAPIOutcome, error) {
-	out := openAPIOutcome{
-		name:     root.Name,
-		requests: root.CountRequests(),
-		folders:  countFolders(root),
-	}
-	// Read before the transaction opens: the store uses one SQLite connection.
-	all, err := st.ListCollections(ctx)
-	if err != nil {
-		return out, fmt.Errorf("list collections: %w", err)
-	}
-	var existingID string
-	used := map[string]bool{}
-	for _, col := range all {
-		if col.ParentID != "" {
-			continue
-		}
-		used[col.Name] = true
-		if col.Name == root.Name {
-			existingID = col.ID
-		}
-	}
-	if existingID != "" {
-		out.action = action
-		switch action {
-		case openAPIDuplicateSkip:
-			out.skipped = true
-			return out, nil
-		case openAPIDuplicateCopy:
-			out.name = uniqueOpenAPIName(root.Name, used)
-			root.Name = out.name
-		}
-	}
-
-	tx, err := st.BeginTransaction(ctx)
-	if err != nil {
-		return out, fmt.Errorf("begin transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if existingID != "" && action == openAPIDuplicateReplace {
-		if err := tx.DeleteCollection(ctx, existingID); err != nil {
-			return out, fmt.Errorf("delete existing collection: %w", err)
-		}
-	}
-	if err := saveOpenAPIFolder(ctx, tx, "", root); err != nil {
-		return out, err
-	}
-	if err := tx.Commit(); err != nil {
-		return out, fmt.Errorf("commit: %w", err)
-	}
-	return out, nil
-}
-
-func saveOpenAPIFolder(
-	ctx context.Context,
-	tx store.TransactionalWriter,
-	parentID string,
-	folder *openapi.Collection,
-) error {
-	col := &domain.Collection{
-		ID:          uuid.New().String(),
-		ParentID:    parentID,
-		Name:        folder.Name,
-		Description: folder.Description,
-	}
-	if err := tx.SaveCollection(ctx, col); err != nil {
-		return fmt.Errorf("save folder %q: %w", folder.Name, err)
-	}
-	for i, req := range folder.Requests {
-		saved := *req
-		saved.ID = uuid.New().String()
-		saved.CollectionID = col.ID
-		saved.SortOrder = i
-		if err := tx.SaveRequest(ctx, &saved); err != nil {
-			return fmt.Errorf("save request %q: %w", req.Name, err)
-		}
-	}
-	if folder.Vars != nil {
-		// SaveCollection creates the default environment; fill it in.
-		env, err := tx.CreateDefaultEnvironment(ctx, col.ID)
-		if err != nil {
-			return fmt.Errorf("default environment of %q: %w", folder.Name, err)
-		}
-		env.SetVars(folder.Vars)
-		if err := tx.SaveEnvironment(ctx, env); err != nil {
-			return fmt.Errorf("save environment of %q: %w", folder.Name, err)
-		}
-	}
-	for _, child := range folder.Children {
-		if err := saveOpenAPIFolder(ctx, tx, col.ID, child); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func countFolders(c *openapi.Collection) int {
-	n := len(c.Children)
-	for _, child := range c.Children {
-		n += countFolders(child)
-	}
-	return n
-}
-
-// uniqueOpenAPIName returns name, or "name N" with the smallest N not in used.
-func uniqueOpenAPIName(name string, used map[string]bool) string {
-	if !used[name] {
-		return name
-	}
-	for i := 1; ; i++ {
-		candidate := fmt.Sprintf("%s %d", name, i)
-		if !used[candidate] {
-			return candidate
-		}
-	}
-}
-
-func printOpenAPIResult(cmd *cobra.Command, out openAPIOutcome, warnings []string) {
+func printOpenAPIResult(cmd *cobra.Command, out openapiimport.Result) {
 	w := cmd.OutOrStdout()
-	if out.skipped {
-		fmt.Fprintf(w, "Skipped %q (%d requests)\n", out.name, out.requests)
+	if out.Skipped {
+		fmt.Fprintf(w, "Skipped %q (%d requests)\n", out.Name, out.Requests)
 	} else {
 		label := ""
-		switch out.action {
-		case openAPIDuplicateCopy:
+		switch out.Action {
+		case openapiimport.ActionDuplicate:
 			label = " (duplicated)"
-		case openAPIDuplicateReplace:
+		case openapiimport.ActionReplace:
 			label = " (replaced)"
 		}
 		fmt.Fprintf(w, "Imported %d requests (%d folders) into %q%s\n",
-			out.requests, out.folders, out.name, label)
+			out.Requests, out.Folders, out.Name, label)
 	}
-	for _, msg := range warnings {
+	for _, msg := range out.Warnings {
 		fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s\n", msg)
 	}
 }

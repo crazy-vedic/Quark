@@ -465,6 +465,15 @@ var routingCases = []routeCase{
 		deliver: deliver,
 		value:   tui.Model.OptionsProxyValue,
 	},
+	{
+		name: "openAPI.path",
+		open: func(t *testing.T) tui.Model {
+			m := newModelWithCurl().WithFocus(tui.SidebarPane)
+			return callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'O'}})
+		},
+		deliver: deliver,
+		value:   tui.Model.OpenAPIPathValue,
+	},
 }
 
 // untestedWidgets lists every text widget that has no routeCase, with the reason.

@@ -41,9 +41,15 @@ var helpActionLabels = map[string]string{
 	keybindings.ActionClientCerts:        "client certificates",
 	keybindings.ActionImportCurl:         "import curl",
 	keybindings.ActionImportPostman:      "import Postman collection",
+	keybindings.ActionImportOpenAPI:      "import OpenAPI document",
 	keybindings.ActionImportParse:        "parse curl",
 	"pane_next":                          "next pane",
 	"pane_prev":                          "prev pane",
+	keybindings.ActionPaneWider:          "widen pane",
+	keybindings.ActionPaneNarrower:       "narrow pane",
+	keybindings.ActionPaneTaller:         "taller pane",
+	keybindings.ActionPaneShorter:        "shorter pane",
+	keybindings.ActionPaneReset:          "reset pane sizes",
 	"sidebar_down":                       helpLabelMoveDown,
 	"sidebar_up":                         helpLabelMoveUp,
 	"sidebar_expand":                     "expand",
@@ -121,7 +127,7 @@ var helpActionLabels = map[string]string{
 	"header_save":                        "save headers",
 	"header_cancel":                      "cancel header edit",
 	"header_switch_field":                "switch field",
-	"param_toggle":                       "enable/disable query param",
+	"param_toggle":                       "enable/disable header or param",
 	"options_down":                       helpLabelMoveDown,
 	"options_up":                         helpLabelMoveUp,
 	"options_edit":                       "edit option row",
@@ -182,6 +188,8 @@ func (m Model) View() string {
 			out = m.viewClientCertModal()
 		case postmanImportMode:
 			out = m.viewPostmanImportModal()
+		case openAPIImportMode:
+			out = m.viewOpenAPIImportModal()
 		case collectionSettingsMode:
 			out = m.viewCollectionSettingsModal()
 		case wsMode:
@@ -422,17 +430,15 @@ func (m Model) viewHeadersPreview(w int) string {
 			msg.WriteString(m.renderHintKeys([]string{actionHeaderAdd}, false))
 			msg.WriteString(" to add.\n")
 			preview.WriteString(m.styles.mutedStyle.Render(msg.String()))
-		} else {
+		} else if m.pairs.cookies {
+			// The header list is rendered by viewHeaderList, once the space
+			// for it is known.
 			for i, p := range m.pairs.items {
 				cursor := "  "
 				if i == m.pairs.cursor {
 					cursor = "▸ "
 				}
-				separator := ": "
-				if m.pairs.cookies {
-					separator = "="
-				}
-				plain := truncate(cursor+p.Key+separator+p.Value, w-4)
+				plain := truncate(cursor+p.Key+"="+p.Value, w-4)
 				var line string
 				if i == m.pairs.cursor {
 					line = lipgloss.NewStyle().Bold(true).Render(plain)
@@ -1640,6 +1646,9 @@ func (m Model) viewStatusBar(statusOverride string) string {
 			hintItem{Label: actionRename, Actions: []string{"sidebar_rename"}},
 			hintItem{Label: deleteToken, Actions: []string{"sidebar_delete"}},
 		)
+	}
+	if m.mode == normalMode && m.width >= 120 && dim == DimWide {
+		items = append(items, m.paneSizeHints()...)
 	}
 	// Build plain text first, then style after any truncation. Truncating
 	// already-styled strings via stripANSI drops the m.styles.mutedColor color and falls
@@ -2991,6 +3000,8 @@ func (m Model) requestPaneListEditorOr(content string, maxRows, width int) strin
 		return m.viewAssertEditor(maxRows, width)
 	case m.editor.field == scriptField:
 		return m.viewScriptEditor(maxRows, width)
+	case m.headerListActive():
+		return m.viewHeaderList(maxRows, width)
 	}
 	return limitLines(content, width, maxRows)
 }

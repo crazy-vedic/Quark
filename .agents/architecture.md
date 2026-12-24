@@ -102,8 +102,9 @@ If `*Store` stops implementing any interface, **this file fails to compile**.
 | `store` | SQLite CRUD, migrations, backups, transactions | `domain` |
 | `exec` | HTTP dispatch, variable interpolation, auth, hooks, history | `domain` |
 | `tui` | Bubbletea Model/Update/View, editors, modes | `domain`, `exec`, `search`, `curl`, `keybindings`, `config`, `theme` |
-| `cli` | Thin cobra command handlers (no business logic) | `domain`, `store`, `exec`, `curl`, `postman`, `postmanimport`, `config` |
+| `cli` | Thin cobra command handlers (no business logic) | `domain`, `store`, `exec`, `curl`, `postman`, `postmanimport`, `openapiimport`, `config` |
 | `postmanimport` | Postman import orchestration (duplicates, merge, folders, variables, environments); returns a structured `Result` for the CLI and TUI to format | `domain`, `postman`, `store` |
+| `openapiimport` | OpenAPI import orchestration (read, name conflicts, transaction) on top of the `openapi` converter; returns a structured `Result` for the CLI and TUI to format | `domain`, `openapi`, `store` |
 | `curl` | Parse cURL commands → structured request | `domain` |
 | `postman` | Parse Postman Collection v2.1, map auth/env | `domain` |
 | `bruno` | Read a Bruno collection directory (`.bru` files) into a `fileformat.Collection` | `importkit`, `domain`, `fileformat` |
