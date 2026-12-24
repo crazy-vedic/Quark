@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -152,10 +153,11 @@ func TestE2E_SaveBody_FromViewerIgnoresFilter(t *testing.T) {
 	m = typeViewerFilter(t, m, ".items[0].id")
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 
-	// A short path: a long temp path would wrap the message at any word.
 	m, cmd := saveToE2E(t, m, "no-such-folder/f.json")
 	assert.Nil(t, cmd)
-	assertViewContains(t, m, "does not exist")
+	// The message holds the full path, so where it wraps depends on the machine.
+	unwrapped := strings.Join(strings.Fields(strings.ReplaceAll(m.View(), "│", " ")), " ")
+	assert.Contains(t, unwrapped, "does not exist")
 	assertViewContains(t, m, "jq filter is not applied")
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
 	require.Equal(t, tui.ViewerMode, m.Mode())
