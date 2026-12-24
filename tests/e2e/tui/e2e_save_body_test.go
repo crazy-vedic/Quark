@@ -152,15 +152,15 @@ func TestE2E_SaveBody_FromViewerIgnoresFilter(t *testing.T) {
 	m = typeViewerFilter(t, m, ".items[0].id")
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 
-	dir := t.TempDir()
-	m, cmd := saveToE2E(t, m, filepath.Join(dir, "missing", "f.json"))
+	// A short path: a long temp path would wrap the message at any word.
+	m, cmd := saveToE2E(t, m, "no-such-folder/f.json")
 	assert.Nil(t, cmd)
 	assertViewContains(t, m, "does not exist")
 	assertViewContains(t, m, "jq filter is not applied")
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
 	require.Equal(t, tui.ViewerMode, m.Mode())
 
-	path := filepath.Join(dir, "f.json")
+	path := filepath.Join(t.TempDir(), "f.json")
 	m, cmd = saveToE2E(t, m, path)
 	require.NotNil(t, cmd)
 	m = callUpdate(t, m, runCmd(t, cmd))
