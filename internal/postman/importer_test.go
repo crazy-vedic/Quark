@@ -296,3 +296,18 @@ func TestImporter_UnsupportedCollectionAuthWarns(t *testing.T) {
 	assert.Contains(t, strings.Join(result.Warnings, "\n"),
 		`collection auth type "oauth2" is not supported`)
 }
+
+// A disabled header is stored, so its credential counts as one.
+func TestImporter_SecurityScoreCountsDisabledHeaders(t *testing.T) {
+	for value, want := range map[string]postman.SecurityLevel{
+		"Bearer abc": postman.Dangerous, "{{token}}": postman.Review,
+	} {
+		result, err := postman.NewImporter().Parse(strings.NewReader(`{
+			"info": {"name": "S", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+			"item": [{"name": "R", "request": {"method": "GET", "url": "https://example.com",
+				"header": [{"key": "Authorization", "value": "` + value + `", "disabled": true}]}}]
+		}`))
+		require.NoError(t, err)
+		assert.Equal(t, want, result.Security, value)
+	}
+}

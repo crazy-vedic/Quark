@@ -300,11 +300,7 @@ func (m Model) viewOverdueRunsModal() string {
 		sb.WriteString("\n")
 	}
 	sb.WriteString("\n")
-	sb.WriteString(m.styles.mutedStyle.Render(m.renderHints([]hintItem{
-		{Label: "choose", Actions: []string{"search_select"}},
-		{Label: "navigate", Actions: []string{"search_up", "search_down"}},
-		{Label: "decide later", Actions: []string{"search_cancel"}},
-	})))
+	sb.WriteString(m.modalHints(m.twoThirdsModalWidth() - 4))
 
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).

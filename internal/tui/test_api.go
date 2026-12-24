@@ -978,3 +978,6 @@ func (m Model) WithScriptEdit(text string) Model {
 	m.editor.field = scriptField
 	return m
 }
+
+// OpenAPIPathValue returns the path typed into the OpenAPI import dialog.
+func (m Model) OpenAPIPathValue() string { return m.openAPI.path.Value() }

@@ -25,9 +25,19 @@ type QueryParam struct {
 type RequestParams struct {
 	// DisabledQuery holds query params switched off in the editor.
 	DisabledQuery []QueryParam `json:"disabled_query,omitempty"`
+	// DisabledHeaders holds headers switched off in the editor. They are not
+	// in Request.Headers, so nothing that sends or copies headers sees them.
+	DisabledHeaders []DisabledHeader `json:"disabled_headers,omitempty"`
 	// PathValues holds the value of each URL path placeholder, keyed by its
 	// name without the ':'. Values may use {{variables}}.
 	PathValues map[string]string `json:"path_values,omitempty"`
+}
+
+// DisabledHeader is one value of a header that is kept but not sent. A
+// repeated header has one entry per disabled value.
+type DisabledHeader struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
 }
 
 // ParseRequestParams decodes Request.Params. Blank input yields the zero value.

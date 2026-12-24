@@ -131,16 +131,10 @@ func (m Model) viewScriptEditor(maxRows, width int) string {
 	if m.editor.scripts.phase == scriptPhasePost {
 		title = "Post-response script"
 	}
-	header := m.styles.titleStyle.Render(title) + "  " +
-		m.styles.mutedStyle.Render(
-			"("+m.renderHintKeys([]string{"script_switch"}, false)+" switch, "+
-				m.renderHintKeys([]string{"script_save"}, false)+" save, "+
-				m.renderHintKeys([]string{"script_cancel"}, false)+" cancel)",
-		)
 	area := m.editor.scripts.area
 	area.SetWidth(max(20, width))
 	area.SetHeight(max(3, maxRows-2))
-	return header + "\n" + area.View()
+	return m.styles.titleStyle.Render(title) + "\n" + area.View()
 }
 
 // responseStatus sets the status line for one response: extraction outcomes,

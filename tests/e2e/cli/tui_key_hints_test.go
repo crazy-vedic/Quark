@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/crazy-vedic/quark/internal/domain"
+	"github.com/crazy-vedic/quark/internal/keybindings"
 )
 
 // ansiEscape matches the terminal control sequences the TUI writes around its
@@ -113,4 +115,50 @@ func TestCLI_TUIResetAllConfirmationUsesPlatformLabels(t *testing.T) {
 	assert.Contains(t, screen, "Reset all keybindings to defaults?")
 	assert.Contains(t, screen, "[Enter] confirm", "Enter is labelled for the platform")
 	assert.NotContains(t, screen, "⌘")
+}
+
+// Keys pressed in the TUI are counted in key-usage.json when it exits, unless
+// [ui] track_key_usage is off.
+func TestCLI_TUIKeyUsageIsSavedOnExitUnlessTurnedOff(t *testing.T) {
+	session := func(t *testing.T, configTOML string) (dir, screen string) {
+		t.Helper()
+		home, _ := setupHomeWithCollection(t)
+		dir = filepath.Join(home, ".quark")
+		if configTOML != "" {
+			require.NoError(t, os.WriteFile(
+				filepath.Join(dir, "config.toml"), []byte(configTOML), 0o600))
+		}
+		screen = runQuarkTUI(t, home,
+			tuiKey{input: "2", pause: 200 * time.Millisecond},
+			tuiKey{input: "u", pause: 200 * time.Millisecond},
+			tuiKey{input: "typed", pause: 200 * time.Millisecond},
+			tuiKey{input: "\x1b", pause: time.Second},
+			tuiKey{input: "q", pause: 0},
+		)
+		return dir, screen
+	}
+
+	t.Run("on by default", func(t *testing.T) {
+		dir, screen := session(t, "")
+		assert.Contains(t, screen, "[u] url")
+		usage, err := keybindings.LoadUsage(dir)
+		require.NoError(t, err)
+		assert.Equal(t, 1, usage["request"]["edit_url"])
+		assert.Equal(t, 1, usage["request"]["quit"])
+		raw, err := os.ReadFile(filepath.Join(dir, keybindings.UsageFile))
+		require.NoError(t, err)
+		assert.NotContains(t, string(raw), "typed")
+	})
+	t.Run("turned off", func(t *testing.T) {
+		dir, _ := session(t, "[ui]\ntrack_key_usage = false\n")
+		assert.NoFileExists(t, filepath.Join(dir, keybindings.UsageFile))
+	})
+	t.Run("unwritable file is reported", func(t *testing.T) {
+		home, _ := setupHomeWithCollection(t)
+		require.NoError(t, os.MkdirAll(
+			filepath.Join(home, ".quark", keybindings.UsageFile), 0o700))
+		screen := runQuarkTUI(t, home,
+			tuiKey{input: "2", pause: 200 * time.Millisecond}, tuiKey{input: "q", pause: 0})
+		assert.Contains(t, screen, "warning: read key usage")
+	})
 }

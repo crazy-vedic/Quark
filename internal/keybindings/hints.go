@@ -106,6 +106,10 @@ func formatKeyPart(goos, part string) string {
 		return "Esc"
 	case "tab":
 		return "Tab"
+	case "pgup":
+		return "PgUp"
+	case "pgdown":
+		return "PgDn"
 	}
 
 	if utf8.RuneCountInString(part) == 1 {

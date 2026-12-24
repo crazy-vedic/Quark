@@ -180,7 +180,12 @@ func (m Model) handleHeaderListClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	ll := m.requestPaneLineLayout(layout)
 
 	idx := msg.Y - ll.editorContentY
-	if idx < 0 || idx >= len(m.pairs.items) {
+	rows := ll.contentBottom + 1 - ll.editorContentY // contentBottom is the last row
+	if idx < 0 || idx >= rows {
+		return m, nil
+	}
+	idx += m.headerListStart(rows)
+	if idx >= len(m.pairs.items) {
 		return m, nil
 	}
 

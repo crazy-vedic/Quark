@@ -12,6 +12,7 @@ The interactive terminal UI is built with bubbletea (Elm architecture: Model / U
 | `theme.go` | Model-owned semantic styles and widget styling |
 | `request_editors.go` | URL, method, headers, body editing |
 | `params_editor.go` | Query param editor (reuses the header pair editor; URL is the source of truth for enabled params) |
+| `header_toggle.go` | Switching request headers on and off; disabled ones live in `Params.disabled_headers`, not `Headers` |
 | `method_editor.go` | Typed HTTP method input (`edit_method`): validation, commit, cancel |
 | `path_editor.go` | Path param editor: one row per `:name` URL segment, values stored in `Params.path_values` |
 | `body_form_editor.go` | Body type cycling (`Y`) and the form-urlencoded field editor (reuses the header pair editor state) |
@@ -20,8 +21,13 @@ The interactive terminal UI is built with bubbletea (Elm architecture: Model / U
 | `list_viewport.go` | Scrollable list component |
 | `interfaces.go` | Narrow interfaces for executor, searcher, importer |
 | `test_api.go` | Test-only helpers exported for harness; behind the `quarktest` build tag so release builds omit it |
+| `openapi_import.go` | OpenAPI import dialog: path prompt, then a scrollable result with every warning |
 | `mouse.go` | Normal-mode mouse hit-testing and handlers |
 | `layout.go` | Shared pane geometry for view + mouse |
+| `key_hints.go` | Contextual key hints: current context, ranking, fitting to a width |
+| `key_hint_sets.go` | The registered hints of every pane, modal and field editor |
+| `key_hint_usage.go` | Counts hinted actions, freezes the hint order, schedules saves |
+| `pane_resize.go` | User pane sizes: clamping, size keys, border drag, saving |
 | `overflow_debug.go` | Visual overflow detection + `--debug` logging |
 
 ## Mouse Support
@@ -32,6 +38,7 @@ Enabled via `tea.WithMouseCellMotion()` in `launchTUI`. Mouse is active only in
 | Area | Mouse behavior |
 |---|---|
 | Sidebar | Click select/expand; wheel scroll |
+| Border between panes | Drag to resize; a click without moving focuses the pane |
 | Request pane | Method badge, URL, send, editors, body wheel |
 | Response pane | Tab bar clicks (Body/Headers/Raw); wheel cycles execution history; history popup row clicks when viewing older runs |
 
@@ -59,6 +66,8 @@ Scheduler                                   // scheduled runs
 Executor        RequestExecutor              // HTTP dispatch
 Searcher        RequestSearcher              // fuzzy search
 Importer        CurlImporter                 // cURL parse
+PostmanImporter PostmanImporter              // Postman import
+OpenAPIImporter OpenAPIImporter              // OpenAPI import
 Config          config.Config
 Resolver        *keybindings.Resolver
 Ctx             context.Context              // signal-aware
@@ -74,6 +83,8 @@ ConfigDir       string
 | Search | `s` | Esc | Fuzzy search across requests |
 | Help | `?` | `q` or Esc | Keybinding reference |
 | Import | import key | Esc | Paste cURL command |
+| Postman import | `I` (sidebar) | Esc | Path of a collection file or export directory |
+| OpenAPI import | `O` (sidebar) | Esc | Path of an OpenAPI document, then the import result |
 | Env | `e` | Esc | Manage environment variables |
 | Schedule | schedule key | Esc | View/manage scheduled runs |
 | Overdue runs | startup, when runs are overdue | Enter / Esc | Run, skip, or defer runs that were due before launch |
@@ -98,11 +109,52 @@ Exact keys are configurable — see keybindings section.
 | `entries.go` | Grouped listing for help/CLI |
 | `resolver.go` | Resolve key press → action |
 | `modes.go` | `Mode` / `Pane` constants passed to `Resolver.Resolve` (`ModeNormal`, `ModeSearch`, ..., `PaneSidebar`, ...) |
-| `hints.go` | Footer hint strings |
+| `hints.go` | Key labels for hints (aliases, platform names) |
+| `usage.go` | Load and save the key usage counts (`key-usage.json`) |
 
 User overrides stored in `config.toml` `[keybindings]` section. Managed via `quark keybindings` CLI commands (not in-TUI).
 
 `keybindings.NewResolver(cfg.Keybindings)` passed to TUI at launch.
+
+## Key Hints
+
+The status bar, the pane hint lines and the modal footers share one component.
+A **hint context** names what has the keyboard: a pane (`request`), a modal
+(`env`) or a field editor (`headers`), plus an optional sub-state (`env.edit`).
+`Model.hintContext()` returns it.
+
+Ranking: `Required` hints first (save, cancel, close, and `?` in normal mode),
+then the actions used most in that context, then `Rank` and listed order. Hints
+that do not fit are left out whole. Required ones lose their brackets, then use
+short key names (`↵`, `^S`), before anything is cut.
+
+To add hints:
+
+- **New action in an existing context:** add one line to its set in `hintSets`
+  (`key_hint_sets.go`). Global normal-mode keys go in the `ctxGlobal` set.
+- **New modal:** add one line to `modeHintContexts`, add its set to `hintSets`,
+  and draw `m.modalHints(innerWidth)` in its view, or `m.modalHintRow` if the
+  view budgets one row for hints.
+- **New field editor:** add one line to `fieldHintContexts` and its set. The
+  request pane draws the hints, so the editor draws none itself.
+- **A state with other keys** (for example a row being edited): name it in
+  `hintSubState` and add a `"<context>.<state>"` set.
+
+`hintItem` fields: `Actions` are keybinding names, so remapped keys are shown.
+Use `Keys` for fixed keys, and `When` to hide an action that would do nothing.
+`TestHintSets_AreComplete` reads the `modeID` and `requestField` constants from
+`model.go`, so it fails for any modal or editor without hints, and for an unknown
+action name.
+
+A key press counts when it matches an available hint of the current context.
+Only the context and action names are kept, never the key or typed text. The
+order is refreshed when a pane, modal or editor is entered and stays frozen
+until then. The counts are read once in `tui.New`, saved at most once a minute
+in a `tea.Cmd`, and saved again by `Model.SaveKeyUsage` at exit. Rendering does
+no disk IO. `[ui] track_key_usage = false` turns counting off.
+
+The request pane shows the open editor's keys. When it is too short for that
+(`requestHintMinRows`), the status bar shows them instead.
 
 ## Response Rendering
 
@@ -219,12 +271,21 @@ Layout notes: density tiers auto-select from terminal size (or `--dim`):
 - **tiny**: single focused pane (`1`/`2`/`3` switch); status shows `[tiny]`
 - **absurd** (&lt;24×8): “Terminal too small” screen
 
+User pane sizes (`Model.panes.sizes`, `[ui]` in config.toml) are applied in
+`currentLayout` by `applyPaneSizes`. It clamps to minimum sizes on every call and
+never stores the clamped value, so growing the terminal restores the preference.
+Always read geometry from `currentLayout`, not `layoutFor`. A border drag
+(`Model.panes.drag`) owns all mouse events until it ends: on release, a key, a
+terminal resize, a new press, motion without the button, or when a modal is
+open. config.toml is written when a drag ends or `paneSaveDelay` after the last
+size key; `FlushPaneSizes` covers quitting before that.
+
 `truncate` uses display columns (`lipgloss.Width`), not byte length. Force a tier
 with `quark --dim wide|narrow|tiny|absurd` (ignores size for mode selection).
 
 ## TUI vs CLI Gaps
 
-- Postman import: CLI only (`import-postman`)
+- Postman and OpenAPI import: `--on-duplicate` and `--collection-name` are CLI only; the TUI always imports a taken name as a numbered copy
 - Keybinding changes: CLI only (`keybindings set`)
 - `env active`: CLI persists active env used by both TUI and `quark run`
 - WebSocket sessions: TUI only. `quark run` rejects `ws://` and `wss://` URLs

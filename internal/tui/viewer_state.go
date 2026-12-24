@@ -35,6 +35,7 @@ type viewerState struct {
 	// foldCursor shows the line that the fold key acts on.
 	folds      *jsonFolds
 	foldsBuilt bool
+	mayFold    bool // a cheap guess for the hints, until foldsBuilt
 	foldCursor bool
 	// afterLoad runs once the full body has replaced a truncated one.
 	afterLoad func(Model) Model
@@ -50,6 +51,7 @@ func (v viewerState) open(content, copyText string) viewerState {
 	v.dropFolds()
 	v.text = scrollableText{cache: &scrollableTextCache{}}
 	v.text.SetContent(content)
+	v.mayFold = looksFoldable(content, false)
 	// A filter left from an earlier viewer would otherwise run on that body.
 	v.resetFilter()
 	v.notice = ""
@@ -165,6 +167,7 @@ func (v *viewerState) setFoldableBody(content, copyText string, folds *jsonFolds
 		v.useFolds()
 	} else {
 		v.text.SetContent(content)
+		v.mayFold = looksFoldable(content, v.filter.active)
 	}
 	v.text.offset = 0
 	if strings.TrimSpace(v.find.Value()) != "" {

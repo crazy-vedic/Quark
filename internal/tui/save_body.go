@@ -265,19 +265,9 @@ func (m Model) viewSaveBodyModal() string {
 		}
 		sb.WriteString(line(m.styles.mutedStyle, note))
 	}
-	if m.saving.overwrite != "" {
-		key := keybindings.FormatKey(m.goos, m.textKeys().ViewerSave[0])
-		sb.WriteString(line(m.styles.mutedStyle, "["+key+"] overwrite  "+m.renderHints([]hintItem{
-			{Label: "change path", Actions: []string{keybindings.ActionImportCancel}},
-		})))
-	} else {
-		sb.WriteString(line(m.styles.mutedStyle, m.renderHints([]hintItem{
-			{Label: "save", Actions: []string{keybindings.ActionImportConfirm}},
-			{Label: helpLabelCancel, Actions: []string{keybindings.ActionImportCancel}},
-		})))
-	}
+	sb.WriteString(m.modalHints(inner))
 
-	content := clipToRows(strings.TrimSuffix(sb.String(), "\n"), inner, max(1, m.height-2))
+	content := clipToRows(sb.String(), inner, max(1, m.height-2))
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(m.styles.accent).

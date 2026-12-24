@@ -11,9 +11,9 @@ import (
 type headerPair struct {
 	Key   string
 	Value string
-	// Disabled and raw are used by the query param editor only: a disabled
-	// param stays in the list but not in the URL, and raw is its encoded
-	// segment from the URL (see domain.QueryParam.Raw).
+	// Disabled is used by the header and query param editors: a disabled pair
+	// stays in the list but is not sent. raw is a query param's encoded segment
+	// from the URL (see domain.QueryParam.Raw).
 	Disabled bool
 	raw      string
 }
@@ -70,6 +70,14 @@ func (e pairEditor) deleteSelected() pairEditor {
 	e.items = append(e.items[:e.cursor], e.items[e.cursor+1:]...)
 	if e.cursor >= len(e.items) && e.cursor > 0 {
 		e.cursor--
+	}
+	return e
+}
+
+// toggleSelected switches the pair under the cursor on or off.
+func (e pairEditor) toggleSelected() pairEditor {
+	if e.cursor < len(e.items) {
+		e.items[e.cursor].Disabled = !e.items[e.cursor].Disabled
 	}
 	return e
 }

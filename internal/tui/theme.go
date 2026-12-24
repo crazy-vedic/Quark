@@ -72,7 +72,7 @@ func (m *Model) styleInputs() {
 	inputs := []*textinput.Model{
 		&m.editor.url, &m.editor.methodInput, &m.search.input, &m.viewer.find,
 		&m.viewer.filter.input, &m.curlImport.name,
-		&m.postman.path,
+		&m.postman.path, &m.openAPI.path,
 		&m.prompt.input, &m.saving.input, &m.schedule.input, &m.certs.host, &m.certs.file,
 		&m.certs.kind, &m.certs.keyFile, &m.certs.caFile,
 		&m.certs.password, &m.pairs.key, &m.pairs.value,

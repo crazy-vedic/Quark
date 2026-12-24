@@ -59,6 +59,7 @@ const (
 	overdueRunsMode
 	jumpMode
 	collectionSettingsMode
+	openAPIImportMode
 	saveBodyMode
 )
 
@@ -252,6 +253,7 @@ type Model struct {
 	searcher        RequestSearcher // narrow interface; *search.Searcher satisfies this
 	importer        CurlImporter    // narrow interface; *curl.Importer satisfies this
 	postmanImporter PostmanImporter
+	openAPIImporter OpenAPIImporter
 	envReader       EnvironmentHierarchyReader // narrow interface; *store.Store satisfies this
 	envWriter       store.EnvironmentWriter    // narrow interface; *store.Store satisfies this
 	activeEnvStore  store.ActiveEnvironmentStore
@@ -277,6 +279,9 @@ type Model struct {
 	mode          modeID
 	forceDim      DimMode // DimAuto = choose from size; otherwise force that tier
 	stickyDim     DimMode // last auto-selected tier (DimAuto = unset); hysteresis sticky
+
+	// panes holds the user's pane sizes and a border drag in progress.
+	panes paneResize
 
 	// configSaving is true while a config.toml write runs in a tea.Cmd.
 	configSaving bool
@@ -319,6 +324,7 @@ type Model struct {
 	search     searchState
 	curlImport curlImportState
 	postman    postmanState
+	openAPI    openAPIState
 	prompt     promptState
 	schedule   scheduleState
 	certs      clientCertEditor
@@ -348,6 +354,10 @@ type Model struct {
 	// View, can fill it: fields written through a value receiver are lost.
 	envNameCache *envNameCache
 	envEditor    envEditor // env editor modal state
+
+	// hints counts the hinted actions the user runs and ranks the key hints.
+	// Nil when [ui] track_key_usage is off.
+	hints *hintTracker
 
 	// resolver maps keys to actions. Immutable after construction; replaced on rebinding.
 	resolver *keybindings.Resolver
@@ -413,6 +423,7 @@ type Deps struct {
 	Searcher        RequestSearcher // accepts *search.Searcher or any fake
 	Importer        CurlImporter    // accepts *curl.Importer or any fake
 	PostmanImporter PostmanImporter
+	OpenAPIImporter OpenAPIImporter
 	Config          config.Config
 	// ConfigWarnings are shown once in the status bar at startup, for
 	// config.toml keys Quark does not recognise.
@@ -539,6 +550,7 @@ func New(deps Deps) Model {
 	}
 
 	m := Model{
+		panes:           paneResize{sizes: deps.Config.UI.PaneSizes()},
 		lister:          deps.Lister,
 		collDefaults:    deps.CollectionDefaults,
 		reader:          deps.Reader,
@@ -549,6 +561,7 @@ func New(deps Deps) Model {
 		searcher:        deps.Searcher,
 		importer:        deps.Importer,
 		postmanImporter: deps.PostmanImporter,
+		openAPIImporter: deps.OpenAPIImporter,
 		cfg:             deps.Config,
 		goos:            goos,
 		ctx:             rootCtx,
@@ -573,6 +586,7 @@ func New(deps Deps) Model {
 			text:   scrollableText{cache: &scrollableTextCache{}},
 		},
 		postman: postmanState{path: postmanPath},
+		openAPI: newOpenAPIState(),
 		prompt:  promptState{input: promptInput},
 		saving:  saveBodyState{input: newSaveBodyInput()},
 		curlImport: curlImportState{
@@ -635,12 +649,19 @@ func New(deps Deps) Model {
 		) + " bindings may be intercepted"
 	}
 
+	var usageErr error
+	if deps.Config.UI.TrackKeyUsage {
+		m.hints, usageErr = newHintTracker(deps.ConfigDir, now())
+	}
 	m.cacheTextKeys()
 	m.terminalDark = lipgloss.HasDarkBackground()
 	selected, err := theme.Resolve(deps.ConfigDir, deps.Config.UI.Theme, m.terminalDark)
 	if err != nil {
 		selected, _ = theme.Resolve(deps.ConfigDir, "auto", m.terminalDark)
 		m.statusErr = err.Error()
+	}
+	if usageErr != nil && m.statusErr == "" {
+		m = m.status("warn", usageErr.Error())
 	}
 	if len(deps.ConfigWarnings) > 0 && m.statusErr == "" {
 		m = m.status("warn", strings.Join(deps.ConfigWarnings, "; "))
@@ -1502,8 +1523,14 @@ func (m Model) applyDimSticky() Model {
 	return m
 }
 
-// currentLayout returns pane geometry for the active dim mode and focus.
+// currentLayout returns pane geometry for the active dim mode and focus, with
+// the user's pane sizes applied.
 func (m Model) currentLayout() normalLayout {
+	return applyPaneSizes(m.defaultLayout(), m.panes.sizes)
+}
+
+// defaultLayout is currentLayout without the user's pane sizes.
+func (m Model) defaultLayout() normalLayout {
 	return layoutFor(m.width, m.height, m.effectiveDim(), m.focus)
 }
 

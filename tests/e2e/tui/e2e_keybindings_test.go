@@ -521,11 +521,12 @@ func TestE2E_EnvEditorBindings_CanBeRemapped(t *testing.T) {
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}})
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
 	require.Equal(t, tui.EnvMode, m.Mode())
-	assertViewContains(t, m, "[z] add var")
 	assertViewContains(t, m, "[x] close")
+	assertViewNotContains(t, m, "[z] add var") // the Global tab is read-only
 
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
 	assert.Equal(t, 1, m.EnvEditorTabIdx(), "custom tab-next key must switch env tabs")
+	assertViewContains(t, m, "[z] add var")
 
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
 	assert.True(t, m.EnvEditorEditing(), "custom add-var key must enter editing mode")

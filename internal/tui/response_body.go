@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/crazy-vedic/quark/internal/domain"
 	"github.com/crazy-vedic/quark/internal/exec"
 )
 
@@ -42,6 +43,16 @@ func (b *responseBody) acquire() (release func()) {
 	return exec.HoldTempFile(b.path)
 }
 
+// storedRun returns the run the response pane shows if its body can only come
+// from history, or nil when the live result is used.
+func (m Model) storedRun() *domain.Execution {
+	result, ex := m.response.result, m.selectedExecution()
+	if ex != nil && result != nil && result.ExecutionID != "" && result.ExecutionID == ex.ID {
+		return nil
+	}
+	return ex
+}
+
 // shownResponseBody returns the body of the run the response pane shows. The
 // live result is preferred over the history entry of the same run, because
 // history may store only a prefix.
@@ -50,8 +61,7 @@ func (m Model) shownResponseBody() (*responseBody, error) {
 		return nil, errors.New("the response is still streaming; wait for it to end")
 	}
 	result := m.response.result
-	if ex := m.selectedExecution(); ex != nil &&
-		(result == nil || result.ExecutionID == "" || result.ExecutionID != ex.ID) {
+	if ex := m.storedRun(); ex != nil {
 		if ex.BodyOmitted {
 			return nil, errors.New("the body is still loading; try again")
 		}
@@ -172,4 +182,74 @@ func responseFileExtension(contentType string) string {
 		}
 	}
 	return bodyFileExtension(contentType)
+}
+
+// --- Hints ---
+
+// bodyPeekSize is how much of a body the hints look at.
+const bodyPeekSize = 512
+
+// peekBody returns the start of the body that the save, pager and fold keys
+// act on. whole is false when only a prefix of the body, or a temp file, is
+// available. ok is false when there is no body. The hints call it on every
+// frame, so it neither copies the body nor touches the disk.
+func (m Model) peekBody() (start []byte, whole, ok bool) {
+	if m.mode == viewerMode {
+		b := m.viewer.body
+		if b == nil {
+			return nil, false, false
+		}
+		return b.data[:min(len(b.data), bodyPeekSize)], b.path == "" && !b.truncated(), true
+	}
+	if m.response.streaming {
+		return nil, false, false
+	}
+	if ex := m.storedRun(); ex != nil {
+		text := ex.ResponseBody
+		if ex.BodyOmitted || text == "" {
+			return nil, false, false
+		}
+		return []byte(text[:min(len(text), bodyPeekSize)]), !ex.ResponseBodyTruncated, true
+	}
+	result := m.response.result
+	if result == nil || (len(result.Body) == 0 && result.TempPath == "") {
+		return nil, false, false
+	}
+	return result.Body[:min(len(result.Body), bodyPeekSize)], result.TempPath == "", true
+}
+
+func (m Model) canSaveBody() bool {
+	_, _, ok := m.peekBody()
+	return ok
+}
+
+// canPageBody hides the pager for a body that is clearly binary. The pager
+// itself checks all of it.
+func (m Model) canPageBody() bool {
+	if m.mode == viewerMode && m.pagesViewerText() {
+		return m.viewer.copyText != ""
+	}
+	start, _, ok := m.peekBody()
+	return ok && bytes.IndexByte(start, 0) < 0
+}
+
+// canFoldBody reports whether the fold keys do anything, judging a body that
+// is not in the viewer yet by its first characters.
+func (m Model) canFoldBody() bool {
+	if m.mode == viewerMode {
+		return m.viewer.canFold()
+	}
+	start, whole, ok := m.peekBody()
+	start = bytes.TrimLeft(start, " \t\r\n")
+	if !ok || !whole || len(start) < 2 {
+		return false
+	}
+	next := bytes.TrimLeft(start[1:], " \t\r\n")
+	switch start[0] {
+	case '{':
+		return bytes.HasPrefix(next, []byte(`"`))
+	case '[':
+		return len(next) > 0 && strings.IndexByte("{[\"-0123456789tfn", next[0]) >= 0
+	}
+	return false
 }

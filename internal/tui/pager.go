@@ -63,8 +63,7 @@ func (m Model) pagerCommand() ([]string, error) {
 // pagerBody returns what to open in the pager: the response body, or the text
 // on screen when the viewer shows a jq result or something else.
 func (m Model) pagerBody() (*responseBody, error) {
-	if m.mode == viewerMode &&
-		(m.viewer.filter.active || errors.Is(m.viewer.bodyErr, errNotResponse)) {
+	if m.mode == viewerMode && m.pagesViewerText() {
 		text := m.viewer.copyText
 		if text == "" {
 			return nil, errors.New("there is no text to show")
@@ -73,6 +72,12 @@ func (m Model) pagerBody() (*responseBody, error) {
 		return &responseBody{data: []byte(text), stored: size, full: size}, nil
 	}
 	return m.actionBody()
+}
+
+// pagesViewerText reports whether the pager gets the text in the viewer instead
+// of a response body.
+func (m Model) pagesViewerText() bool {
+	return m.viewer.filter.active || errors.Is(m.viewer.bodyErr, errNotResponse)
 }
 
 // openPager copies the shown body for the pager in the background and then

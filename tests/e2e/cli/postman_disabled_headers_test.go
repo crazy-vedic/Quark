@@ -12,13 +12,17 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/crazy-vedic/quark/internal/domain"
 	"github.com/crazy-vedic/quark/internal/store"
 )
 
 // importDisabledHeaderFixture imports a collection with an active header, one
 // with "disabled": false, one with "disabled": true and an empty-valued
-// disabled one, and returns the command output and the stored headers.
-func importDisabledHeaderFixture(t *testing.T, flags ...string) (out string, headers map[string]any) {
+// disabled one, and returns the command output, the stored headers and the
+// headers stored as disabled.
+func importDisabledHeaderFixture(t *testing.T, flags ...string) (
+	out string, headers map[string]any, disabled []domain.DisabledHeader,
+) {
 	t.Helper()
 	home := t.TempDir()
 	dbPath := createQuarkDBPath(t, home)
@@ -60,44 +64,46 @@ func importDisabledHeaderFixture(t *testing.T, flags ...string) (out string, hea
 	cols, err := st.ListCollections(ctx)
 	require.NoError(t, err)
 
-	var raw string
+	var raw, rawParams string
 	for _, col := range cols {
 		reqs, listErr := st.ListRequests(ctx, col.ID)
 		require.NoError(t, listErr)
 		for _, req := range reqs {
 			if req.Name == "With headers" {
-				raw = req.Headers
+				raw, rawParams = req.Headers, req.Params
 			}
 		}
 	}
 	require.NotEmpty(t, raw, "the imported request must exist")
 	require.NoError(t, json.Unmarshal([]byte(raw), &headers))
-	return stdout + stderr, headers
+	params, err := domain.ParseRequestParams(rawParams)
+	require.NoError(t, err)
+	return stdout + stderr, headers, params.DisabledHeaders
 }
 
-// A header switched off in Postman is not sent there, so by default it is left
-// out, and the import says so.
-func TestE2E_PostmanImport_SkipsDisabledHeadersAndSaysSo(t *testing.T) {
-	out, got := importDisabledHeaderFixture(t)
+// A header switched off in Postman is imported switched off, value included.
+func TestE2E_PostmanImport_KeepsDisabledHeadersDisabled(t *testing.T) {
+	out, got, disabled := importDisabledHeaderFixture(t)
 
 	assert.Contains(t, got, "X-Active")
 	assert.Contains(t, got, "X-Explicitly-On")
-	assert.NotContains(t, got, "X-Switched-Off", "a disabled header must not be imported")
+	assert.NotContains(t, got, "X-Switched-Off", "a disabled header must not be active")
+	assert.Equal(t, []domain.DisabledHeader{
+		{Key: "X-Switched-Off", Value: "stale-secret-value"}, {Key: "X-Off-And-Empty"},
+	}, disabled)
 
-	assert.Contains(t, out, `header "X-Switched-Off" is disabled in Postman and was not imported`)
-	assert.Contains(t, out, "--include-disabled", "the warning names the flag that imports it")
+	assert.NotContains(t, out, "Warning", "nothing was dropped")
 	assert.NotContains(t, out, "stale-secret-value", "a header value is never printed")
-	assert.NotContains(t, out, "X-Off-And-Empty", "an empty header would not have been imported anyway")
-	assert.NotContains(t, out, "X-Active", "only disabled headers are mentioned")
 }
 
 // --include-disabled imports them as active headers and tells the user that
-// it did, since Quark cannot switch a header off.
+// it did, since they will be sent.
 func TestE2E_PostmanImport_IncludeDisabledImportsAndSaysSo(t *testing.T) {
-	out, got := importDisabledHeaderFixture(t, "--include-disabled")
+	out, got, disabled := importDisabledHeaderFixture(t, "--include-disabled")
 
 	assert.Contains(t, got, "X-Active")
 	assert.Equal(t, "stale-secret-value", got["X-Switched-Off"], "the disabled header is imported")
+	assert.Empty(t, disabled)
 
 	assert.Contains(t, out, `header "X-Switched-Off" is disabled in Postman but was imported as an active header`)
 	assert.NotContains(t, out, "was not imported", "nothing was dropped")

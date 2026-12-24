@@ -16,6 +16,11 @@ type Keybindings struct {
 	PanePrev      string `toml:"pane_prev"`
 	ImportCurl    string `toml:"import_curl"`
 	JumpMode      string `toml:"jump_mode"`
+	PaneWider     string `toml:"pane_wider"`
+	PaneNarrower  string `toml:"pane_narrower"`
+	PaneTaller    string `toml:"pane_taller"`
+	PaneShorter   string `toml:"pane_shorter"`
+	PaneReset     string `toml:"pane_reset"`
 
 	// Sidebar
 	SidebarDown          string `toml:"sidebar_down"`
@@ -27,6 +32,7 @@ type Keybindings struct {
 	SidebarRename        string `toml:"sidebar_rename"`
 	SidebarAddRequest    string `toml:"sidebar_add_request"`
 	SidebarImportPostman string `toml:"sidebar_import_postman"`
+	SidebarImportOpenAPI string `toml:"sidebar_import_openapi"`
 	// SidebarCollectionSettings opens the collection's auth and default headers.
 	SidebarCollectionSettings string `toml:"sidebar_collection_settings"`
 
@@ -227,6 +233,9 @@ type Resolver struct {
 	sidebar  map[string]string
 	request  map[string]string
 	response map[string]string
+	// paneSize holds the resize keys. They work in every pane but only in
+	// normal mode, and a pane's own binding for the same key wins.
+	paneSize map[string]string
 
 	// Overlay modes.
 	search      map[string]string
@@ -294,6 +303,9 @@ func NewResolver(binds Keybindings) *Resolver {
 		binds.DuplicateRequest:          ActionDuplicateRequest,
 		binds.ToggleRequest:             ActionToggleRequest,
 	}
+	// Added after the other keys, so it never takes a key that an existing
+	// config already uses in the sidebar.
+	addAlias(sidebar, binds.SidebarImportOpenAPI, ActionImportOpenAPI)
 	// Arrow-key aliases mirror the hardcoded fallbacks in handleSidebarKey.
 	addAlias(sidebar, "down", "cursor_down")
 	addAlias(sidebar, "up", "cursor_up")
@@ -512,7 +524,17 @@ func NewResolver(binds Keybindings) *Resolver {
 	addAlias(certificate, "up", "navigate_up")
 	addAlias(certificate, "enter", "edit")
 
+	paneSize := map[string]string{
+		binds.PaneWider:    ActionPaneWider,
+		binds.PaneNarrower: ActionPaneNarrower,
+		binds.PaneTaller:   ActionPaneTaller,
+		binds.PaneShorter:  ActionPaneShorter,
+		binds.PaneReset:    ActionPaneReset,
+	}
+	delete(paneSize, "") // unbound
+
 	return &Resolver{
+		paneSize:    paneSize,
 		binds:       binds,
 		global:      global,
 		sidebar:     sidebar,
@@ -587,7 +609,8 @@ func (r *Resolver) Resolve(mode Mode, pane Pane, msg tea.KeyMsg) (string, bool) 
 		}
 	}
 
-	return "", false
+	action, ok := r.paneSize[key]
+	return action, ok
 }
 
 // lookupOverlay returns the action for an overlay mode (search, help, import, body, header, env, collection, auth).
@@ -667,6 +690,9 @@ func Validate(binds Keybindings) map[string][]string {
 		{binds.PanePrev, "pane_prev"}, {binds.ImportCurl, ActionImportCurl},
 		{binds.JumpMode, ActionJumpMode},
 		{binds.ClientCerts, ActionClientCerts},
+		{binds.PaneWider, ActionPaneWider}, {binds.PaneNarrower, ActionPaneNarrower},
+		{binds.PaneTaller, ActionPaneTaller}, {binds.PaneShorter, ActionPaneShorter},
+		{binds.PaneReset, ActionPaneReset},
 	}
 	modes := [][]binding{
 		// normal mode panes
@@ -683,6 +709,7 @@ func Validate(binds Keybindings) map[string][]string {
 			},
 			{binds.SidebarAddRequest, "sidebar_add_request"},
 			{binds.SidebarImportPostman, ActionImportPostman},
+			{binds.SidebarImportOpenAPI, ActionImportOpenAPI},
 			{binds.SidebarCollectionSettings, ActionSidebarCollectionSettings},
 			{binds.DuplicateRequest, ActionDuplicateRequest},
 			{binds.ToggleRequest, ActionToggleRequest},

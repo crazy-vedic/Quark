@@ -71,6 +71,10 @@ func TestModalTextInputsAcceptEveryPrintableKeybinding(t *testing.T) {
 			setup: func(m Model) Model { return m.openPostmanImportModal() },
 		},
 		{
+			name:  "OpenAPI path",
+			setup: func(m Model) Model { return m.openOpenAPIImportModal() },
+		},
+		{
 			name: "collection prompt",
 			setup: func(m Model) Model {
 				m, _ = m.enterCollectionPrompt(promptAdd, "collection-id")
@@ -188,6 +192,7 @@ func textControls(m *Model) []textControl {
 			value:   m.curlImport.name.Value,
 		},
 		{name: "Postman path", focused: m.postman.path.Focused, value: m.postman.path.Value},
+		{name: "OpenAPI path", focused: m.openAPI.path.Focused, value: m.openAPI.path.Value},
 		{name: "collection prompt", focused: m.prompt.input.Focused, value: m.prompt.input.Value},
 		{name: "schedule prompt", focused: m.schedule.input.Focused, value: m.schedule.input.Value},
 		{

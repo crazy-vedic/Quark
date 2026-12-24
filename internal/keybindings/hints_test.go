@@ -32,3 +32,13 @@ func TestFormatKeyLabelsFollowOS(t *testing.T) {
 		}
 	}
 }
+
+// "+" is both a key and the separator inside key names.
+func TestFormatKeyPlus(t *testing.T) {
+	for _, goos := range []string{"linux", GOOSDarwin} {
+		assert.Equal(t, "+", FormatKey(goos, "+"))
+		assert.Equal(t, "Ctrl++", FormatKey(goos, "ctrl++"))
+	}
+	assert.Equal(t, "Alt++", FormatKey("linux", "alt++"))
+	assert.Equal(t, "⌥++", FormatKey(GOOSDarwin, "alt++"))
+}

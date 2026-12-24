@@ -332,6 +332,37 @@ func isASCII(s string) bool {
 
 // --- Viewer integration ---
 
+// canFold reports whether the fold keys do anything. It does not build the fold
+// state, because the hints ask on every frame.
+func (v *viewerState) canFold() bool {
+	if v.foldsBuilt {
+		return v.folds != nil
+	}
+	return v.mayFold
+}
+
+// looksFoldable guesses whether newJSONFolds accepts content. For a jq result,
+// which can be several values, any line that opens an object or array will do;
+// otherwise the first two lines and the last one tell pretty-printed JSON.
+func looksFoldable(content string, filtered bool) bool {
+	first, rest, more := strings.Cut(content, "\n")
+	if !filtered {
+		first = stripSGR(first)
+		second, _, _ := strings.Cut(rest, "\n")
+		second = stripSGR(second)
+		last := stripSGR(rest[strings.LastIndexByte(rest, '\n')+1:])
+		indented := strings.HasPrefix(second, "  ") && !strings.HasPrefix(second, "   ")
+		return indented && (first == "{" && last == "}" || first == "[" && last == "]")
+	}
+	for more {
+		if line := stripSGR(first); strings.HasSuffix(line, "{") || strings.HasSuffix(line, "[") {
+			return true
+		}
+		first, rest, more = strings.Cut(rest, "\n")
+	}
+	return false
+}
+
 // foldState returns the fold state of the body, building it on first use, or
 // nil when the body cannot be folded.
 func (v *viewerState) foldState(note lipgloss.Style) *jsonFolds {

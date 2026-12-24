@@ -75,6 +75,13 @@ func TestRequestParams_RoundTrip(t *testing.T) {
 	assert.Equal(t, "debug", parsed.DisabledQuery[0].Key)
 	assert.True(t, parsed.DisabledQuery[0].Disabled)
 
+	p = domain.RequestParams{DisabledHeaders: []domain.DisabledHeader{
+		{Key: "X-Tag", Value: "one"}, {Key: "X-Tag", Value: ""},
+	}}
+	parsed, err = domain.ParseRequestParams(p.String())
+	require.NoError(t, err)
+	assert.Equal(t, p, parsed)
+
 	_, err = domain.ParseRequestParams("{not json")
 	assert.Error(t, err)
 }

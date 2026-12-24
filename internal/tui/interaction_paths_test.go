@@ -156,13 +156,15 @@ func TestCommandAndEnvironmentBranches(t *testing.T) {
 	require.Empty(t, helpResetAllDiffs(runtime.GOOS, keybindings.DefaultKeybindings()))
 	cfg := config.Default(t.TempDir())
 	require.Equal(t,
-		"Ctrl+V: read clipboard   Ctrl+S: parse   Esc: cancel",
-		New(Deps{Config: cfg}).importKeyLegend())
+		"[Ctrl+S] parse  [Esc] cancel  [Ctrl+V] read clipboard",
+		New(Deps{Config: cfg}).WithMode(importMode).modalHints(100))
 	cfg.Keybindings.ImportParse = "ctrl+p"
 	cfg.Keybindings.ImportCancel = ""
 	cfg.Keybindings.RequestDelete = "x"
 	m = New(Deps{Config: cfg, Resolver: keybindings.NewResolver(cfg.Keybindings)})
-	require.Equal(t, "Ctrl+V: read clipboard   Ctrl+P: parse", m.importKeyLegend())
+	require.Equal(t,
+		"[Ctrl+P] parse  [Ctrl+V] read clipboard",
+		m.WithMode(importMode).modalHints(100))
 	require.Equal(t, "Press x again to confirm", m.tinyDeletePlaceholder())
 	require.Empty(t, parseHeadersJSON("not-json"))
 	require.NotEmpty(t, parseHeadersJSON(`{"X":"one","Y":"two"}`))
