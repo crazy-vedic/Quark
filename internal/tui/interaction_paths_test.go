@@ -356,7 +356,7 @@ func TestHelpKeyRecordingResetAndErrorBranches(t *testing.T) {
 	m = updatedCertificateModel(t, updated)
 	require.Equal(t, helpRecording, m.help.edit)
 	m.help.action = "quit"
-	updated, cmd := m.handleHelpKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Z'}})
+	updated, cmd := m.handleHelpKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Q'}})
 	m, _ = finishConfigSave(t, updatedCertificateModel(t, updated), cmd)
 	require.Equal(t, helpViewing, m.help.edit)
 

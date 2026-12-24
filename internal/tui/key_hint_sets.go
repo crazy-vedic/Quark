@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/crazy-vedic/quark/internal/domain"
@@ -31,6 +32,8 @@ const (
 	hintAdd    = "add"
 	hintEdit   = "edit"
 	hintSave   = "save"
+	hintPager  = "pager"
+	hintFold   = "fold"
 	hintMove   = "move"
 	hintChange = "change"
 	hintSearch = "search" // also the search modal and the help filter
@@ -64,6 +67,7 @@ var modeHintContexts = map[modeID]string{
 	overdueRunsMode:        "overdue",
 	collectionSettingsMode: "collection_settings",
 	openAPIImportMode:      "openapi",
+	saveBodyMode:           "save_body",
 }
 
 // fieldHintContexts names the field editors. The status bar shows the name.
@@ -302,6 +306,18 @@ var hintSets = map[string][]hintItem{
 			When: Model.hasHistory,
 		},
 		{Label: "mark", Actions: []string{"response_mark"}, When: Model.hasHistory},
+		{
+			Label: hintSave, Actions: []string{keybindings.ActionResponseSave},
+			When: Model.canSaveBody,
+		},
+		{
+			Label: hintPager, Actions: []string{keybindings.ActionResponsePager},
+			When: Model.canPageBody,
+		},
+		{
+			Label: hintFold, Actions: []string{keybindings.ActionResponseFold},
+			When: Model.canFoldBody,
+		},
 	},
 
 	// --- Modals ---
@@ -325,6 +341,32 @@ var hintSets = map[string][]hintItem{
 		{
 			Label: "copy body", Actions: []string{"viewer_copy"},
 			TextKeys: func(k textedit.Keymap) textedit.Binding { return k.ViewerCopy },
+		},
+		{
+			Label: hintSave, Actions: []string{keybindings.ActionResponseSave},
+			TextKeys: keymapViewerSave, When: Model.canSaveBody,
+		},
+		{
+			Label: hintPager, Actions: []string{keybindings.ActionResponsePager},
+			TextKeys: func(k textedit.Keymap) textedit.Binding { return k.ViewerPager },
+			When:     Model.canPageBody,
+		},
+		{
+			Label: hintFold, Actions: []string{keybindings.ActionResponseFold},
+			TextKeys: func(k textedit.Keymap) textedit.Binding { return k.ViewerFold },
+			When:     Model.canFoldBody,
+		},
+		{
+			Label: "fold all", Actions: []string{keybindings.ActionResponseFoldAll},
+			TextKeys: func(k textedit.Keymap) textedit.Binding { return k.ViewerFoldAll },
+			When:     Model.canFoldBody,
+		},
+		{
+			Label: "fold line", Actions: []string{"viewer_fold_line"},
+			TextKeys: func(k textedit.Keymap) textedit.Binding {
+				return slices.Concat(k.ViewerLineUp, k.ViewerLineDown)
+			},
+			When: Model.canFoldBody,
 		},
 		viewerClose(helpLabelClose),
 		{
@@ -407,6 +449,17 @@ var hintSets = map[string][]hintItem{
 		{
 			Label: "scroll", Actions: []string{"help_up", "help_down"},
 			When: func(m Model) bool { return m.openAPIResultLayout().scrolls() },
+		},
+	},
+	"save_body": confirmHints(hintSave, helpLabelCancel),
+	"save_body.overwrite": {
+		{
+			Label: "overwrite", Actions: []string{keybindings.ActionResponseSave},
+			TextKeys: keymapViewerSave, Required: true,
+		},
+		{
+			Label: "change path", Actions: []string{keybindings.ActionImportCancel},
+			Required: true,
 		},
 	},
 	"prompt":   confirmHints(helpLabelConfirm, helpLabelCancel),
@@ -604,6 +657,8 @@ func hintWhen(item hintItem, when func(Model) bool) hintItem {
 }
 
 func keymapViewerFind(k textedit.Keymap) textedit.Binding { return k.ViewerFind[:1] }
+
+func keymapViewerSave(k textedit.Keymap) textedit.Binding { return k.ViewerSave }
 
 func viewerClose(label string) hintItem {
 	return hintItem{

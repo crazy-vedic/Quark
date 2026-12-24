@@ -95,6 +95,7 @@ ConfigDir       string
 | Assertion editor | `A` (request pane) | Esc | Edit response assertions |
 | Script editor | `J` (request pane) | Esc | Edit pre-request and post-response scripts (Tab switches, Ctrl+S saves) |
 | Collection settings | `o` (sidebar) | Esc | Edit a collection's default auth and headers; `s` saves |
+| Save body | `w` (response pane or viewer) | Esc | Save the response body to a file (`save_body.go`) |
 | Options editor | options key (`O`) | Esc | Timeout, redirects, proxy and TLS verify (`options_editor.go`) |
 
 Exact keys are configurable — see keybindings section.
@@ -158,6 +159,10 @@ The request pane shows the open editor's keys. When it is too short for that
 ## Response Rendering
 
 - JSON bodies: syntax-highlighted via `internal/highlight` (Chroma → ANSI), using the resolved theme's syntax style
+- JSON folding in the viewer: `jsonFolds` (`json_fold.go`) indexes the highlighted lines once
+  and selects the visible rows through `scrollableTextCache.wrap`, so a fold does not
+  re-highlight or re-wrap the body. While it exists, `viewerState.matches` holds body lines,
+  not rows. `setBody` drops it
 - Large/streamed bodies: read from temp file path
 - `text/event-stream` responses: shown event by event while live (`streamBatchMsg`, `internal/tui/sse_stream.go`); the history list is hidden during the stream
 - Binary content: must NOT render raw (BUG-002) — shows placeholder instead
@@ -177,7 +182,13 @@ caches are invalidated while preserving scroll position on theme changes.
 4. Result message updates response pane. The live status line appends
    `ExecuteResult.Timing.Compact()` (DNS/connect/TLS/TTFB/download) only when
    it fits the pane's inner width, so it never wraps and steals a body row.
-5. Old temp file cleaned up on new response (BUG-007)
+5. Old temp file cleaned up on new response (BUG-007). A reader that outlives the
+   response (open viewer, running save) takes `exec.HoldTempFile(path)`, and
+   `Cleanup` then deletes the file on the last release
+
+`Model.shownResponseBody()` (`response_body.go`) returns the received bytes of the run on
+screen. History stores a prefix, so it uses the live result when
+`ExecuteResult.ExecutionID` matches the selected entry; check `truncated()` otherwise.
 
 Context from `Deps.Ctx` propagates cancellation on SIGINT.
 
@@ -205,6 +216,15 @@ shell-style quoting, so `code --wait` works), then loads the file back into
 the editor and deletes it. The result is **not** saved until the user saves the
 body; it is dropped if the user left the body editor or switched requests.
 Tests swap the runner with `Model.WithSyncExecProcess()`.
+
+## Response Pager
+
+`response_pager` (default `o`, `pager.go`) opens the shown body in `ui.pager` (default
+`$PAGER`, fallback `less` or `more`). A `tea.Cmd` writes a private temp copy, then
+`tea.ExecProcess` runs the pager on it and the copy is removed when it exits. The copy never
+holds raw control characters, and bodies with NUL bytes or invalid UTF-8 are refused
+(BUG-002). Bubble Tea leaves mouse reporting off after a child process, so
+`handlePagerDone` turns it on again.
 
 ## Test Harness (`internal/tuitest/harness.go`)
 

@@ -28,13 +28,13 @@ func TestKeybindingsSetPersistsAndRejectsConflict(t *testing.T) {
 	cmd := NewKeybindingsCmd(configDir)
 	var out bytes.Buffer
 	cmd.SetOut(&out)
-	cmd.SetArgs([]string{"set", "search", "Z"})
+	cmd.SetArgs([]string{"set", "search", "Q"})
 	require.NoError(t, cmd.Execute())
-	require.Contains(t, out.String(), "Set search = Z")
+	require.Contains(t, out.String(), "Set search = Q")
 
 	raw, err := os.ReadFile(filepath.Join(configDir, "config.toml"))
 	require.NoError(t, err)
-	require.Contains(t, string(raw), "search = \"Z\"")
+	require.Contains(t, string(raw), "search = \"Q\"")
 
 	conflict := NewKeybindingsCmd(configDir)
 	conflict.SetArgs([]string{"set", "search", "q"})
@@ -44,7 +44,7 @@ func TestKeybindingsSetPersistsAndRejectsConflict(t *testing.T) {
 func TestKeybindingsResetRestoresDefaults(t *testing.T) {
 	configDir := t.TempDir()
 	set := NewKeybindingsCmd(configDir)
-	set.SetArgs([]string{"set", "search", "Z"})
+	set.SetArgs([]string{"set", "search", "Q"})
 	require.NoError(t, set.Execute())
 
 	reset := NewKeybindingsCmd(configDir)

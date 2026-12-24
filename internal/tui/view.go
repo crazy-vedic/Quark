@@ -85,6 +85,10 @@ var helpActionLabels = map[string]string{
 	"response_retry":                     "retry request",
 	"response_mark":                      "mark history entry",
 	"response_diff":                      "compare marked entries",
+	keybindings.ActionResponseSave:       "save body to file",
+	keybindings.ActionResponsePager:      "open body in $PAGER",
+	keybindings.ActionResponseFold:       "fold/unfold JSON",
+	keybindings.ActionResponseFoldAll:    "fold/unfold all JSON",
 	actionTabBody:                        "show body",
 	actionTabHeaders:                     "show headers",
 	actionTabRaw:                         "show raw",
@@ -192,6 +196,8 @@ func (m Model) View() string {
 			out = m.viewOverdueRunsModal()
 		case jumpMode:
 			out = m.viewJumpMode()
+		case saveBodyMode:
+			out = m.viewSaveBodyModal()
 		default:
 			out = m.viewByDim()
 		}

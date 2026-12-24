@@ -28,7 +28,10 @@ func (m Model) openViewerForResponse() Model {
 	if m.response.text.cache != nil {
 		display = m.response.text.cache.content
 	}
-	return m.openViewer(display, m.responseCopyText(display))
+	body, err := m.shownResponseBody()
+	m = m.openViewer(display, m.responseCopyText(display))
+	m.viewer = m.viewer.showBody(body, err)
+	return m
 }
 
 func (m Model) openViewerForRequest() Model {
@@ -52,6 +55,7 @@ func (m Model) openViewer(content, copyText string) Model {
 
 func (m Model) closeViewer() Model {
 	m.mode = normalMode
+	m.viewer = m.viewer.showBody(nil, errNotResponse)
 	m.viewer.resetFilter()
 	m.viewer = m.viewer.resetFind()
 	return m
@@ -65,6 +69,7 @@ func (m Model) openViewerFind() (Model, tea.Cmd) {
 }
 
 func (m Model) handleViewerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	m.viewer.notice = ""
 	if m.viewer.filter.open {
 		return m.handleViewerFilterKey(msg)
 	}
@@ -87,10 +92,10 @@ func (m Model) handleViewerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.viewer.find.Blur()
 			return m, nil
 		case keys.FindPrev.Match(key):
-			m.viewer.moveMatch(-1)
+			m.viewer.moveMatch(-1, m.width)
 			return m, nil
 		case keys.FindNext.Match(key):
-			m.viewer.moveMatch(1)
+			m.viewer.moveMatch(1, m.width)
 			return m, nil
 		}
 		var cmd tea.Cmd
@@ -116,6 +121,18 @@ func (m Model) handleViewerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.openViewerFilter()
 	case keys.ViewerCopy.Match(key):
 		return m, copyViewerContentCmd(m.viewer.copyText)
+	case keys.ViewerSave.Match(key):
+		return m.openSaveBody()
+	case keys.ViewerPager.Match(key):
+		return m.openPager()
+	case keys.ViewerFold.Match(key):
+		return m.toggleFold(), nil
+	case keys.ViewerFoldAll.Match(key):
+		return m.toggleFoldAll(), nil
+	case keys.ViewerLineDown.Match(key):
+		return m.moveFoldCursor(1), nil
+	case keys.ViewerLineUp.Match(key):
+		return m.moveFoldCursor(-1), nil
 	}
 	return m, nil
 }
@@ -138,6 +155,7 @@ func (m *Model) scrollViewer(msg tea.KeyMsg) {
 		}
 		m.viewer.text.Scroll(delta, width, height)
 	}
+	m.viewer.pullFoldCursor(width, height)
 }
 
 func countFoldMatches(text, query string) int {
@@ -202,12 +220,15 @@ func copyCurlCommandCmd(content string) tea.Cmd {
 func (m Model) viewViewer() string {
 	// The input or status leads the footer so a narrow terminal keeps it.
 	lead := ""
+	if m.viewer.notice != "" {
+		lead = firstLine(m.viewer.notice) + "  "
+	}
 	switch {
 	case m.viewer.filter.open:
-		lead = "jq: " + m.viewer.filter.input.View() + m.viewer.filterStatus() + "  "
+		lead += "jq: " + m.viewer.filter.input.View() + m.viewer.filterStatus() + "  "
 	default:
 		if status := m.viewer.filterStatus(); status != "" {
-			lead = strings.TrimPrefix(status, "  ") + "  "
+			lead += strings.TrimPrefix(status, "  ") + "  "
 		}
 		if m.viewer.findOpen {
 			lead += "Find: " + m.viewer.find.View()
@@ -227,7 +248,7 @@ func (m Model) viewViewer() string {
 	help := m.modalHintRow(m.width - lipgloss.Width(lead))
 	help = m.styles.mutedStyle.Render(lead) + help
 	textHeight := max(1, m.height-1)
-	body := m.viewer.text.View(max(1, m.width), textHeight)
+	body := m.highlightFoldCursor(m.viewer.text.View(max(1, m.width), textHeight))
 	if query := strings.TrimSpace(m.viewer.find.Value()); query != "" {
 		body = highlightViewerMatches(body, query)
 	}
