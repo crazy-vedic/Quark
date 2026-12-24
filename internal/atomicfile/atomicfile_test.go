@@ -131,6 +131,8 @@ var allowed = map[string]string{
 		"removed when it exits",
 	"internal/cli/run_output.go:writeInPlace:os.OpenFile": "writes to a device or pipe " +
 		"given to run -o, which cannot be replaced",
+	"internal/bruno/bruno.go:Read:os.OpenRoot": "confines the import to the collection " +
+		"directory; only reads through it",
 	"internal/updates/selfupdate.go:Update:os.Rename": "Windows only: parks the backup as " +
 		".old; moves a file, writes no content",
 	"internal/updates/selfupdate.go:replace:os.Rename": "installs the staged binary; the " +

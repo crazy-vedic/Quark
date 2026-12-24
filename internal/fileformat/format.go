@@ -49,12 +49,24 @@ type Collection struct {
 	// Ignored describes .yaml files found by Read that are not part of the
 	// export, such as unrelated files added to the directory.
 	Ignored []string
+	// AuthType, AuthConfig and Headers are the defaults that requests below
+	// this collection inherit, as in domain.Collection. Importers of other
+	// apps set them for Apply; Export and Read do not carry them.
+	AuthType   string
+	AuthConfig string
+	Headers    string
 }
 
 // Environment is a named set of variables owned by a collection.
 type Environment struct {
 	Name string
 	Vars map[string]string
+}
+
+// hasDefaults reports whether c sets auth or headers for its requests.
+func (c *Collection) hasDefaults() bool {
+	return (c.AuthType != "" && c.AuthType != domain.AuthTypeInherit) ||
+		(c.Headers != "" && c.Headers != "{}")
 }
 
 // CountRequests returns the number of requests in c and its descendants.

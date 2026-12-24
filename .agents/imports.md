@@ -1,6 +1,6 @@
 # Imports
 
-Quark supports importing requests from cURL commands and Postman Collection v2.1 exports.
+Quark supports importing requests from cURL commands, Postman Collection v2.1 exports, Bruno collections, Insomnia exports and OpenAPI documents.
 
 Saved requests can be exported as POSIX-shell-safe cURL commands with `curl.ExportRequest`.
 
@@ -128,14 +128,70 @@ Bulk and multi-file imports use `store.BeginTransaction` for atomicity — all-o
 
 Postman importer assigns security levels (similar to cURL) based on URL scheme and auth presence. Displayed in import summary.
 
-## OpenAPI Import (`internal/openapi/`, `internal/openapiimport/`)
+## Bruno Import (`internal/bruno/`)
+
+```
+quark import-bruno <directory> [--collection-name <name>] [--on-duplicate replace|duplicate|merge|skip]
+```
+
+`bruno.Read(dir)` parses the directory into a `fileformat.Collection` and a list of warnings; `internal/cli/import_tree.go` saves it with `fileformat.Apply` in one transaction, so a parse error leaves nothing behind. The duplicate actions are those of `import-postman`.
+
+| Bruno | Quark |
+|---|---|
+| `bruno.json` `name` | Collection name |
+| Folder, `folder.bru` `meta.name` | Sub-collection. A folder without `.bru` files is skipped |
+| `meta.seq` | Order of requests; requests without one follow by name |
+| `collection.bru` / `folder.bru` auth and headers | Auth and default headers of that collection |
+| `vars:pre-request` of a collection or folder | Its `default` environment |
+| `environments/*.bru` | Environments of the root collection, with `extends` resolved |
+| `vars:secret` | A variable with an empty value, and a warning |
+| `params:query` with `~` | Disabled query parameter |
+| `params:path` | Path parameter values |
+| JSON, text, XML, SPARQL, form, multipart, GraphQL and file bodies | The matching body type; text types also set `Content-Type` |
+| Basic, bearer, digest, API key, OAuth 2.0 client credentials and authorization code | The same auth type. Others are not imported |
+| `settings` | Redirect and timeout options |
+
+**Untrusted input:** the directory is read through `os.Root`. Links and special files are skipped, and an upload that points outside the directory is dropped, each with a warning. A `.bru` file may hold 16 MiB, a collection 256 MiB in 50,000 files, and folders may nest 64 deep. Parse errors give the file and line, never the content.
+
+**Disabled headers** of a request go to `Params.disabled_headers`, for both Bruno and Insomnia (`importkit.RequestHeaders`). Collections and folders cannot hold them, so those are left out with a warning (`importkit.FolderHeaders`).
+
+## Insomnia Import (`internal/insomnia/`)
+
+```
+quark import-insomnia <file> [--collection-name <name>] [--on-duplicate replace|duplicate|merge|skip]
+```
+
+`insomnia.ReadFile(path)` detects the version, turns the flat resource list of version 4 into the nested form of version 5, and maps both with the same code. Saving is shared with the Bruno importer.
+
+| Insomnia | Quark |
+|---|---|
+| Workspace | Root collection. A workspace with only global environments is skipped with a warning |
+| Folder, with its `environment`, `headers` and `authentication` | Sub-collection with a `default` environment, default headers and auth |
+| `sortKey` | Order of requests |
+| Base environment, sub environments | `default` environment, named environments |
+| Nested values | Flat names as templates write them: `api.key`, `hosts[0]` |
+| Vault variables | `vault.<name>` with an empty value, and a warning |
+| `{{ _.name }}`, `{{ _['x-y'] }}` | `{{name}}`, `{{x-y}}` |
+| `{% uuid 'v4' %}`, `{% now 'iso-8601' %}`, `{% now 'unix' %}` | `{{$guid}}`, `{{$isoTimestamp}}`, `{{$timestamp}}` |
+| Disabled query parameters, path parameters | The same |
+| JSON, text, form, multipart, GraphQL and file bodies | The matching body type. With "render body" off, `{{` is escaped |
+| Basic, digest, bearer, API key, OAuth 2.0 client credentials and authorization code | The same auth type. A bearer prefix other than `Bearer` becomes an `Authorization` API key header. Others are not imported |
+| Follow redirects `on` / `off` | Redirect option |
+
+**Files to upload** keep their path and are not read during the import. Each one is reported, because Quark reads it when the request is sent: check the paths in a file from someone else.
+
+**Untrusted input:** a file may hold 64 MiB and expand to 5 million values, which stops YAML alias bombs. Folders may nest 64 deep. A missing parent, a repeated ID or a loop of folders is an error, and nothing is saved.
+
+## OpenAPI and Swagger Import (`internal/openapi/`, `internal/openapiimport/`)
 
 `openapi.Convert` turns a document into folders and requests and does no I/O.
 `openapiimport.Service.Import` reads the file, resolves a name conflict
 (`duplicate`, `replace` or `skip`) and writes everything in one transaction. The
 `import-openapi` command and the TUI dialog (`internal/tui/openapi_import.go`)
-both call it and format its `Result`. The TUI always uses `duplicate`. See
+both call it and format its `Result`. The TUI always uses `duplicate`. A file may hold 64 MiB; a pipe such as `<(curl ...)` works too. See
 [cli-commands.md](cli-commands.md) for the mapping.
+
+`openapi.Convert(data)` accepts OpenAPI 3.x and Swagger 2.0. `swagger.go` rewrites a Swagger 2.0 document in memory to the OpenAPI 3 form, and the same converter then builds the requests. `definitions` and `parameters` stay in place, so local `$ref`s resolve. A `collectionFormat` other than `csv` is reported, since the values are joined with commas.
 
 ## Shared Patterns
 

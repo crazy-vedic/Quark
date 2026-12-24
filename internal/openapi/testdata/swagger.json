@@ -1,0 +1,82 @@
+{
+  "swagger": "2.0",
+  "info": {"title": "Depot \ud83d\udce6", "description": "Old but alive"},
+  "host": "depot.test",
+  "basePath": "/v1",
+  "schemes": ["http", "https"],
+  "consumes": ["application/xml", "application/json"],
+  "securityDefinitions": {
+    "login": {"type": "basic"},
+    "key": {"type": "apiKey", "in": "query", "name": "k"},
+    "oauth": {"type": "oauth2", "flow": "implicit"}
+  },
+  "security": [{"login": []}],
+  "parameters": {
+    "Site": {"name": "site", "in": "path", "required": true, "type": "string", "default": "s-1"},
+    "NewCrate": {"name": "body", "in": "body", "schema": {"$ref": "#/definitions/Crate"}}
+  },
+  "definitions": {
+    "Crate": {
+      "type": "object",
+      "properties": {
+        "label": {"type": "string", "example": "Apples"},
+        "weight": {"type": "number", "default": 12.50},
+        "lid": {"$ref": "#/definitions/Lid"}
+      }
+    },
+    "Lid": {"type": "object", "properties": {"open": {"type": "boolean"}}}
+  },
+  "paths": {
+    "/sites/{site}/crates": {
+      "parameters": [
+        {"$ref": "#/parameters/Site"},
+        {"name": "X-Trace", "in": "header", "required": true, "type": "string", "x-example": "t-1"}
+      ],
+      "get": {
+        "summary": "List crates",
+        "tags": ["crates"],
+        "security": [{"key": []}],
+        "parameters": [
+          {"name": "state", "in": "query", "required": true, "type": "array",
+            "items": {"type": "string"}, "default": ["full", "open"], "collectionFormat": "multi"},
+          {"name": "optional", "in": "query", "type": "string"}
+        ]
+      },
+      "post": {
+        "summary": "Add crate",
+        "tags": ["crates"],
+        "parameters": [{"$ref": "#/parameters/NewCrate"}]
+      }
+    },
+    "/labels": {
+      "post": {
+        "summary": "Print label",
+        "consumes": ["application/x-www-form-urlencoded", "multipart/form-data"],
+        "security": [],
+        "parameters": [
+          {"name": "text", "in": "formData", "type": "string", "x-example": "Top & bottom"},
+          {"name": "copies", "in": "formData", "type": "integer", "default": 2}
+        ]
+      },
+      "put": {
+        "summary": "Upload label",
+        "consumes": ["multipart/form-data"],
+        "schemes": ["http"],
+        "security": [{"oauth": []}],
+        "parameters": [
+          {"name": "note", "in": "formData", "type": "string", "enum": ["new", "old"]},
+          {"name": "image", "in": "formData", "type": "file"}
+        ]
+      },
+      "patch": {
+        "summary": "Rename label",
+        "consumes": ["*/*"],
+        "security": [],
+        "parameters": [
+          {"name": "b", "in": "body", "schema": {"type": "object"}, "x-example": {"name": "N"}}
+        ]
+      }
+    },
+    "/tags": {"$ref": "#/paths/~1labels"}
+  }
+}

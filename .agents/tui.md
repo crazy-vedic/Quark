@@ -108,7 +108,7 @@ ConfigDir       string
 | Help | `?` | `q` or Esc | Keybinding reference |
 | Import | import key | Esc | Paste cURL command |
 | Postman import | `I` (sidebar) | Esc | Path of a collection file or export directory |
-| OpenAPI import | `O` (sidebar) | Esc | Path of an OpenAPI document, then the import result |
+| OpenAPI import | `O` (sidebar) | Esc | Path of an OpenAPI 3.x or Swagger 2.0 document, then the import result |
 | Env | `e` | Esc | Manage environment variables |
 | Schedule | schedule key | Esc | View/manage scheduled runs |
 | Unsaved edits | closing a tab or quitting with unsaved edits in a tab | Enter / Esc | Drop the edits, or go back |

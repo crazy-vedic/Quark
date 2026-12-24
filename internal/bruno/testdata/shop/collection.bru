@@ -1,0 +1,32 @@
+meta {
+  name: ignored here
+}
+
+headers {
+  X-Client: quark
+  ~X-Debug: 1
+}
+
+auth {
+  mode: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}
+
+vars:pre-request {
+  baseUrl: http://shop.test
+  region: eu
+  ~old: value
+}
+
+script:pre-request {
+  bru.setVar("a", 1);
+}
+
+docs {
+  # Shop
+
+  All shop endpoints.
+}

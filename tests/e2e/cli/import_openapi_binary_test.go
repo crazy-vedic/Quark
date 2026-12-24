@@ -559,9 +559,9 @@ func TestCLI_ImportOpenAPIRejectsUnsupportedDocuments(t *testing.T) {
 			content: "- openapi: 3.0.0\n",
 			want:    "the top level must be an object",
 		},
-		"swagger 2": {
-			content: "swagger: '2.0'\ninfo: {title: Old}\npaths: {}\n",
-			want:    "swagger 2.0 is not supported",
+		"swagger 1": {
+			content: "swagger: '1.2'\ninfo: {title: Old}\npaths: {}\n",
+			want:    `unsupported Swagger version "1.2"`,
 		},
 		"openapi 2": {
 			content: "openapi: '2.0'\npaths: {}\n",

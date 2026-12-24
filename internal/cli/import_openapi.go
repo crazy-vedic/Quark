@@ -16,11 +16,12 @@ func NewImportOpenAPICmd(st ImportOpenAPIStore) *cobra.Command {
 	var collectionName, onDuplicate string
 	cmd := &cobra.Command{
 		Use:   "import-openapi <file>",
-		Short: "Import an OpenAPI 3.x document (JSON or YAML) as a collection",
-		Long: "Import an OpenAPI 3.x document as a collection. Each tag becomes a folder, the\n" +
-			"first server becomes the baseUrl variable of the default environment, and path\n" +
-			"parameters become {{name}} placeholders. JSON request bodies are generated from\n" +
-			"examples or schemas. Constructs that cannot be mapped are listed as warnings.",
+		Short: "Import an OpenAPI 3.x or Swagger 2.0 document (JSON or YAML) as a collection",
+		Long: "Import an OpenAPI 3.x or Swagger 2.0 document as a collection. Each tag becomes a\n" +
+			"folder, the first server becomes the baseUrl variable of the default environment,\n" +
+			"and path parameters become {{name}} placeholders. JSON request bodies are\n" +
+			"generated from examples or schemas. Constructs that cannot be mapped are listed\n" +
+			"as warnings.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			action := openapiimport.Action(onDuplicate)

@@ -43,6 +43,9 @@ quark/
 │   ├── cli/             # Non-TUI subcommand handlers
 │   ├── curl/            # cURL parser/importer
 │   ├── postman/         # Postman v2.1 importer
+│   ├── bruno/           # Bruno collection importer
+│   ├── insomnia/        # Insomnia export importer
+│   ├── importkit/       # Shared importer helpers
 │   ├── search/          # Fuzzy search
 │   ├── keybindings/     # Dynamic keybinding resolution
 │   ├── config/          # config.toml loading

@@ -1,10 +1,11 @@
-// Package openapi converts an OpenAPI 3.x document (JSON or YAML) into a tree
-// of Quark requests. Tags become folders, server URLs become the {{baseUrl}}
+// Package openapi converts an OpenAPI 3.x or Swagger 2.0 document (JSON or
+// YAML) into a tree of Quark requests. Tags become folders, server URLs become the {{baseUrl}}
 // variable, path parameters become {{name}} placeholders, and request bodies
 // are generated from examples or schemas.
 package openapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,6 +25,10 @@ const BaseURLVar = "baseUrl"
 
 // maxSchemaDepth bounds example generation for recursive schemas.
 const maxSchemaDepth = 6
+
+// maxExampleValues bounds the values generated for one operation. Schemas
+// that refer to each other many times grow quickly even within maxSchemaDepth.
+const maxExampleValues = 100_000
 
 // maxRefHops bounds chains of $ref to $ref.
 const maxRefHops = 16
@@ -60,23 +65,23 @@ type Result struct {
 	Warnings   []string
 }
 
-// Convert parses data as an OpenAPI 3.x document and converts it. Swagger 2.0
-// and documents without operations are rejected.
+// Convert parses data as an OpenAPI 3.x or Swagger 2.0 document and converts
+// it. Documents without operations are rejected.
 func Convert(data []byte) (*Result, error) {
-	var raw any
-	if err := yaml.Unmarshal(data, &raw); err != nil {
+	raw, err := parseDocument(data)
+	if err != nil {
 		return nil, fmt.Errorf("parse document: %w", err)
 	}
 	doc, ok := normalize(raw).(map[string]any)
 	if !ok {
 		return nil, errors.New("not an OpenAPI document: the top level must be an object")
 	}
-	if _, ok := doc["swagger"]; ok {
-		return nil, errors.New(
-			"swagger 2.0 is not supported; convert the document to OpenAPI 3 first",
-		)
+	swagger, isSwagger := doc["swagger"]
+	if isSwagger && !isSwagger2(str(swagger)) {
+		return nil, fmt.Errorf("unsupported Swagger version %q: only 2.0 is supported",
+			str(swagger))
 	}
-	if version := str(doc["openapi"]); !isOpenAPI3(version) {
+	if version := str(doc["openapi"]); !isSwagger && !isOpenAPI3(version) {
 		return nil, fmt.Errorf("unsupported OpenAPI version %q: only 3.x is supported", version)
 	}
 
@@ -85,6 +90,9 @@ func Convert(data []byte) (*Result, error) {
 		vars:        map[string]string{},
 		unsupported: map[string]string{},
 		seen:        map[string]bool{},
+	}
+	if isSwagger {
+		c.upgradeSwagger()
 	}
 	root := &Collection{Name: "OpenAPI", Vars: c.vars}
 	if info := asMap(doc["info"]); info != nil {
@@ -133,6 +141,22 @@ func Convert(data []byte) (*Result, error) {
 	return &Result{Collection: root, Warnings: c.warnings}, nil
 }
 
+// parseDocument reads JSON or YAML. YAML readers reject some JSON, such as
+// the escaped surrogate pairs that many generators write for emoji.
+func parseDocument(data []byte) (any, error) {
+	var raw any
+	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
+		dec := json.NewDecoder(bytes.NewReader(data))
+		dec.UseNumber()
+		if err := dec.Decode(&raw); err == nil && !dec.More() {
+			return raw, nil
+		}
+		raw = nil
+	}
+	err := yaml.Unmarshal(data, &raw)
+	return raw, err
+}
+
 type converter struct {
 	doc      map[string]any
 	vars     map[string]string
@@ -143,6 +167,7 @@ type converter struct {
 	unsupported    map[string]string
 	warnedServers  bool
 	warnedCallback bool
+	examples       int // values generated for the current operation
 }
 
 func (c *converter) warn(format string, args ...any) {
@@ -168,6 +193,7 @@ func (c *converter) operation(
 	path, method string,
 	op, item map[string]any,
 ) *domain.Request {
+	c.examples = 0
 	label := strings.ToUpper(method) + " " + path
 	if _, ok := op["servers"]; ok && !c.warnedServers {
 		c.warnedServers = true
@@ -211,7 +237,11 @@ func (c *converter) operation(
 		Name:   operationName(op, label),
 		Method: strings.ToUpper(method),
 		URL:    target,
-		Body:   c.requestBody(label, op, headers),
+	}
+	if form, _ := op[formKey].(swaggerForm); len(form.params) > 0 {
+		c.formBody(label, form, req)
+	} else {
+		req.Body = c.requestBody(label, op, headers)
 	}
 	headersJSON, err := json.Marshal(headers)
 	if err != nil {
@@ -352,6 +382,10 @@ func (c *converter) mediaExample(mt map[string]any) (any, bool) {
 // enum fields, or else from its type.
 func (c *converter) example(v any, depth int) any {
 	if depth > maxSchemaDepth {
+		return nil
+	}
+	if c.examples++; c.examples > maxExampleValues {
+		c.warn("some schemas are too large; their example bodies are incomplete")
 		return nil
 	}
 	s := c.deref(v)

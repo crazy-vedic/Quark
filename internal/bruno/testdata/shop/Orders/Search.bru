@@ -1,0 +1,34 @@
+meta {
+  name: Search
+  type: graphql
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/graphql
+  body: graphql
+  auth: oauth2
+}
+
+auth:oauth2 {
+  grant_type: client_credentials
+  access_token_url: {{baseUrl}}/token
+  client_id: shop
+  client_secret: {{clientSecret}}
+  scope: orders
+  credentials_placement: body
+  token_placement: header
+  token_header_prefix: Bearer
+}
+
+body:graphql {
+  query Find($id: ID!) {
+    order(id: $id) { total }
+  }
+}
+
+body:graphql:vars {
+  {
+    "id": "{{orderId}}"
+  }
+}

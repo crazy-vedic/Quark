@@ -1,4 +1,4 @@
-// Package openapiimport imports OpenAPI documents into the Quark store. It owns
+// Package openapiimport imports OpenAPI and Swagger documents into the Quark store. It owns
 // reading the file, name conflicts and the transaction, and returns a
 // structured Result; the CLI and TUI format that result themselves. The
 // conversion itself is in internal/openapi.
@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/crazy-vedic/quark/internal/domain"
+	"github.com/crazy-vedic/quark/internal/importkit"
 	"github.com/crazy-vedic/quark/internal/openapi"
 	"github.com/crazy-vedic/quark/internal/store"
 )
@@ -86,7 +87,7 @@ func (s *Service) Import(ctx context.Context, path string, opts Options) (Result
 			"invalid duplicate action %q: must be duplicate, replace, or skip", opts.OnDuplicate,
 		)
 	}
-	data, err := os.ReadFile(path) //nolint:gosec // The user chose the file to import.
+	data, err := readFile(path)
 	if err != nil {
 		return Result{}, err
 	}
@@ -104,6 +105,21 @@ func (s *Service) Import(ctx context.Context, path string, opts Options) (Result
 	}
 	result.Warnings = converted.Warnings
 	return result, nil
+}
+
+// readFile reads path up to importkit.MaxFileSize. path may be a pipe, such as
+// <(curl ...), so the size is checked while reading.
+func readFile(path string) ([]byte, error) {
+	f, err := os.Open(path) //nolint:gosec // The user chose the file to import.
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := importkit.ReadLimited(f, importkit.MaxFileSize)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return data, nil
 }
 
 // save writes root and its folders in one transaction.
