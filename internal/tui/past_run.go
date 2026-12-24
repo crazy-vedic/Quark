@@ -12,11 +12,12 @@ import (
 // the request that run sent, read from its stored snapshot. The saved request
 // is not changed: editing or sending returns to it first (leavePastRun).
 
-// snapshotRequest rebuilds the request recorded with an execution.
-func snapshotRequest(ex *domain.Execution) (*domain.Request, error) {
+// snapshotRequest rebuilds the request recorded with an execution. It also
+// returns the names of the external variables that were left in it.
+func snapshotRequest(ex *domain.Execution) (*domain.Request, []string, error) {
 	var snapshot executionRequestSnapshot
 	if err := json.Unmarshal([]byte(ex.RequestSnapshot), &snapshot); err != nil {
-		return nil, fmt.Errorf("invalid execution snapshot: %w", err)
+		return nil, nil, fmt.Errorf("invalid execution snapshot: %w", err)
 	}
 	if snapshot.Method == "" {
 		snapshot.Method = "GET"
@@ -34,7 +35,7 @@ func snapshotRequest(ex *domain.Execution) (*domain.Request, error) {
 	if snapshot.Options != nil {
 		req.Options = *snapshot.Options
 	}
-	return req, nil
+	return req, snapshot.ExternalVars, nil
 }
 
 // pastRunRequest returns the request of the selected past run, when the
@@ -48,7 +49,7 @@ func (m Model) pastRunRequest() (req *domain.Request, ok bool) {
 	if ex == nil || ex.RequestID != m.activeRequest.ID {
 		return nil, false
 	}
-	req, err := snapshotRequest(ex)
+	req, _, err := snapshotRequest(ex)
 	if err != nil {
 		return nil, false
 	}

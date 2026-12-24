@@ -53,6 +53,9 @@ type Result struct {
 type Options struct {
 	// Bail stops the run after the first failing request.
 	Bail bool
+	// Vars holds variables from outside the store. The collection and global
+	// environments are read from the store for each request.
+	Vars exec.Variables
 }
 
 // Run executes the requests of the collection at reference, in order: the
@@ -149,11 +152,12 @@ func (r *run) request(ctx context.Context, req *domain.Request, collection strin
 	}
 	// Re-read the environments for every request: an earlier request may
 	// have extracted values into them.
-	colEnv, globalEnv, err := exec.ResolveEnvVars(ctx, r.st, req.CollectionID)
+	vars := r.opts.Vars
+	vars.Collection, vars.Global, err = exec.ResolveEnvVars(ctx, r.st, req.CollectionID)
 	if err != nil {
 		return fail(res, fmt.Sprintf("resolve environments: %v", err))
 	}
-	prepared, err := exec.InterpolateRequestWithOverrides(req, nil, nil, colEnv, globalEnv)
+	prepared, err := exec.Interpolate(req, vars)
 	if err != nil {
 		return fail(res, fmt.Sprintf("interpolate: %v", err))
 	}

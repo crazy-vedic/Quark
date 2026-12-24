@@ -257,7 +257,17 @@ func TestModelCommands(t *testing.T) {
 	require.Equal(t, "scheduled request", scheduledRunName(ctx, nil, nil))
 	require.Equal(t, req.Name, scheduledRunName(ctx, st, &domain.ScheduledRun{RequestID: req.ID}))
 	require.Equal(t, "Interaction / Get", scheduledRunSuccessLabel(ctx, st, req))
-	dueRunsCmd := executeDueScheduledRunsCmd(ctx, nil, nil, nil, nil, nil, time.Now, nil)
+	dueRunsCmd := executeDueScheduledRunsCmd(
+		ctx,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		exec.ExternalSources{},
+		time.Now,
+		nil,
+	)
 	require.NotNil(t, dueRunsCmd())
 	_, cmd := interactionModel().armScheduleTimer()
 	require.Nil(t, cmd)

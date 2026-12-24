@@ -781,17 +781,20 @@ func (m Model) envTabAtPoint(x, y int) int {
 	return -1
 }
 
-// resolveEnvVars delegates to exec.ResolveEnvVars, the single source of truth
-// for env resolution (also used by the CLI executor's makeVariableResolver).
-func resolveEnvVars(
+// loadVariables reads every variable source for a request of the collection.
+func loadVariables(
 	ctx context.Context,
 	envReader EnvironmentHierarchyReader,
+	external exec.ExternalSources,
 	collectionID string,
-) (colEnv, globalEnv map[string]string, err error) {
-	if envReader == nil {
-		return nil, nil, nil
+) (vars exec.Variables, err error) {
+	if err := external.Load(&vars); err != nil {
+		return exec.Variables{}, err
 	}
-	return exec.ResolveEnvVars(ctx, envReader, collectionID)
+	if envReader != nil {
+		vars.Collection, vars.Global, err = exec.ResolveEnvVars(ctx, envReader, collectionID)
+	}
+	return vars, err
 }
 
 // dispatchWithEnvCmd dispatches an HTTP request with variable substitution.
@@ -799,6 +802,7 @@ func dispatchWithEnvCmd(
 	ctx context.Context,
 	executor RequestExecutor,
 	envReader EnvironmentHierarchyReader,
+	external exec.ExternalSources,
 	req *domain.Request,
 	seq int,
 ) tea.Cmd {
@@ -812,14 +816,14 @@ func dispatchWithEnvCmd(
 				}
 			}
 			req = withDefaults
-			colEnv, globalEnv, err := resolveEnvVars(ctx, envReader, req.CollectionID)
+			vars, err := loadVariables(ctx, envReader, external, req.CollectionID)
 			if err != nil {
 				return httpErrMsg{
 					requestID: req.ID,
 					err:       fmt.Errorf("resolve environments: %w", err),
 				}
 			}
-			interpolated, err := exec.InterpolateRequest(req, colEnv, globalEnv)
+			interpolated, err := exec.Interpolate(req, vars)
 			if err != nil {
 				return httpErrMsg{requestID: req.ID, err: err}
 			}

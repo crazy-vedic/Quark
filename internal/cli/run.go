@@ -33,6 +33,37 @@ func NewRunCmd(st RunStore, e *exec.Executor) *cobra.Command {
 	var fail bool
 	var envName string
 	var out runOutput
+	var external exec.ExternalSources
+
+	send := func(cmd *cobra.Command, req *domain.Request, positionals []string) error {
+		ctx := cmd.Context()
+		positionals, overrides, err := parseRunOverrides(positionals, namedVars)
+		if err != nil {
+			return fmt.Errorf("run: %w", err)
+		}
+		vars := exec.Variables{Positionals: positionals, Named: overrides}
+		if err := external.Load(&vars); err != nil {
+			return fmt.Errorf("run: %w", err)
+		}
+		req, err = exec.ApplyCollectionDefaults(ctx, st, req)
+		if err != nil {
+			return fmt.Errorf("run: collection defaults: %w", err)
+		}
+		vars.Collection, vars.Global, err = resolveRunEnvironments(
+			ctx,
+			st,
+			req.CollectionID,
+			envName,
+		)
+		if err != nil {
+			return fmt.Errorf("run: resolve environments: %w", err)
+		}
+		prepared, err := exec.Interpolate(req, vars)
+		if err != nil {
+			return fmt.Errorf("run: interpolate: %w", err)
+		}
+		return executeRun(cmd, e, prepared, verbose, fail, out)
+	}
 
 	cmd := &cobra.Command{
 		Use:   "run <Collection/Request> [positional-args...]",
@@ -48,36 +79,7 @@ func NewRunCmd(st RunStore, e *exec.Executor) *cobra.Command {
 				if err := found.CheckEnabled(); err != nil {
 					return fmt.Errorf("run: %w", err)
 				}
-				{
-					positionals, overrides, err := parseRunOverrides(args[1:], namedVars)
-					if err != nil {
-						return fmt.Errorf("run: %w", err)
-					}
-					found, err = exec.ApplyCollectionDefaults(ctx, st, found)
-					if err != nil {
-						return fmt.Errorf("run: collection defaults: %w", err)
-					}
-					colEnv, globalEnv, err := resolveRunEnvironments(
-						ctx,
-						st,
-						found.CollectionID,
-						envName,
-					)
-					if err != nil {
-						return fmt.Errorf("run: resolve environments: %w", err)
-					}
-					prepared, err := exec.InterpolateRequestWithOverrides(
-						found,
-						positionals,
-						overrides,
-						colEnv,
-						globalEnv,
-					)
-					if err != nil {
-						return fmt.Errorf("run: interpolate: %w", err)
-					}
-					return executeRun(cmd, e, prepared, verbose, fail, out)
-				}
+				return send(cmd, found, args[1:])
 			}
 			parts := strings.SplitN(args[0], "/", 2)
 			if len(parts) != 2 {
@@ -122,31 +124,7 @@ func NewRunCmd(st RunStore, e *exec.Executor) *cobra.Command {
 				return fmt.Errorf("run: %w", err)
 			}
 
-			positionals, overrides, err := parseRunOverrides(args[1:], namedVars)
-			if err != nil {
-				return fmt.Errorf("run: %w", err)
-			}
-
-			found, err = exec.ApplyCollectionDefaults(ctx, st, found)
-			if err != nil {
-				return fmt.Errorf("run: collection defaults: %w", err)
-			}
-			colEnv, globalEnv, err := resolveRunEnvironments(ctx, st, collectionID, envName)
-			if err != nil {
-				return fmt.Errorf("run: resolve environments: %w", err)
-			}
-			prepared, err := exec.InterpolateRequestWithOverrides(
-				found,
-				positionals,
-				overrides,
-				colEnv,
-				globalEnv,
-			)
-			if err != nil {
-				return fmt.Errorf("run: interpolate: %w", err)
-			}
-
-			return executeRun(cmd, e, prepared, verbose, fail, out)
+			return send(cmd, found, args[1:])
 		},
 	}
 	cmd.ValidArgsFunction = CompleteRequestPaths(st.ListCollections, st.ListRequests)
@@ -172,6 +150,7 @@ func NewRunCmd(st RunStore, e *exec.Executor) *cobra.Command {
 	cmd.Flags().StringVar(&envName, "env", "",
 		"Use the environment with this name for this run only, in each collection of the "+
 			"hierarchy that has one")
+	AddExternalSourceFlags(cmd, &external)
 	return cmd
 }
 

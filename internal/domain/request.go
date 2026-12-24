@@ -34,6 +34,17 @@ type Request struct {
 	Disabled  bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// External is set on a request that is ready to send and contains values
+	// from outside the database. It is never stored.
+	External *ExternalValues `json:"-" yaml:"-"`
+}
+
+// ExternalValues tells history how to record a request without the values that
+// came from .env files or the shell.
+type ExternalValues struct {
+	Sent     *Request          // the request with the values
+	Recorded *Request          // the same request with {{NAME}} in their place
+	Values   map[string]string // the values by name
 }
 
 // ErrRequestDisabled is returned when a disabled request is run or scheduled.
