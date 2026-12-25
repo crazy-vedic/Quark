@@ -217,7 +217,7 @@ func TestCopyPrintable(t *testing.T) {
 
 func TestWritePagerFileKeepsLargeJSONAsReceived(t *testing.T) {
 	body := &responseBody{data: []byte(`{"a":1}`), stored: pagerFormatLimit + 1}
-	path, err := writePagerFile(body)
+	path, err := (&pagerCopy{}).write(body)
 	require.NoError(t, err)
 	defer os.Remove(path)
 	assert.Equal(t, `{"a":1}`, readFile(t, path))
@@ -226,4 +226,27 @@ func TestWritePagerFileKeepsLargeJSONAsReceived(t *testing.T) {
 	if !onWindows {
 		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 	}
+}
+
+// A copy that is still being written when Quark quits is deleted, and nothing
+// can be written after that.
+func TestPagerCopyClosedWhileWriting(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	t.Setenv("TMP", dir) // Windows
+	m := New(Deps{})
+	f, err := m.pagerCopy.create(".txt")
+	require.NoError(t, err)
+	_, err = f.WriteString("private")
+	require.NoError(t, err)
+
+	m.ReleaseResponses()
+	assert.NoFileExists(t, f.Name())
+	_, err = f.WriteString("more")
+	require.Error(t, err)
+	_, err = m.pagerCopy.write(&responseBody{data: []byte("late")})
+	require.Error(t, err)
+	left, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Empty(t, left)
 }

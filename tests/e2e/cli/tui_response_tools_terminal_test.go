@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -122,4 +123,29 @@ func TestCLI_ResponseToolKeysAndPagerSetting(t *testing.T) {
 	_, stderr, code = runQuarkWithHome(t, home, "keybindings", "set", "response_save", "z")
 	assert.NotEqual(t, 0, code, "a key used twice in the response pane is refused")
 	assert.Contains(t, stderr, "response_fold")
+}
+
+// The mouse works again after a body was edited in an external editor.
+func TestCLI_TUIMouseAfterExternalEditorOnTerminal(t *testing.T) {
+	home, colID := setupHomeWithCollection(t)
+	seedRequest(t, home, colID, &domain.Request{
+		Name: "Socket", Method: http.MethodPost, URL: "http://127.0.0.1:1/", Body: "old body",
+	})
+	script := filepath.Join(home, "editor.sh")
+	require.NoError(t, os.WriteFile(script, []byte( //nolint:gosec // test script
+		"#!/bin/sh\nprintf 'edited text' > \"$1\"\nprintf 'EDITOR RAN'\n",
+	), 0o700))
+	t.Setenv("EDITOR", script)
+
+	s := startTerminalSession(t, home, "tui")
+	s.waitFor("Socket")
+	pressKeys(s, "\r", "2", "b", "\x0f") // edit the body, then Ctrl+O
+	s.waitFor("EDITOR RAN")
+	s.waitFor("edited text")
+	assert.Eventually(t, func() bool {
+		_, after, _ := strings.Cut(s.out.String(), "EDITOR RAN")
+		return strings.Contains(after, mouseOn)
+	}, 5*time.Second, 20*time.Millisecond, "mouse reporting stayed off")
+	pressKeys(s, "\x1b", "q")
+	require.Equal(t, 0, s.exit(), "output: %s", s.out.String())
 }

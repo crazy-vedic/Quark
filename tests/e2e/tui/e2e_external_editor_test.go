@@ -70,7 +70,10 @@ func openExternalEditor(t *testing.T, m tui.Model) tui.Model {
 	t.Helper()
 	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyCtrlO})
 	require.NotNil(t, cmd, "ctrl+o must start the external editor")
-	return callUpdate(t, m, cmd())
+	m, after := callUpdateWithCmd(t, m, cmd())
+	require.NotNil(t, after, "mouse reporting must be turned on again")
+	assert.Equal(t, tea.EnableMouseCellMotion(), after())
+	return m
 }
 
 // The edited file is loaded back into the body editor, the temp file is
@@ -83,7 +86,12 @@ func TestE2E_ExternalEditor_QuotedCommandLoadsEditedBody(t *testing.T) {
 
 	assert.Equal(t, `{"edited":true}`, m.BodyValue())
 	assert.Equal(t, tui.BodyField, m.ActiveField(), "body editor stays open after the editor exits")
-	assert.Equal(t, `{"a":1}`, m.ActiveRequest().Body, "edits are not saved until the body is saved")
+	assert.Equal(
+		t,
+		`{"a":1}`,
+		m.ActiveRequest().Body,
+		"edits are not saved until the body is saved",
+	)
 	assert.Equal(t, "Body loaded from editor (not saved yet)", m.StatusSuccess())
 
 	seen, err := os.ReadFile(seenLog)
@@ -107,7 +115,12 @@ func TestE2E_ExternalEditor_SingleQuotedAndEscapedPathsResolve(t *testing.T) {
 	assert.Equal(t, "plain", m.BodyValue())
 	args := readEditorArgs(t, argsLog)
 	require.Len(t, args, 1)
-	assert.True(t, strings.HasSuffix(args[0], ".txt"), "plain text bodies get a .txt file: %s", args[0])
+	assert.True(
+		t,
+		strings.HasSuffix(args[0], ".txt"),
+		"plain text bodies get a .txt file: %s",
+		args[0],
+	)
 
 	escaped := strings.ReplaceAll(script, " ", `\ `)
 	m = externalEditorJourney(t, escaped, "text/plain", "hello")
@@ -133,7 +146,14 @@ func TestE2E_ExternalEditor_ContentTypeSelectsTempFileExtension(t *testing.T) {
 			assert.Equal(t, "edited", m.BodyValue())
 			args := readEditorArgs(t, argsLog)
 			require.Len(t, args, 1)
-			assert.True(t, strings.HasSuffix(args[0], ext), "%s must use %s: got %s", contentType, ext, args[0])
+			assert.True(
+				t,
+				strings.HasSuffix(args[0], ext),
+				"%s must use %s: got %s",
+				contentType,
+				ext,
+				args[0],
+			)
 		})
 	}
 }
@@ -151,7 +171,11 @@ func TestE2E_ExternalEditor_ConfigurationErrors(t *testing.T) {
 	m := externalEditorJourney(t, "   ", "", "body")
 	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyCtrlO})
 	assert.Nil(t, cmd)
-	assert.Equal(t, "External editor: no editor configured: set ui.editor or $EDITOR", m.StatusErr())
+	assert.Equal(
+		t,
+		"External editor: no editor configured: set ui.editor or $EDITOR",
+		m.StatusErr(),
+	)
 
 	m = externalEditorJourney(t, `"vim`, "", "body")
 	m, cmd = callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyCtrlO})

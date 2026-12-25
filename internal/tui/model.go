@@ -308,7 +308,8 @@ type Model struct {
 	// --- Request pane state ---
 	activeRequest *domain.Request // currently selected request (template)
 	execProcess   execProcessFunc // nil = tea.ExecProcess; tests run the editor synchronously
-	pagerBusy     bool            // the pager is being prepared or running
+	pagerCopy     *pagerCopy
+	pagerBusy     bool // the pager is being prepared or running
 
 	// --- Response state ---
 	response            responseState
@@ -604,6 +605,7 @@ func New(deps Deps) Model {
 		configDir:          deps.ConfigDir,
 		certificateManager: deps.CertificateManager,
 		forceDim:           deps.ForceDim,
+		pagerCopy:          &pagerCopy{},
 		resolver:           resolverOrDefault(deps.Resolver, deps.Config),
 		envReader:          deps.EnvReader,
 		external:           deps.External,
