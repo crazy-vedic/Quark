@@ -16,7 +16,9 @@ flowchart LR
   lint[lint]
   packageVal[package-validation]
   testUnit[test-unit]
-  testE2eLinux[test-e2e-linux]
+  testE2eTui["test-e2e-tui-linux (3 parts)"]
+  mergeTui[merge-tui-coverage]
+  testE2eCli[test-e2e-cli-linux]
   testE2eWindows[test-e2e-windows]
   testE2eMacOS[test-e2e-macos]
   persistBaseline[persist-baseline]
@@ -26,7 +28,10 @@ flowchart LR
   lint --> persistBaseline
   testUnit --> persistBaseline
   packageVal --> persistBaseline
-  testE2eLinux --> persistBaseline
+  build --> testE2eCli
+  testE2eTui --> mergeTui
+  mergeTui --> persistBaseline
+  testE2eCli --> persistBaseline
   persistBaseline --> coverageReport
   coverageMaster --> coverageReport
 ```
@@ -37,7 +42,9 @@ flowchart LR
 | `lint` | Linux | golangci-lint (`make lint-ci`) |
 | `package-validation` | Linux | Validate GoReleaser config and snapshot build |
 | `test-unit` | Linux | Unit tests with gotestsum, `-race` |
-| `test-e2e-linux` | Linux | TUI + CLI e2e tests with coverage (`-tags e2e,quarktest`) |
+| `test-e2e-tui-linux` | Linux | TUI e2e tests with `-race` and coverage, split over three runners with `make e2e-tui SHARD=1/3` |
+| `merge-tui-coverage` | Linux | Adds up the coverage of the three parts |
+| `test-e2e-cli-linux` | Linux | CLI e2e tests with coverage |
 | `test-e2e-windows` | Windows | Native Windows TUI + CLI e2e tests |
 | `test-e2e-macos` | macOS | Native macOS TUI + CLI e2e tests |
 | `persist-baseline` | Linux | Gate after all test+lint jobs pass; caches coverage for PR comparison |

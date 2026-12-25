@@ -17,6 +17,7 @@ All unit tests run with `-race` detector.
 ```bash
 make ut              # Unit tests (-race, coverage)
 make e2e-tui         # TUI model-level e2e
+make e2e-tui SHARD=2/3  # one of three parts, as CI runs them (scripts/test-shard.sh)
 make e2e-cli         # CLI black-box e2e (builds coverage binary first)
 make e2e             # e2e-tui + e2e-cli
 make integration     # Integration tests

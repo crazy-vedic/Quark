@@ -7,6 +7,7 @@
 #   make ut ARGS="-v -run TestFoo"
 #   make e2e ARGS="-count=1"
 #   make e2e-tui TIMING=1
+#   make e2e-tui SHARD=2/3
 #   make lint ARGS="--fast"
 
 # ---------------------------------------------------------------------------
@@ -107,8 +108,10 @@ ut: ## Run unit tests (excludes e2e / integration tests)
 	$(call go-test,./...,-v -tags $(TEST_TAGS) -coverpkg=./... $(ARGS)) | tee $(TEST_LOG)
 
 .PHONY: e2e-tui
-e2e-tui: ## Run TUI e2e tests (requires e2e build tag)
-	QUARK_TIMING=$(TIMING) $(call go-test,./tests/e2e/tui/...,-v -tags $(E2E_TAGS) -coverpkg=./... $(ARGS)) | tee $(TEST_LOG)
+e2e-tui: ## Run TUI e2e tests (requires e2e build tag; SHARD=1/3 runs one part)
+	shard='$(if $(SHARD),$(shell ./scripts/test-shard.sh $(SHARD) tests/e2e/tui || echo invalid))'; \
+	[ "$$shard" != invalid ] || exit 2; \
+	QUARK_TIMING=$(TIMING) $(call go-test,./tests/e2e/tui/...,$${shard:+"$$shard"} -v -tags $(E2E_TAGS) -coverpkg=./... $(ARGS)) | tee $(TEST_LOG)
 
 # e2e-cli: build + run (local dev — always rebuilds the coverage binary)
 .PHONY: e2e-cli
