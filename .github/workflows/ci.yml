@@ -381,7 +381,129 @@ jobs:
             ${{ runner.temp }}/go-build-cache
           key: ${{ steps.go-deps-cache.outputs.cache-primary-key }}
 
-  test-e2e-linux:
+  test-e2e-tui-linux:
+    runs-on: ubuntu-latest
+    needs: [check-tree-cache]
+    if: >-
+      !cancelled() &&
+      (
+        github.event_name == 'pull_request' ||
+        (
+          github.event_name == 'push' &&
+          needs.check-tree-cache.outputs.use-cache != 'true'
+        )
+      )
+    strategy:
+      # A failure in one part must not hide failures in the others.
+      fail-fast: false
+      matrix:
+        # Keep in step with the number of parts in merge-tui-coverage.
+        shard: ["1/3", "2/3", "3/3"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26'
+          check-latest: true
+          cache: false
+
+      - name: Configure Go module/build cache dirs
+        run: |
+          echo "GOMODCACHE=${{ runner.temp }}/go-mod-cache" >> "$GITHUB_ENV"
+          echo "GOCACHE=${{ runner.temp }}/go-build-cache" >> "$GITHUB_ENV"
+          mkdir -p "${{ runner.temp }}/go-mod-cache" "${{ runner.temp }}/go-build-cache"
+
+      - name: Restore Go dependency caches
+        id: go-deps-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/go-mod-cache
+            ${{ runner.temp }}/go-build-cache
+          key: ${{ runner.os }}-go-deps-${{ env.GO_DEPS_CACHE_VERSION }}-e2e-tui-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-deps-${{ env.GO_DEPS_CACHE_VERSION }}-e2e-tui-
+            ${{ runner.os }}-go-deps-${{ env.GO_DEPS_CACHE_VERSION }}-e2e-
+            ${{ runner.os }}-go-deps-${{ env.GO_DEPS_CACHE_VERSION }}-
+
+      - name: Log Go cache paths
+        run: |
+          echo "GOMODCACHE=$(go env GOMODCACHE)"
+          echo "GOCACHE=$(go env GOCACHE)"
+
+      - name: Cache gotestsum binary
+        id: gotestsum-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/bin/gotestsum
+          key: ${{ runner.os }}-gotestsum-${{ env.GOTESTSUM_VERSION }}
+
+      - name: Install gotestsum
+        if: steps.gotestsum-cache.outputs.cache-hit != 'true'
+        run: go install gotest.tools/gotestsum@${{ env.GOTESTSUM_VERSION }}
+
+      - name: Run TUI e2e tests with coverage
+        run: QUARK_TIMING=1 make e2e-tui SHARD=${{ matrix.shard }} ARGS="-coverprofile=tui.out"
+
+      - name: Ensure coverage file exists
+        if: always() && !cancelled()
+        run: touch tui.out
+
+      - name: Upload TUI coverage
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tui-shard-${{ strategy.job-index }}
+          path: tui.out
+          retention-days: 1
+
+      # continue-on-error: another concurrent job may have already saved this key.
+      - name: Save Go dependency caches
+        if: always() && !cancelled() && steps.go-deps-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/go-mod-cache
+            ${{ runner.temp }}/go-build-cache
+          key: ${{ steps.go-deps-cache.outputs.cache-primary-key }}
+
+  # The coverage profiles of all TUI parts, added up into one.
+  merge-tui-coverage:
+    runs-on: ubuntu-latest
+    needs: [test-e2e-tui-linux]
+    if: "!cancelled() && needs.test-e2e-tui-linux.result != 'skipped'"
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: shards
+          pattern: tui-shard-*
+
+      - name: Merge
+        run: |
+          profiles=(shards/tui-shard-*/tui.out)
+          if [ "${#profiles[@]}" -ne 3 ]; then
+            echo "::error::Expected 3 TUI coverage profiles, got ${#profiles[@]}"
+            exit 1
+          fi
+          awk '
+            /^mode:/ { if (!mode++) print; next }
+            {
+              block = $1 " " $2
+              if (!(block in hits)) order[++n] = block
+              hits[block] += $3
+            }
+            END { for (i = 1; i <= n; i++) printf "%s %.0f\n", order[i], hits[order[i]] }
+          ' "${profiles[@]}" > tui.out
+          wc -l tui.out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-tui-pr
+          path: tui.out
+          retention-days: 1
+
+  test-e2e-cli-linux:
     runs-on: ubuntu-latest
     needs: [build, check-tree-cache]
     if: >-
@@ -441,24 +563,12 @@ jobs:
           name: bin-quark-cover
           path: bin
 
-      - name: Run TUI e2e tests with coverage
-        run: QUARK_TIMING=1 make e2e-tui ARGS="-coverprofile=tui.out"
-
       - name: Run CLI e2e tests with coverage
         run: make e2e-cli-run
 
-      - name: Ensure coverage files exist
+      - name: Ensure coverage file exists
         if: always() && !cancelled()
-        run: |
-          touch tui.out bin/cover-cli.out
-
-      - name: Upload TUI coverage
-        if: always() && !cancelled()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-tui-pr
-          path: tui.out
-          retention-days: 1
+        run: touch bin/cover-cli.out
 
       - name: Upload CLI coverage
         if: always() && !cancelled()
@@ -644,7 +754,7 @@ jobs:
   # ---------------------------------------------------------------------------
   persist-baseline:
     runs-on: ubuntu-latest
-    needs: [check-tree-cache, test-unit, test-e2e-linux, lint, package-validation, restore-cached-artifacts]
+    needs: [check-tree-cache, test-unit, test-e2e-tui-linux, merge-tui-coverage, test-e2e-cli-linux, lint, package-validation, restore-cached-artifacts]
     if: >-
       !cancelled() &&
       github.event_name == 'push' &&
@@ -857,7 +967,7 @@ jobs:
   # ---------------------------------------------------------------------------
   coverage-report:
     runs-on: ubuntu-latest
-    needs: [test-unit, test-e2e-linux, coverage-master, lint]
+    needs: [test-unit, merge-tui-coverage, test-e2e-cli-linux, coverage-master, lint]
     if: github.event_name == 'pull_request' && always() && !cancelled()
     env:
       PR_UT: /tmp/coverage-pr/coverage-ut-pr/ut.out
