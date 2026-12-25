@@ -7,12 +7,14 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/crazy-vedic/quark/internal/config"
+	"github.com/crazy-vedic/quark/internal/exec"
 )
 
 func selectThemeCommand(t *testing.T, m Model, name string) Model {
@@ -175,4 +177,43 @@ func TestViewerFilter_KeepsLargeNumbers(t *testing.T) {
 	assert.JSONEq(t, `[1850000000000000123,123456789012345678901,3.5]`, out)
 	assert.Contains(t, out, "1850000000000000123")
 	assert.Contains(t, out, "123456789012345678901")
+}
+
+// The viewer has nothing to rebuild its text from, so a reload must keep it.
+func TestCustomThemeReloadKeepsOpenViewer(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "themes", "local.toml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	write := func(accent string) {
+		t.Helper()
+		require.NoError(t, os.WriteFile(
+			path, []byte("extends = \"dark\"\n[colors]\naccent = \""+accent+"\"\n"), 0o600,
+		))
+	}
+	for name, folded := range map[string]bool{"plain": false, "folded": true} {
+		t.Run(name, func(t *testing.T) {
+			write("#123456")
+			cfg := config.Default(dir)
+			cfg.UI.Theme = "local"
+			m, _ := sendMsg(t, New(Deps{Config: cfg, ConfigDir: dir}),
+				tea.WindowSizeMsg{Width: 100, Height: 8})
+			body := `{"list":[1,2,3,4,5,6,7,8,9],"object":{"key":"value"}}`
+			m = m.WithResponse(&exec.ExecuteResult{Body: []byte(body)}).openViewerForResponse()
+			if folded {
+				m = m.toggleFoldAll()
+			} else {
+				m.scrollViewer(tea.KeyMsg{Type: tea.KeyPgDown})
+				require.Positive(t, m.viewer.text.offset)
+			}
+			offset := m.viewer.text.offset
+			before := stripANSI(m.viewer.text.View(100, 7))
+			require.NotEmpty(t, strings.TrimSpace(before))
+
+			write("#abcdef")
+			m, _ = sendMsg(t, m, themeWatchTickMsg{})
+			require.Equal(t, "#abcdef", m.theme.Accent)
+			assert.Equal(t, before, stripANSI(m.viewer.text.View(100, 7)))
+			assert.Equal(t, offset, m.viewer.text.offset)
+		})
+	}
 }

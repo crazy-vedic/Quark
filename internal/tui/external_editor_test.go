@@ -60,7 +60,10 @@ func runExternalEditor(t *testing.T, m tui.Model) tui.Model {
 	t.Helper()
 	m, cmd := callUpdateWithCmd(t, m, tea.KeyMsg{Type: tea.KeyCtrlO})
 	require.NotNil(t, cmd, "ctrl+o should start the external editor")
-	return callUpdate(t, m, cmd())
+	m, after := callUpdateWithCmd(t, m, cmd())
+	require.NotNil(t, after, "mouse reporting must be turned on again")
+	assert.Equal(t, tea.EnableMouseCellMotion(), after())
+	return m
 }
 
 func TestExternalEditorLoadsEditedBodyWithoutSaving(t *testing.T) {

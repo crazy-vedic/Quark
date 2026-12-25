@@ -82,7 +82,12 @@ func TestE2E_Pager_EnvPagerFromViewerAndPalette(t *testing.T) {
 	assert.Equal(t, tui.ViewerMode, m.Mode())
 	got, err := os.ReadFile(seen)
 	require.NoError(t, err)
-	assert.Equal(t, "one\n\u241b]0;title\u2407two", string(got), "escapes must not reach the terminal")
+	assert.Equal(
+		t,
+		"one\n\u241b]0;title\u2407two",
+		string(got),
+		"escapes must not reach the terminal",
+	)
 
 	require.NoError(t, os.Remove(seen))
 	m = callUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
@@ -118,4 +123,31 @@ func TestE2E_Pager_FailureIsReported(t *testing.T) {
 	m = pagerE2E(t, m)
 	assertViewContains(t, m, "Pager: exit status 1")
 	assertViewContains(t, m, "text")
+}
+
+// Quitting while the pager is opening must not leave a copy of the body behind,
+// whether or not the copy was written yet.
+func TestE2E_Pager_QuitLeavesNoCopy(t *testing.T) {
+	for name, writtenFirst := range map[string]bool{"written": true, "not written": false} {
+		t.Run(name, func(t *testing.T) {
+			m, _ := pagerModelE2E(t, "private text", false)
+			dir := t.TempDir()
+			t.Setenv("TMPDIR", dir)
+			m, prepare := callUpdateWithCmd(t, m, tuitestKey('o'))
+			require.NotNil(t, prepare)
+			if writtenFirst {
+				runCmd(t, prepare) // its message never arrives
+				copies, err := os.ReadDir(dir)
+				require.NoError(t, err)
+				require.Len(t, copies, 1)
+			}
+			m.ReleaseResponses()
+			if !writtenFirst {
+				runCmd(t, prepare)
+			}
+			copies, err := os.ReadDir(dir)
+			require.NoError(t, err)
+			assert.Empty(t, copies)
+		})
+	}
 }

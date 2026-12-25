@@ -426,8 +426,8 @@ func (t requestTab) release() tea.Cmd {
 }
 
 // ReleaseResponses deletes the temporary response files of every tab, also
-// those that the viewer, the save prompt or an abandoned save still holds. Call
-// it after the program ended.
+// those that the viewer, the save prompt or an abandoned save still holds, and
+// the copy made for the pager. Call it after the program ended.
 func (m Model) ReleaseResponses() {
 	m.response.releaseResult()
 	for _, t := range m.tabs.items {
@@ -437,6 +437,7 @@ func (m Model) ReleaseResponses() {
 		m.viewer.releaseBody()
 	}
 	m.endSaveHold()
+	m.pagerCopy.close()
 	exec.RemoveExpiredTempFiles()
 }
 
@@ -958,6 +959,7 @@ func discardTabMessage(msg tea.Msg) tea.Cmd {
 		return closeWSCmd(v.session, nil)
 	case externalEditorDoneMsg:
 		_ = os.Remove(v.path)
+		return tea.EnableMouseCellMotion
 	}
 	return nil
 }

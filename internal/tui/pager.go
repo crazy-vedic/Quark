@@ -10,6 +10,7 @@ import (
 	"os"
 	osexec "os/exec"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -27,6 +28,49 @@ const pagerFormatLimit = 32 << 20
 
 var errBinaryBody = errors.New("the body is binary")
 
+// pagerCopy is the temporary file that the pager opens. Model copies share it,
+// so that quitting deletes the file also while it is written.
+type pagerCopy struct {
+	mu     sync.Mutex
+	file   *os.File // nil when there is no copy
+	closed bool     // Quark is quitting
+}
+
+func (c *pagerCopy) create(ext string) (*os.File, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return nil, errors.New("quark is quitting")
+	}
+	f, err := os.CreateTemp("", "quark-pager-*"+ext) // mode 0600
+	if err != nil {
+		return nil, err
+	}
+	c.file = f
+	return f, nil
+}
+
+// remove deletes the copy, if there is one.
+func (c *pagerCopy) remove() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.file == nil {
+		return
+	}
+	// Windows cannot delete an open file. Closing also stops a running write.
+	_ = c.file.Close()
+	_ = os.Remove(c.file.Name())
+	c.file = nil
+}
+
+// close deletes the copy and refuses new ones.
+func (c *pagerCopy) close() {
+	c.mu.Lock()
+	c.closed = true
+	c.mu.Unlock()
+	c.remove()
+}
+
 // pagerReadyMsg reports that the copy for the pager is written.
 type pagerReadyMsg struct {
 	args []string
@@ -37,7 +81,6 @@ type pagerReadyMsg struct {
 
 // pagerDoneMsg reports that the pager exited.
 type pagerDoneMsg struct {
-	path string
 	note string
 	err  error
 }
@@ -103,9 +146,10 @@ func (m Model) openPager() (Model, tea.Cmd) {
 	}
 	m.pagerBusy = true
 	release := body.acquire()
+	file := m.pagerCopy
 	return m, func() tea.Msg {
 		defer release()
-		path, err := writePagerFile(body)
+		path, err := file.write(body)
 		return pagerReadyMsg{args: args, path: path, note: note, err: err}
 	}
 }
@@ -130,7 +174,7 @@ func (m Model) runPager(msg pagerReadyMsg) (Model, tea.Cmd) {
 		run = tea.ExecProcess
 	}
 	return m, run(cmd, func(err error) tea.Msg {
-		return pagerDoneMsg{path: msg.path, note: msg.note, err: err}
+		return pagerDoneMsg{note: msg.note, err: err}
 	})
 }
 
@@ -138,7 +182,7 @@ func (m Model) runPager(msg pagerReadyMsg) (Model, tea.Cmd) {
 // child process and does not turn it on again, so that is done here.
 func (m Model) handlePagerDone(msg pagerDoneMsg) (Model, tea.Cmd) {
 	m.pagerBusy = false
-	_ = os.Remove(msg.path)
+	m.pagerCopy.remove()
 	switch {
 	case msg.err != nil:
 		m = m.notify("error", "Pager: "+msg.err.Error())
@@ -148,9 +192,9 @@ func (m Model) handlePagerDone(msg pagerDoneMsg) (Model, tea.Cmd) {
 	return m, tea.EnableMouseCellMotion
 }
 
-// writePagerFile writes the copy of body that the pager opens and returns its
-// path. JSON is indented when it is small enough.
-func writePagerFile(body *responseBody) (path string, err error) {
+// write writes the copy of body that the pager opens and returns its path. JSON
+// is indented when it is small enough.
+func (c *pagerCopy) write(body *responseBody) (path string, err error) {
 	src, err := body.open()
 	if err != nil {
 		return "", fmt.Errorf("read response body: %w", err)
@@ -172,7 +216,7 @@ func writePagerFile(body *responseBody) (path string, err error) {
 		}
 	}
 
-	f, err := os.CreateTemp("", "quark-pager-*"+ext) // mode 0600
+	f, err := c.create(ext)
 	if err != nil {
 		return "", err
 	}
@@ -182,7 +226,7 @@ func writePagerFile(body *responseBody) (path string, err error) {
 		err = w.Flush()
 	}
 	if err = errors.Join(err, f.Close()); err != nil {
-		_ = os.Remove(f.Name())
+		c.remove()
 		return "", err
 	}
 	return f.Name(), nil

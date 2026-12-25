@@ -172,7 +172,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case externalEditorDoneMsg:
-		return m.handleExternalEditorDone(msg), nil
+		// Bubble Tea turns mouse reporting off for a child process and does
+		// not turn it on again.
+		return m.handleExternalEditorDone(msg), tea.EnableMouseCellMotion
 
 	case pagerReadyMsg:
 		return m.runPager(msg)
